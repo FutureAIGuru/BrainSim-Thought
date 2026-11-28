@@ -20,6 +20,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\UKSWeb\TextFileCheck.cs" Link="UKSWeb\TextFileCheck.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="..\Tests\InheritanceCh5RegressionTests.cs" Link="InheritanceCh5RegressionTests.cs" />
     <Compile Include="..\Tests\InheritanceCh5PhaseDRegressionTests.cs" Link="InheritanceCh5PhaseDRegressionTests.cs" />
     <!-- The Phase D context tests use ModuleAlgorithm's context resolver, which needs only the UKS. -->

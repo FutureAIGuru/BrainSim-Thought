@@ -1,0 +1,60 @@
+# UKSWeb revamp
+
+Tracker for restructuring `Program.cs` (917 lines of top-level endpoints and helpers). Each phase ends with a review stop. Phases 1–2 change no behavior; every endpoint change from Phase 3 on is made together with its callers in `wwwroot/` and the "Service interface" section of `README.md`.
+
+## Principles
+
+- `Program.cs` reads as a table of contents: settings, services, and the route table listing every endpoint.
+- One concern per file, each with an opening comment (the same rule as `UKS/`).
+- Sandbox lookup, locking and the size limit are written once, not in every endpoint.
+- Request and response shapes are named records, so they can be documented and show up in OpenAPI.
+- The web host keeps its own rules (sessions, the size limit, demo vocabularies); the UKS library knows nothing of them.
+
+## Phase 1 — Small fixes (done 2026-11-28)
+
+- [x] Text import's bracket check skipped `//` comments but not `#`. It now follows the parser: a comment (`#` or `//`) starts only outside brackets and quotes, so `[x->is->C#4]` is still a label. Moved to `TextFileCheck.cs`; tests in `UKS.Tests/TextFileCheckTests.cs` (linked).
+- [x] Parenthesized `kind == "colors" || (kind == "music" && label == "t:new")`.
+- [x] `/api/graph` `ids` branch now says "Supply at most 256 Thought IDs."
+- [x] `/api/attributes` explanation: no change; the difference is deliberate and now has a comment. A rule is stored with a possibility subtype (`is.?` under `is`), so rules are found with `HasAncestor`; what a rule concludes and a plain assertion have the type itself.
+- [x] `/api/candidates` `total`: no change; it counts every attribute the user chose, so the page shows "1/2 match". Comment added.
+- [x] Session ID length is `SandboxRegistry.IdLength`, computed from `IdBytes`.
+
+## Phase 2 — Split the file (done 2026-11-28)
+
+- [x] `Program.cs`: header comment, services, middleware, the route table.
+- [x] `Sandboxes/`: `Sandbox` (replaces the tuple of `StrongBox`es; also holds the starting size and the live sequence input, which were `ConditionalWeakTable`s keyed by store), `SandboxSettings`, `SandboxRegistry`, `SandboxCleanupService` (`BackgroundService`), `SandboxSessionMiddleware`, `DemoCatalog`, `Quota`.
+- [x] `Sequences/`: `SequenceVocabulary` (one copy of colors, notes, kinds) and `DemoSequences` (store, cells, describe).
+- [x] `Graph/GraphSnapshot.cs`.
+- [x] `Endpoints/`: Sandbox, TextFile, Thought, Attribute, Graph, Sequence. Handlers are `internal` static methods with `///` summaries. `Program.cs` is the route table: every `Map…` call is there, one line per endpoint (user's choice, so the whole API is visible in one place).
+- [x] `GlobalUsings.cs` (`System.Text.Json`, `UKS.Helpers`, aliases `Thought`/`Link`/`SeqElement`).
+- Verified by calling every endpoint (about 70 requests, including error cases) before and after and comparing the responses. The only differences were the `#` fix and the IDs it shifts.
+
+## Phase 3 — Remove repetition
+
+- [ ] `app.MapGroup("/api")` + an endpoint filter that resolves the session once. Handlers take a `Sandbox` parameter, which replaces the 14 copies of `sandboxes[(string)context.Items["session"]!]`. Endpoints that need no session (demos, sandbox creation) sit outside the group, so path-string checks in the middleware go away.
+- [ ] `sandbox.Run(store => …)` in place of `lock (sandbox.Sync)` in each handler.
+- [ ] `Quota.TryApply(sandbox, change, out rejection)`: try the change on a copy, check the limit, then apply it. This is now written out 4 times, with 3 wordings of the error.
+- [ ] Helpers for "a cell's non-metadata value", "a cell's delay" and "the next cell" (now spelled out about 7 times). Look up `VLU`/`NXT` once per request.
+- [ ] Request records in place of hand-parsed `JsonElement` (text import, sequences, sequence input).
+- [ ] Response records in place of anonymous objects (needed for Phase 5).
+
+## Phase 4 — Merge overlapping endpoints
+
+Candidates. Each needs a decision before it's done, and each changes `wwwroot/`.
+
+- [ ] **Describing one Thought.** `/api/children` (children + stored outgoing links), `/api/graph?expand=true` (links both ways), `/api/events` (history) and `/api/attributes` (evaluated, with inheritance) all describe one Thought. `uks-query.js` calls `/api/children` only to fill a Delete dropdown. Proposal: `GET /api/thoughts/{label}?include=children,links,events`, with `/api/attributes` kept separate (it evaluates rules, so it's slower and its answers aren't stored facts).
+- [ ] **The graph's three modes.** `label`, `labels[]` and `ids[]` are three code paths. `label` is `labels` with one entry; `ids` is "expand each root and return separate snapshots". Proposal: `labels[]` + `expand` + `separate=true`.
+- [ ] **Listing and matching sequences.** `GET /api/sequences?kind=` and `GET /api/sequence-matches?kind=&values=` both walk every sequence of a kind. Proposal: `GET /api/sequences?kind=&match=[…]&matchFirst&matchLast`.
+- [ ] **Two ways to store a sequence.** `POST /api/sequences` (remembered) and `POST /api/sequence-input` (the private live input that isn't stored as knowledge) both take a list of values. Possibly one endpoint with `remember: false`. Low confidence: the two are kept separate on purpose so the live input can't match itself.
+- [ ] **Statements vs text import.** `POST /api/statements` and `POST /api/text-import` both add knowledge, but through different parsers (`StatementInputParser` vs the UKS text format). Merging the endpoints means first deciding whether one parser can do both jobs (attribute phrases, nesting). Decide; don't merge by default.
+- [ ] **Sandbox naming.** `GET /api/sandbox` and `POST /api/sandboxes` return the same shape; share one record. Consider `/api/sandboxes/{id}`. `GET /api/sandbox` is also the keepalive poll (`X-Sandbox-Poll`), so keep or rename that path on purpose.
+- [ ] Not merged, but sharing code: `/api/attributes` and `/api/candidates` both use `attributeSnapshot`, which moves into the Attribute endpoints file.
+
+## Phase 5 — Documentation
+
+- [ ] Header comment in `Program.cs`: sandboxes keyed by a URL session ID, idle expiry, the per-user limit, changes tried on a copy first.
+- [ ] OpenAPI: `Microsoft.AspNetCore.OpenApi` (`AddOpenApi`, `MapOpenApi`), a viewer (`Scalar.AspNetCore`, `MapScalarApiReference`), `<GenerateDocumentationFile>true</GenerateDocumentationFile>`.
+- [ ] `.WithSummary`/`.WithDescription`/`.WithTags` or `///` comments on every handler; `///` comments on request and response records (the JSON the pages depend on: `isEventCell`, `structural`, `evidenceLinkIds`, …).
+- [ ] Declare the `session` parameter on the `/api` group so the docs show it.
+- [ ] Decide whether the API page is served in production or only in development.
+- [ ] Shorten README's "Service interface" to a summary plus a link to the generated page.
