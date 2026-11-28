@@ -23,6 +23,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using System.Windows.Input;
 using UKS;
+using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
 
@@ -68,7 +69,7 @@ public partial class ModuleUKSQueryDlg : ModuleBaseDlg
             resultText.Text = "Why? — source not found";
             return;
         }
-        List<Link> links = theUKS.GetAttributes(source);
+        List<Link> links = theUKS.GetAttributes(source).ToList();
         List<Link> whyNot = theUKS.WhyNot()
             .Where(link => link is not null)
             .ToList();
@@ -93,7 +94,8 @@ public partial class ModuleUKSQueryDlg : ModuleBaseDlg
         if (match is null && !string.IsNullOrWhiteSpace(typeText.Text))
             match = links.FirstOrDefault(l =>
                 string.Equals(l.LinkType?.Label, typeText.Text, StringComparison.OrdinalIgnoreCase));
-        match ??= links.FirstOrDefault(l => l.InheritanceDepth > 0);
+        // An inherited attribute's evidence starts with the is-a chain, so it has more than one link.
+        match ??= links.FirstOrDefault(l => theUKS.GetEvidence(l).Count > 1);
 
         if (match is null)
         {
@@ -101,8 +103,9 @@ public partial class ModuleUKSQueryDlg : ModuleBaseDlg
             return;
         }
 
-        List<Thought> trace = UKSQuery.ExplainInheritance(match, source);
-        resultText.Text = "Why? " + string.Join(" → ", trace.Select(t => t.Label));
+        List<Link> evidence = theUKS.GetEvidence(match).ToList();
+        resultText.Text = "Why? " + (evidence.Count == 0 ? "the query computed it"
+            : string.Join(", ", evidence.Select(FormatLink)));
     }
 
     private static string FormatWhy(IEnumerable<Link> links) =>
@@ -154,7 +157,7 @@ public partial class ModuleUKSQueryDlg : ModuleBaseDlg
     private static string NaturalPredicate(Thought linkType)
     {
         string predicate = linkType?.Label ?? "?";
-        if (UKS.UKS.IsConditionalLinkType(linkType))
+        if (linkType?.HasProperty("isPossible") == true)
             predicate = string.Join(" ", predicate.Split('.').Where(part => part != "?"));
         string normalized = predicate.ToLowerInvariant();
         if (normalized == "is-a") return "is a";
@@ -261,17 +264,9 @@ public partial class ModuleUKSQueryDlg : ModuleBaseDlg
         if (allResults.Count == 0)
         {
             resultText1.Text = "<No Results>";
-            //BtnNo.IsEnabled = true;
-            //if (queryThought.LinksTo.Count > 0)
-            //    BtnLearn.IsEnabled = true;
-            //else
-            //    BtnLearn.IsEnabled = false;
             queryThought.Delete();
             return;
         }
-        //BtnNo.IsEnabled = true;
-        //        BtnLearn.IsEnabled = false;
-        //BtnLearn.IsEnabled = true;
 
         resultText1.Text = "";
         foreach (var result1 in allResults)
@@ -291,15 +286,15 @@ public partial class ModuleUKSQueryDlg : ModuleBaseDlg
     private Thought CreateTheQueryThought()
     {
         ModuleUKSQuery UKSQuery = (ModuleUKSQuery)ParentModule;
-        Thought queryThought = new Thought() { Label = "theQuery" };
+        Thought queryThought = new Thought(UKSQuery.theUKS) { Label = "theQuery" };
         string[] rels = queryText1.Text.Split('\n');
         foreach (string s in rels)
         {
             string[] relParams = s.Split(',', StringSplitOptions.RemoveEmptyEntries);
             if (relParams.Length > 1)
             {
-                Thought linkType = UKSQuery.theUKS.CreateThoughtFromMultipleAttributes(relParams[0], true);
-                Thought relTarget = UKSQuery.theUKS.CreateThoughtFromMultipleAttributes(relParams[1], false);
+                Thought linkType = UKSQuery.theUKS.CreateThoughtFromMultipleAttributes(relParams[0], true, ModuleUKSStatement.Singularize);
+                Thought relTarget = UKSQuery.theUKS.CreateThoughtFromMultipleAttributes(relParams[1], false, ModuleUKSStatement.Singularize);
                 if (linkType is null)
                 {
                     resultText1.Text = $"<{relParams[0]} not found>";
@@ -328,204 +323,6 @@ public partial class ModuleUKSQueryDlg : ModuleBaseDlg
         return queryThought;
     }
 
-    private void BtnLearn_Click(object sender, RoutedEventArgs e)
-    {
-        ModuleUKSQuery UKSQuery = (ModuleUKSQuery)ParentModule;
-        UKS.UKS theUKS = UKSQuery.theUKS;
-
-        Thought ancestor = theUKS.Labeled(ancestorText1.Text);
-        if (ancestor is null)
-            ancestor = theUKS.Labeled("Thought");
-
-        //build the query object
-        Thought queryThought = CreateTheQueryThought();
-        if (queryThought is null)
-        {
-            SetStatus("Could not create query");
-            queryThought.Delete();
-            return;
-        }
-        SetStatus("OK");
-
-        var allResults = theUKS.SearchByAttributes(queryThought, ancestor);
-
-        if (allResults.Count == 0)
-        {
-            //case 1: no results, create a new Thought
-            lock (theUKS.AtomicThoughts)
-            {
-                theUKS.AtomicThoughts.Add(queryThought);
-            }
-            queryThought.Label = "Unl*";
-            queryThought.AddParent("Unknown");
-            UpdateMostRecent(queryThought);
-            return;
-        }
-
-        //what attributes are missing from the search result?
-        var missingAttributes = GetMissingAttributes(queryThought, allResults[0].t);
-
-        //case 2: ambiguous results
-        //get top matching query results (of equal weight)
-        int matchingTopEntries = 1;
-        int i = 1;
-        float matchingTopConfidence = allResults[0].conf;
-        while (i < allResults.Count && allResults[i++].conf == matchingTopConfidence)
-            matchingTopEntries++;
-
-        if (matchingTopEntries > 1)
-        {
-            //add the thought to UKS
-            lock (theUKS.AtomicThoughts)
-            {
-                theUKS.AtomicThoughts.Add(queryThought);
-            }
-            queryThought.Label = "Unl*";
-            for (i = 0; i < matchingTopEntries; i++)
-            {
-                var r = queryThought.AddParent(allResults[i].t);
-                r.Weight = 1.1f / (float)matchingTopEntries;
-            }
-
-            RemoveRedundantInheritedAttributes(queryThought);
-
-            UpdateMostRecent(queryThought);
-            return;
-        }
-
-        //case 2a: new attribute conflicts with children, create a new child
-        var topResult = allResults[0].t;
-        bool newChildNeeded = false;
-        if (missingAttributes.Count > 0)
-        {
-            foreach (var child in topResult.Children)
-            {
-                if (theUKS.ThoughtsHaveSimilarLink(queryThought, child))
-                {
-                    newChildNeeded = true;
-                    break;
-                }
-            }
-            if (newChildNeeded)
-            {
-                lock (theUKS.AtomicThoughts)
-                    theUKS.AtomicThoughts.Add(queryThought);
-                queryThought.Label = "Unl*";
-                Thought r1 = queryThought.AddParent(topResult);
-                r1.Weight = .9f;
-                UpdateMostRecent(queryThought);
-                RemoveRedundantInheritedAttributes(queryThought);
-                return;
-            }
-        }
-
-
-        //case 3: additional attributes need to be added
-        bool bubbleNeeded = false;
-        foreach (var r in missingAttributes)
-        {
-            var r1 = topResult.AddLink(r.LinkType, r.To);
-            r1.Weight = r.Weight;
-            bubbleNeeded = true;
-        }
-        if (bubbleNeeded)
-            BubbleCommonAttributes(topResult);
-
-
-        //case 4: additional attributes change parentage
-        if (matchingTopEntries == 1)
-        {
-            List<int> missingCount = new();
-            foreach (Thought t in topResult.Parents)
-                missingCount.Add(GetMissingAttributes(queryThought, t).Count);
-            float ave = (float)missingCount.Average();
-            int m = 0;
-            foreach (Thought t in topResult.Parents)
-            {
-                var m1 = missingCount[m++];
-                var w = theUKS.GetLinkWeight(topResult, t);
-                if (m1 < ave)
-                {
-                    w = 1 - (1 - w) / 2;
-                    topResult.Weight = w;
-                }
-                if (m1 > ave)
-                {
-                    w = w / 2;
-                    if (w > .1f)
-                        topResult.Weight = w;
-                    else
-                        topResult.RemoveParent(t);
-                }
-
-            }
-        }
-
-        queryThought.Delete();
-    }
-
-    private void BubbleCommonAttributes(Thought queryThought)
-    {
-        if (queryThought.Parents.Count == 0) return;
-        var parent = queryThought.Parents[0];
-        //build a List of counts of the attributes
-        //build a List of all the Links which this thought's children have
-        Dictionary<(Thought linkType, Thought target), List<Link>> attributes = new();
-        foreach (var child in parent.Children)
-            CountAttributes(child, attributes);
-
-        foreach (var item in attributes)
-        {
-            if (item.Value.Count < 2 || item.Value.Count < parent.Children.Count) continue;
-            parent.AddLink(item.Key.linkType, item.Key.target).Weight = .9f;
-        }
-        foreach (var child in parent.Children)
-        {
-            RemoveRedundantInheritedAttributes(child);
-        }
-
-    }
-
-    private void RemoveRedundantInheritedAttributes(Thought queryThought)
-    {
-        //remove any attributes which are common to all parents
-        for (int i = 0; i < queryThought.LinksTo.Count; i++)
-        {
-            Link r = queryThought.LinksTo[i];
-            if (r.LinkType.Label == "is-a") continue;
-            bool linkIsCommonToAllParents = true;
-            foreach (Thought parent in queryThought.Parents)
-            {
-                if (parent.HasLink(parent, r.LinkType, r.To) is null)
-                {
-                    linkIsCommonToAllParents = false;
-                    break;
-                }
-            }
-            if (linkIsCommonToAllParents)
-            {
-                queryThought.RemoveLink(r.LinkType, r.To);
-                i--;
-                //Thread.Sleep(1000);
-            }
-        }
-    }
-
-    List<Link> GetMissingAttributes(Thought queryThought, Thought foundThought)
-    {
-        ModuleUKSQuery UKSQuery = (ModuleUKSQuery)ParentModule;
-        var theUKS = UKSQuery.theUKS;
-
-        List<Link> missingAttributes = new();
-        var inheritableLinks = theUKS.GetAttributes(foundThought);
-        foreach (Link r in queryThought.LinksTo)
-        {
-            if (inheritableLinks.FindFirst(x => x.LinkType == r.LinkType && x.To == r.To) is null)
-                missingAttributes.Add(r);
-        }
-        return missingAttributes;
-    }
-
     void UpdateMostRecent(Thought t)
     {
         ModuleUKSQuery UKSQuery = (ModuleUKSQuery)ParentModule;
@@ -533,135 +330,6 @@ public partial class ModuleUKSQueryDlg : ModuleBaseDlg
         //delete any previous mostRecent links
         mostRecent.RemoveLinks("is");
         mostRecent.AddLink("is", t);
-    }
-
-    private void BtnNo_Click(object sender, RoutedEventArgs e)
-    {
-        ModuleUKSQuery UKSQuery = (ModuleUKSQuery)ParentModule;
-        UKS.UKS theUKS = UKSQuery.theUKS;
-
-        Thought ancestor = theUKS.Labeled(ancestorText1.Text);
-        if (ancestor is null)
-            ancestor = theUKS.Labeled("Thought");
-
-        //build the query object
-        Thought queryThought = CreateTheQueryThought();
-        if (queryThought is null)
-        {
-            SetStatus("Could not create query");
-            if (queryThought is not null)
-                queryThought.Delete();
-            return;
-        }
-        SetStatus("OK");
-
-        var allResults = theUKS.SearchByAttributes(queryThought, ancestor);
-        if (allResults.Count == 0)
-        {
-            if (queryThought is not null)
-                queryThought.Delete();
-            return;
-        }
-
-        var topResult = allResults[0].t;
-
-        // does the query thought have all the same links as the result?
-        bool allMatch = true;
-        foreach (Link r in queryThought.LinksTo)
-        {
-            if (topResult.HasLink(topResult, r.LinkType, r.To) is null)
-            {
-                //not the same
-                allMatch = false;
-                break;
-            }
-        }
-        if (allMatch)
-        {
-            SetStatus("Query matches existing object");
-            queryThought.Delete();
-            return;
-        }
-
-        if (topResult is not null)
-        {
-            //case 1: no results
-            //add the thought to UKS
-            lock (theUKS.AtomicThoughts)
-            {
-                theUKS.AtomicThoughts.Add(queryThought);
-            }
-            queryThought.Label = "Unl*";
-            queryThought.AddParent("Unknown");
-            UpdateMostRecent(queryThought);
-
-            //the following happens after a 2 second delay
-            Task.Run(() =>
-            {
-                Thread.Sleep(2000);
-                CreateClassWithCommonAttributes(topResult, queryThought);
-                //MyFunction();
-            });
-            return;
-        }
-        queryThought.Delete();
-        SetStatus("OK");
-    }
-
-    void CreateClassWithCommonAttributes(Thought tExisting, Thought tNew)
-    {
-        int minCommonAttributes = 2;
-        //build a List of counts of the attributes
-        //build a List of all the Links which this thought's children have
-        Dictionary<(Thought linkType, Thought target), List<Link>> attributes = new();
-
-        CountAttributes(tExisting, attributes);
-        CountAttributes(tNew, attributes);
-
-        //create intermediate parent Thoughts
-        //bubble up the common attributes
-        ModuleUKSQuery UKSQuery = (ModuleUKSQuery)ParentModule;
-        Thought newParent = null;
-
-        foreach (var item in attributes)
-        {
-            if (item.Value.Count >= minCommonAttributes)
-            {
-                if (newParent is null)
-                    newParent = UKSQuery.theUKS.GetOrAddThought("newParent", tExisting.Parents[0]);
-                newParent.AddLink(item.Key.linkType, item.Key.target);
-                foreach (Link r in item.Value)
-                {
-                    Thought tChild = (Thought)r.From;
-                    Thought rp = tChild.AddParent(newParent);
-                    rp.Weight = .9f;
-                    if (tChild.Parents[0] != newParent)
-                        tChild.RemoveParent(tChild.Parents[0]);
-                    RemoveRedundantInheritedAttributes(tChild);  //for animation...do one at a time
-                }
-            }
-        }
-        newParent.Label = "Unl*";
-    }
-
-    private static void CountAttributes(
-        Thought tExisting,
-        Dictionary<(Thought linkType, Thought target), List<Link>> attributes)
-    {
-        foreach (Link r in tExisting.LinksTo)
-        {
-            if (r.LinkType is null || r.To is null || r.LinkType == Thought.IsA) continue;
-            Thought useLinkType = r.LinkType;
-
-            var key = (useLinkType, r.To);
-            if (!attributes.TryGetValue(key, out List<Link> links))
-            {
-                links = new List<Link>();
-                attributes.Add(key, links);
-            }
-            if (links.FindFirst(x => x.From == r.From && x.To == r.To) is null)
-                links.Add(r);
-        }
     }
 
     private void OutputResults<T>(IReadOnlyList<T> r, bool noSource = false, bool noTarget = false)
@@ -745,7 +413,7 @@ public partial class ModuleUKSQueryDlg : ModuleBaseDlg
                 SetStatus("Source and type cannot be empty");
                 return null;
             }
-            List<Thought> tl = ModuleUKSStatement.ThoughtListFromString(text);
+            List<Thought> tl = ModuleUKSStatement.ThoughtListFromString(MainWindow.theUKS, text);
             if (tl is null || tl.Count == 0)
             {
                 tb.Background = new SolidColorBrush(Colors.LemonChiffon);

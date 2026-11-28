@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>disable</Nullable>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>True</UseWindowsForms>
@@ -28,6 +28,11 @@
     <InternalsVisibleTo Include="Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Modules no saved UKSContent file uses; kept for reference, not built (iOS still compiles them). -->
+    <Compile Remove="Modules\Obsolete\**" />
+    <Page Remove="Modules\Obsolete\**" />
+    <None Include="Modules\Obsolete\**" />
+
     <Compile Remove="GlobalSuppressions.cs" />
     <Compile Remove="ImgUtils.cs" />
 
@@ -103,7 +108,6 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="Pluralize.NET" Version="1.0.2" />
     <PackageReference Include="pythonnet" Version="3.0.5" />
-    <PackageReference Include="System.Text.Json" Version="8.0.5" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\UKS\UKS.csproj" />
@@ -133,6 +137,9 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Resources\wordlist.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="UKSContent\BasicWords.txt;UKSContent\Inflections.txt;UKSContent\WordNetWords.txt;UKSContent\InterpretLanguage.txt;UKSContent\InterpretExamples.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Include="UKSContent\GroundedDogs\**\*.*">

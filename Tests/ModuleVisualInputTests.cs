@@ -1,6 +1,7 @@
 using BrainSimulator;
 using BrainSimulator.Modules;
 using UKS;
+using UKS.Agents;
 using Xunit;
 
 namespace BrainSimulator.Tests;
@@ -10,7 +11,7 @@ public class ModuleVisualInputTests
     private static (UKS.UKS uks, ModuleMentalModel mentalModel, ModuleVisualInput visualInput)
         CreateDemoModules()
     {
-        var uks = new UKS.UKS(clear: true);
+        var uks = new UKS.UKS();
         uks.CreateInitialStructure();
         MainWindow.theUKS = uks;
         var text = new ModuleText { theUKS = uks };
@@ -25,7 +26,7 @@ public class ModuleVisualInputTests
     [Fact]
     public void PresentSelected_AddsDogsUntilPresentationIsExplicitlyCleared()
     {
-        var uks = new UKS.UKS(clear: true);
+        var uks = new UKS.UKS();
         uks.CreateInitialStructure();
         MainWindow.theUKS = uks;
 
@@ -79,7 +80,7 @@ public class ModuleVisualInputTests
     [Fact]
     public void VisualVocabulary_PutsImagesUnderVisualElementAndGroundingUnderProperty()
     {
-        var uks = new UKS.UKS(clear: true);
+        var uks = new UKS.UKS();
         uks.CreateInitialStructure();
         var module = new ModuleVisualInput { theUKS = uks };
 
@@ -119,9 +120,9 @@ public class ModuleVisualInputTests
         Thought means = uks.Labeled("means")!;
         Link candidate = wordThis.HasLink(means, dogClass)!;
         Assert.NotNull(candidate);
-        Assert.True(candidate.isPlastic);
+        Assert.True(candidate.IsPlastic);
         Assert.Equal(ModuleVisualInput.MeaningInitialWeight, candidate.Weight, 3);
-        Assert.Equal(ModuleVisualInput.MeaningMaximumWeight, candidate.maxWeight, 3);
+        Assert.Equal(ModuleVisualInput.MeaningMaximumWeight, candidate.MaxWeight, 3);
         Assert.NotNull(wordThis.HasLink(means, fido));
         Assert.NotNull(uks.Labeled("w:is")!.HasLink(means, dogClass));
         Assert.Null(wordThis.HasLink(
@@ -280,9 +281,9 @@ public class ModuleVisualInputTests
 
         Thought activeThought = uks.Labeled("activeThought")!;
         Link obsoleteMeaning = wordFido.AddLink(means, activeThought)!;
-        obsoleteMeaning.isPlastic = true;
+        obsoleteMeaning.IsPlastic = true;
         obsoleteMeaning.Weight = 0.2f;
-        obsoleteMeaning.maxWeight = 1;
+        obsoleteMeaning.MaxWeight = 1;
 
         visualInput.ClearPresentation(mentalModel);
         visualInput.SelectObservationFile("O2.txt");
@@ -314,14 +315,12 @@ public class ModuleVisualInputTests
             Assert.NotNull(visualInput.PresentSelected(1, mentalModel));
         }
 
-        var classCreator = new ModuleClassCreate { theUKS = uks };
-        classCreator.DoTheWork();
+        uks.CreateClasses();
         Thought dogClass = objectRoot.Children.Single(child =>
             child.LinksTo.Any(link => link.LinkType?.Label == "hasProperty" &&
                 link.To?.Label == "isAnonymousClass"));
 
-        var bubbler = new ModuleAttributeBubble { theUKS = uks };
-        bubbler.DoTheWork();
+        uks.BubbleAttributes();
 
         Thought existing = uks.Labeled("O2")!;
         Assert.Contains(dogClass, existing.Parents);
@@ -331,11 +330,11 @@ public class ModuleVisualInputTests
 
         visualInput.ClearPresentation(mentalModel);
         visualInput.SelectObservationFile("O2.txt");
-        DateTime lastFiredBeforeRecognition = existing.LastFiredTime;
+        existing.LastFiredCycle = 0;
         Thought replayed = visualInput.PresentSelected(1, mentalModel)!;
 
         Assert.Same(existing, replayed);
-        Assert.True(existing.LastFiredTime > lastFiredBeforeRecognition);
+        Assert.NotEqual(0, existing.LastFiredCycle); // recognition fired it
         Assert.Null(uks.Labeled("O4"));
         Assert.Null(existing.HasLink(uks.Labeled("has")!, uks.Labeled("fur")));
         Assert.Null(existing.HasLink(uks.Labeled("has.4")!, uks.Labeled("leg")));
@@ -425,13 +424,13 @@ public class ModuleVisualInputTests
         Thought alternative = uks.GetOrAddThought("O2", "Object");
         Thought word = uks.GetOrAddThought("w:testword", "Word");
         Link winnerMeaning = word.AddLink(means, winner)!;
-        winnerMeaning.isPlastic = true;
+        winnerMeaning.IsPlastic = true;
         winnerMeaning.Weight = 0.9f;
-        winnerMeaning.maxWeight = 1;
+        winnerMeaning.MaxWeight = 1;
         Link weakMeaning = word.AddLink(means, alternative)!;
-        weakMeaning.isPlastic = true;
+        weakMeaning.IsPlastic = true;
         weakMeaning.Weight = 0.4f;
-        weakMeaning.maxWeight = 1;
+        weakMeaning.MaxWeight = 1;
         mentalModel.BindThoughtToMentalModel(winner, mentalModel.AttentionCell);
 
         visualInput.HearPhrase("testword", mentalModel);

@@ -8,17 +8,12 @@ namespace BrainSimulator;
 public partial class MainWindow
 {
     public List<ModuleBase> activeModules = new();
-    // Like the desktop's: holds the app's UKS, and setting it also selects that UKS as the
-    // current one. Creating another UKS elsewhere doesn't change it.
+    // Like the desktop's: holds the app's UKS.
     static UKS.UKS current;
     public static UKS.UKS theUKS
     {
-        get => current ??= UKS.UKS.theUKS;
-        set
-        {
-            current = value;
-            UKS.UKS.theUKS = value;
-        }
+        get => current ??= new UKS.UKS();
+        set => current = value;
     }
     public static MainWindow theWindow = new();
     public static string currentFileName = "";
@@ -33,13 +28,13 @@ public partial class MainWindow
     /// <summary>Mirrors MainWindow.UpdateModuleListsInUKS for the modules compiled into this app.</summary>
     public void UpdateModuleListsInUKS()
     {
-        theUKS.GetOrAddThought("BrainSim", null);
+        theUKS.GetOrAddThought("BrainSim");
         theUKS.GetOrAddThought("AvailableModule", "BrainSim");
         theUKS.GetOrAddThought("ActiveModule", "BrainSim");
         foreach (string name in ModuleRegistry.Names)
             theUKS.GetOrAddThought(name, "AvailableModule");
         foreach (Thought t in theUKS.Labeled("AvailableModule").Children.ToList())
-            if (!ModuleRegistry.Names.Contains(t.Label)) { theUKS.DeleteAllChildrenAndLinks(t); t.Delete(); }
+            if (!ModuleRegistry.Names.Contains(t.Label)) { theUKS.DeleteDescendants(t); t.Delete(); }
     }
 
     /// <summary>Recreates module instances from the ActiveModule Thoughts (after a file load).</summary>
@@ -53,7 +48,7 @@ public partial class MainWindow
         {
             Thought type = t.Parents.FirstOrDefault(x => x.HasAncestor("AvailableModule") && x.Label != "ActiveModule");
             ModuleBase mod = type is null ? null : ModuleRegistry.Create(type.Label);
-            if (mod is null) { parent.RemoveChild(t); continue; }
+            if (mod is null) { t.RemoveParent(parent); continue; }
             mod.Label = t.Label;
             activeModules.Add(mod);
         }
@@ -64,7 +59,7 @@ public partial class MainWindow
     {
         ModuleBase newModule = ModuleRegistry.Create(moduleType) ?? throw new ArgumentException($"Unknown module '{moduleType}'.");
         Thought t = theUKS.GetOrAddThought(moduleType, "AvailableModule");
-        t = theUKS.CreateInstanceOf(theUKS.Labeled(moduleType));
+        t = theUKS.AddThought(t.Label, t);
         t.AddParent(theUKS.Labeled("ActiveModule"));
         newModule.Label = t.Label;
         activeModules.Add(newModule);
@@ -81,7 +76,7 @@ public partial class MainWindow
         ModuleBase mod = GetModuleByLabel(label);
         if (mod is not null) { mod.Closing(); activeModules.Remove(mod); }
         Thought t = theUKS.Labeled(label);
-        if (t is not null) { theUKS.DeleteAllChildrenAndLinks(t); t.Delete(); }
+        if (t is not null) { theUKS.DeleteDescendants(t); t.Delete(); }
     }
 
     public void InsertMandatoryModules()

@@ -20,6 +20,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using UKS;
+using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
 
@@ -44,8 +45,15 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
     Thought tSource = null;
     Thought tTarget = null;
 
-    // BtnAddLink_Click is called when the AddLink button is clicked or ENTER is pressed in one of the textboxes
+    // BtnAddLink_Click is called when the AddLink button is clicked or ENTER is pressed in one of the textboxes.
+    // Whatever it changes is one undoable step.
     private void BtnAddLink_Click(object sender, RoutedEventArgs e)
+    {
+        ModuleUKSStatement UKSStatement = (ModuleUKSStatement)ParentModule;
+        UKSStatement.theUKS.ChangeUndoably($"[{sourceText.Text}->{linkText.Text}->{targetText.Text}]", AddLink);
+    }
+
+    private void AddLink()
     {
         ModuleUKSStatement UKSStatement = (ModuleUKSStatement)ParentModule;
         string fromString = sourceText.Text;
@@ -71,16 +79,17 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
 
         if (!CheckAddLinkFieldsFilled()) return;
 
-        TimeSpan timeToLive = TimeSpan.MaxValue;
+        const long cps = UKS.UKS.CyclesPerSecond;
+        long timeToLive = Thought.Forever;
         string timeToLiveText = ((ComboBoxItem)timeToLiveCombo.SelectedItem).Content.ToString();
         switch (timeToLiveText)
         {
-            case "Eternal": timeToLive = TimeSpan.MaxValue; break;
-            case "1 hr": timeToLive = TimeSpan.FromHours(1); break;
-            case "5 min": timeToLive = TimeSpan.FromMinutes(5); break;
-            case "1 min": timeToLive = TimeSpan.FromMinutes(1); break;
-            case "30 sec": timeToLive = TimeSpan.FromSeconds(30); break;
-            case "10 sec": timeToLive = TimeSpan.FromSeconds(10); break;
+            case "Eternal": timeToLive = Thought.Forever; break;
+            case "1 hr": timeToLive = 3600 * cps; break;
+            case "5 min": timeToLive = 300 * cps; break;
+            case "1 min": timeToLive = 60 * cps; break;
+            case "30 sec": timeToLive = 30 * cps; break;
+            case "10 sec": timeToLive = 10 * cps; break;
         }
         float confidence = (float)confidenceSlider.Value;
 
@@ -97,7 +106,7 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
             UKSStatement.theUKS.GetOrAddThought("isConditional", "Property"));
         UKSStatement.theUKS.GetOrAddThought("AND", "ClauseType").AddLink("hasProperty",
             UKSStatement.theUKS.GetOrAddThought("isConjunction", "Property"));
-        Thought tLink = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(linkTypeString, true);
+        Thought tLink = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(linkTypeString, true, ModuleUKSStatement.Singularize);
         bool conditional = tLink?.HasProperty("isConditional") == true || tLink?.HasProperty("isConjunction") == true;
         if (conditional)
         {
@@ -122,13 +131,13 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
         if (tSource is null && sourceParts.Length == 3 && !sourceParts[0].StartsWith("^"))
         {
             sourceParts[1] = ModuleUKSStatement.ConditionalLinkType(linkTypeString, sourceParts[1]);
-            Link r2 = new()
+            Link r2 = new(UKSStatement.theUKS)
             {
-                From = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(sourceParts[0], false),
-                LinkType = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(sourceParts[1], true),
-                To = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(sourceParts[2], false)
+                From = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(sourceParts[0], false, ModuleUKSStatement.Singularize),
+                LinkType = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(sourceParts[1], true, ModuleUKSStatement.Singularize),
+                To = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(sourceParts[2], false, ModuleUKSStatement.Singularize)
             };
-            var existing = UKSStatement.theUKS.GetLinks(r2);
+            List<Link> existing = UKSStatement.theUKS.GetLink(r2.From, r2.LinkType, r2.To) is Link found ? [found] : [];
             if (conditional)
                 tSource = r2;
             else if (existing.Count == 0)
@@ -166,7 +175,7 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
 
         if (tSource is null)
         {
-            tSource = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(fromString, false);
+            tSource = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(fromString, false, ModuleUKSStatement.Singularize);
         }
 
         //handle target though which is itself a link
@@ -179,13 +188,13 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
         if (tTarget is null && targetParts.Length == 3 && !targetParts[0].StartsWith("^"))
         {
             targetParts[1] = ModuleUKSStatement.ConditionalLinkType(linkTypeString, targetParts[1]);
-            Link r2 = new()
+            Link r2 = new(UKSStatement.theUKS)
             {
-                From = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(targetParts[0], false),
-                LinkType = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(targetParts[1], true),
-                To = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(targetParts[2], false)
+                From = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(targetParts[0], false, ModuleUKSStatement.Singularize),
+                LinkType = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(targetParts[1], true, ModuleUKSStatement.Singularize),
+                To = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(targetParts[2], false, ModuleUKSStatement.Singularize)
             };
-            var existing = UKSStatement.theUKS.GetLinks(r2);
+            List<Link> existing = UKSStatement.theUKS.GetLink(r2.From, r2.LinkType, r2.To) is Link found ? [found] : [];
             if (conditional)
                 tTarget = r2;
             else if (existing.Count == 0)
@@ -223,13 +232,15 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
 
         if (tTarget is null)
         {
-            tTarget = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(toString, false);
+            tTarget = UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(toString, false, ModuleUKSStatement.Singularize);
         }
 
         bool isNewStatement = UKSStatement.theUKS.GetLink(tSource, tLink, tTarget) is null;
-        bool sourceWasNeverFired = tSource.LastFiredTime == DateTime.MinValue;
-        bool linkTypeWasNeverFired = tLink.LastFiredTime == DateTime.MinValue;
-        bool targetWasNeverFired = tTarget?.LastFiredTime == DateTime.MinValue;
+        // Thoughts this statement created share its time to live (AddLink runs as one transaction).
+        UKS.UKS store = UKSStatement.theUKS;
+        bool sourceIsNew = store.CreatedInCurrentChange(tSource);
+        bool linkTypeIsNew = store.CreatedInCurrentChange(tLink);
+        bool targetIsNew = tTarget is not null && store.CreatedInCurrentChange(tTarget);
         var r1 = UKSStatement.theUKS.AddStatement(tSource, tLink, tTarget);
         //Link r1 = UKSStatement.AddTheLink(tSource, linkTypeString, toString);
 
@@ -241,9 +252,9 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
                 r1.Weight = confidence;
                 r1.TimeToLive = timeToLive;
             }
-            if (sourceWasNeverFired) r1.From.TimeToLive = timeToLive;
-            if (linkTypeWasNeverFired) r1.LinkType.TimeToLive = timeToLive;
-            if (targetWasNeverFired && r1.To is not null) r1.To.TimeToLive = timeToLive;
+            if (sourceIsNew) r1.From.TimeToLive = timeToLive;
+            if (linkTypeIsNew) r1.LinkType.TimeToLive = timeToLive;
+            if (targetIsNew && r1.To is not null) r1.To.TimeToLive = timeToLive;
         }
         if (r1 is not null && eventCB.IsChecked == true)
         {
@@ -259,7 +270,7 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
             }
             else
             {
-                Thought t1 = UKSStatement.theUKS.InsertElement((SeqElement)theSequence, r1);
+                Thought t1 = UKSStatement.theUKS.InsertAfter((SeqElement)theSequence, r1, atBeginning: true);
             }
         }
 
@@ -275,6 +286,12 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
     {
         if (sender is not ComboBoxItem cbi) return;
         ModuleUKSStatement UKSStatement = (ModuleUKSStatement)ParentModule;
+        UKSStatement.theUKS.ChangeUndoably(cbi.Content.ToString(), () => SourceComboItem_Choose(cbi));
+    }
+
+    private void SourceComboItem_Choose(ComboBoxItem cbi)
+    {
+        ModuleUKSStatement UKSStatement = (ModuleUKSStatement)ParentModule;
         sourceCombo.Visibility = Visibility.Hidden;
         if (cbi.Content.ToString() == "<New>")
         {
@@ -287,9 +304,9 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
             if (sourceParts.Length == 3)
             {
                 tSource = UKSStatement.theUKS.AddStatement(
-                    UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(sourceParts[0], false),
-                    UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(sourceParts[1], true),
-                    UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(sourceParts[2], false));
+                    UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(sourceParts[0], false, ModuleUKSStatement.Singularize),
+                    UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(sourceParts[1], true, ModuleUKSStatement.Singularize),
+                    UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(sourceParts[2], false, ModuleUKSStatement.Singularize));
                 sourceText.Text = tSource.ToString();
             }
         }
@@ -303,6 +320,12 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
     {
         if (sender is not ComboBoxItem cbi) return;
         ModuleUKSStatement UKSStatement = (ModuleUKSStatement)ParentModule;
+        UKSStatement.theUKS.ChangeUndoably(cbi.Content.ToString(), () => TargetComboItem_Choose(cbi));
+    }
+
+    private void TargetComboItem_Choose(ComboBoxItem cbi)
+    {
+        ModuleUKSStatement UKSStatement = (ModuleUKSStatement)ParentModule;
         targetCombo.Visibility = Visibility.Hidden;
         if (cbi.Content.ToString() == "<New>")
         {
@@ -315,9 +338,9 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
             if (targetParts.Length == 3)
             {
                 tTarget = UKSStatement.theUKS.AddStatement(
-                    UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(targetParts[0], false),
-                    UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(targetParts[1], true),
-                    UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(targetParts[2], false));
+                    UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(targetParts[0], false, ModuleUKSStatement.Singularize),
+                    UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(targetParts[1], true, ModuleUKSStatement.Singularize),
+                    UKSStatement.theUKS.CreateThoughtFromMultipleAttributes(targetParts[2], false, ModuleUKSStatement.Singularize));
                 targetText.Text = tTarget.ToString();
             }
         }
@@ -326,6 +349,13 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
             targetText.Text = cbi.Content.ToString();
             tTarget = (Thought)cbi.Content;
         }
+    }
+
+    // Undoes the most recent change to the UKS, made here or in another dialog.
+    private void BtnUndo_Click(object sender, RoutedEventArgs e)
+    {
+        ModuleUKSStatement UKSStatement = (ModuleUKSStatement)ParentModule;
+        SetStatus(UKSStatement.theUKS.UndoLast() is string undone ? $"Undone: {undone}" : "Nothing to undo.");
     }
 
     // Check for thought existence and set background color of the textbox and the error message accordingly.
@@ -341,7 +371,7 @@ public partial class ModuleUKSStatementDlg : ModuleBaseDlg
                 SetStatus("Source and type cannot be empty");
                 return false;
             }
-            List<Thought> tl = ModuleUKSStatement.ThoughtListFromString(text);
+            List<Thought> tl = ModuleUKSStatement.ThoughtListFromString(MainWindow.theUKS, text);
             if (tl is null || tl.Count == 0)
             {
                 tb.Background = new SolidColorBrush(Colors.LemonChiffon);

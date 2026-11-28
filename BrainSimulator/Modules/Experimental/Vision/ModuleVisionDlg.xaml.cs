@@ -123,8 +123,8 @@ namespace BrainSimulator.Modules
                 //draw the patch centers
                 if (cbShowCenterPts.IsChecked == true && parent.boundaryArray != null)
                 {
-                    List<Thought> patchesRecentlyFired = theUKS.AtomicThoughts.Where(x => x.Label.StartsWith("patch") &&
-                        x.LastFiredTime > DateTime.Now - TimeSpan.FromSeconds(10)).ToList();
+                    List<Thought> patchesRecentlyFired = Members(theUKS, "patch").Where(x =>
+                        x.FiredWithin(10 * UKS.UKS.CyclesPerSecond)).ToList();
 
                     for (int x = 2; x < parent.boundaryArray.GetLength(0) - 2; x++)
                         for (int y = 2; y < parent.boundaryArray.GetLength(1) - 2; y++)
@@ -175,16 +175,16 @@ namespace BrainSimulator.Modules
                 //draw the patches & contents
                 if (cbShowPatches.IsChecked == true && parent.boundaryArray != null)
                 {
-                    List<Thought> thingsRecentlyFired = theUKS.AtomicThoughts.Where(x => x.Label.ToLower().StartsWith("patch") &&
-                        x.LastFiredTime > DateTime.Now - TimeSpan.FromSeconds(3)).ToList();
+                    List<Thought> thingsRecentlyFired = Members(theUKS, "patch").Where(x =>
+                        x.FiredWithin(3 * UKS.UKS.CyclesPerSecond)).ToList();
                     foreach (Thought t in thingsRecentlyFired)
                         DrawAPatch(t);
                 }
                 //draw the corner content
                 if (cbShowCorners.IsChecked == true && parent.boundaryArray != null)
                 {
-                    List<Thought> cornersRecentlyFired = theUKS.AtomicThoughts.Where(x => x.Label.StartsWith("corner") &&
-                        x.LastFiredTime != new DateTime(0)).ToList(); //> DateTime.Now - TimeSpan.FromSeconds(10));
+                    List<Thought> cornersRecentlyFired = Members(theUKS, "corner").Where(x =>
+                        x.LastFiredCycle != 0).ToList();
 
                     foreach (Thought t in cornersRecentlyFired)
                     {
@@ -214,6 +214,10 @@ namespace BrainSimulator.Modules
             catch { }
             return true;
         }
+
+        // The Thoughts of one of Vision's classes (patch, corner).
+        private static List<Thought> Members(UKS.UKS uks, string className) =>
+            uks.Labeled(className)?.Descendants.ToList() ?? new();
 
         private void DrawAPatch(Thought  t)
         {
@@ -246,7 +250,7 @@ namespace BrainSimulator.Modules
                 y = int.Parse(parts[2]);
                 float theWeight = pt.Weight;
                 b = new SolidColorBrush(RainbowColorFromValue(theWeight));
-                toolTipString = $"({(int)x},{(int)y}) w: {theWeight:F2}  max: {pt.maxWeight:F2}  ";
+                toolTipString = $"({(int)x},{(int)y}) w: {theWeight:F2}  max: {pt.MaxWeight:F2}  ";
                 e = new()
                 {
                     Height = pixelSize / 2,
@@ -271,7 +275,7 @@ namespace BrainSimulator.Modules
                 y = int.Parse(parts[2]);
                 float theWeight = pt.Weight;
                 b = new SolidColorBrush(Colors.Red);
-                toolTipString = $"({(int)x},{(int)y}) w: {theWeight:F2}  max: {pt.maxWeight:F2}  ";
+                toolTipString = $"({(int)x},{(int)y}) w: {theWeight:F2}  max: {pt.MaxWeight:F2}  ";
                 e = new()
                 {
                     Height = pixelSize / 2,

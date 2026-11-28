@@ -40,7 +40,6 @@ namespace BrainSimulator
             set
             {
                 moduleHandler.theUKS = value;
-                UKS.UKS.theUKS = value;
             }
         }
         public static MainWindow theWindow = null;
@@ -151,12 +150,11 @@ namespace BrainSimulator
 
         public void CreateEmptyUKS()
         {
-            theUKS.AtomicThoughts.Clear();
-            theUKS = new UKS.UKS();
+            theUKS.Reset();
             theUKS.CreateInitialStructure();  //creates the "thought" substructure
 
             if (theUKS.Labeled("BrainSim") is null)
-                theUKS.AddThought("BrainSim", null);
+                theUKS.AddThought("BrainSim");
             theUKS.GetOrAddThought("AvailableModule", "BrainSim");
             theUKS.GetOrAddThought("ActiveModule", "BrainSim");
 
@@ -166,7 +164,7 @@ namespace BrainSimulator
 
         public void UpdateModuleListsInUKS()
         {
-            theUKS.GetOrAddThought("BrainSim", null);
+            theUKS.GetOrAddThought("BrainSim");
             theUKS.GetOrAddThought("AvailableModule", "BrainSim");
             theUKS.GetOrAddThought("ActiveModule", "BrainSim");
             var availableListInUKS = theUKS.Labeled("AvailableModule").Children;
@@ -194,7 +192,7 @@ namespace BrainSimulator
                 string name = t.Label;
                 if (CSharpModules.FindFirst(x => x.Name == name) is not null) continue;
                 if (PythonModules.FindFirst(x => x == name) is not null) continue;
-                theUKS.DeleteAllChildrenAndLinks(t);
+                theUKS.DeleteDescendants(t);
                 t.Delete();
             }
 
@@ -228,7 +226,7 @@ namespace BrainSimulator
         public string ActivateModule(string moduleType)
         {
             Thought t = theUKS.GetOrAddThought(moduleType, "AvailableModule");
-            t = theUKS.CreateInstanceOf(theUKS.Labeled(moduleType));
+            t = theUKS.AddThought(t.Label, t);
             t.AddParent(theUKS.Labeled("ActiveModule"));
 
             if (!moduleType.Contains(".py"))
@@ -301,8 +299,16 @@ namespace BrainSimulator
         }
 
         //THIS IS THE MAIN ENGINE LOOP
+        private UKS.UKS clockedUKS;
         private void Dt_Tick(object sender, EventArgs e)
         {
+            // The UKS clock runs on its own thread; keep it on the current store (loading a file replaces it).
+            if (!ReferenceEquals(clockedUKS, theUKS))
+            {
+                clockedUKS?.StopClock();
+                clockedUKS = theUKS;
+                clockedUKS.StartClock();
+            }
             Thought activeModuleParent = theUKS.Labeled("ActiveModule");
             if (activeModuleParent is null) return;
             foreach (Thought module in activeModuleParent.Children)

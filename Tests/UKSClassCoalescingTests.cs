@@ -8,7 +8,7 @@ namespace UKS.Tests;
 public class UKSClassCoalescingTests
 {
     [Fact]
-    public void ReplaceThoughtReferencesPreservesCanonicalClassAndRedirectsEveryReference()
+    public void MergePreservesCanonicalClassAndRedirectsEveryReference()
     {
         UKS uks = CreateUKS();
         Thought classRoot = uks.GetOrAddThought("LearnedClass", "Thought");
@@ -28,7 +28,7 @@ public class UKSClassCoalescingTests
         Thought describes = uks.GetOrAddThought("describes", "LinkType");
         referrer.AddLink(describes, classB);
 
-        int replaced = uks.ReplaceThoughtReferences(classB, classA);
+        int replaced = uks.Merge(classB, classA);
 
         Assert.True(replaced >= 4);
         Assert.Null(uks.Labeled("classB"));
@@ -39,6 +39,23 @@ public class UKSClassCoalescingTests
         Assert.NotNull(referrer.HasLink(describes, classA));
         Assert.DoesNotContain(uks.AtomicThoughts.SelectMany(thought => thought.LinksTo), link =>
             link.From == classB || link.LinkType == classB || link.To == classB);
+    }
+
+    [Fact]
+    public void MergeRedirectsLinksUsingTheThoughtAsTheirType()
+    {
+        UKS uks = CreateUKS();
+        Thought owns = uks.GetOrAddThought("owns", "LinkType");
+        Thought possesses = uks.GetOrAddThought("possesses", "LinkType");
+        Thought fido = uks.GetOrAddThought("Fido", "Object");
+        Thought bone = uks.GetOrAddThought("bone", "Object");
+        fido.AddLink(possesses, bone);
+
+        uks.Merge(possesses, owns);
+
+        Assert.Null(uks.Labeled("possesses"));
+        Assert.NotNull(fido.HasLink(owns, bone));
+        Assert.DoesNotContain(fido.LinksTo, link => ReferenceEquals(link.LinkType, possesses));
     }
 
     [Fact]
@@ -56,7 +73,7 @@ public class UKSClassCoalescingTests
         foreach (string label in new[] { "u", "v", "w", "x" })
             uks.GetOrAddThought(label, "Word").AddParent(classC);
 
-        int merged = uks.CoalesceSimilarClasses(root);
+        int merged = BrainSimulator.Modules.ModuleText.CoalesceSimilarClasses(uks, root);
 
         Assert.Equal(1, merged);
         Assert.Null(uks.Labeled("classB"));
@@ -67,7 +84,7 @@ public class UKSClassCoalescingTests
 
     private static UKS CreateUKS()
     {
-        UKS uks = new(clear: true);
+        UKS uks = new();
         uks.CreateInitialStructure();
         return uks;
     }

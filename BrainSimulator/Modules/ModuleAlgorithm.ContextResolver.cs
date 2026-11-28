@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UKS;
+using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
 
@@ -61,7 +62,7 @@ public partial class ModuleAlgorithm
 
             Thought? testType = null;
             bool legacy = false;
-            foreach (Thought actionType in test.LinkType.AncestorsWithSelf)
+            foreach (Thought actionType in test.LinkType.AncestorsWithSelf())
             {
                 if (!actionType.HasProperty("isPossible")) continue;
                 // Older EXIST types store their ordinary type as an attribute.
@@ -95,9 +96,12 @@ public partial class ModuleAlgorithm
             if (testType is null) continue;
 
             bool matched = false;
-            IEnumerable<Link> candidates = src.HasProperty("isWildcard")
-                ? theUKS.AtomicThoughts.SelectMany(thought => thought.LinksTo)
-                : src.LinksTo;
+            // Start from a fixed part of the pattern; only an all-wildcard pattern walks the whole hierarchy.
+            IEnumerable<Link> candidates =
+                !src.HasProperty("isWildcard") ? src.LinksTo
+                : !testType.HasProperty("isWildcard") ? testType.LinksAsType
+                : !target.HasProperty("isWildcard") ? target.LinksFrom
+                : theUKS.Roots().SelectMany(root => root.Descendants.Prepend(root)).SelectMany(thought => thought.LinksTo);
             foreach (Link candidate in candidates)
             {
                 if (candidate.From is null || candidate.LinkType is null || candidate.To is null ||
@@ -116,7 +120,7 @@ public partial class ModuleAlgorithm
                     }
                     // Capability-bearing parents supply matching behavior; their ordinary
                     // class parents supply constraints, including inherited constraints.
-                    List<Thought> constraints = pattern.AncestorsWithSelf
+                    List<Thought> constraints = pattern.AncestorsWithSelf()
                         .Where(ancestor => ancestor.HasProperty("isWildcard"))
                         .SelectMany(ancestor => ancestor.Parents)
                         .Where(parent => !parent.HasProperty("isWildcard") &&
@@ -126,7 +130,7 @@ public partial class ModuleAlgorithm
                         .ToList();
                     // Preserve the established OR interpretation for multiple class restrictions.
                     if (constraints.Count > 0 && !constraints.Any(constraint =>
-                        actual.AncestorsWithSelf.Any(ancestor => ReferenceEquals(ancestor, constraint))))
+                        actual.AncestorsWithSelf().Any(ancestor => ReferenceEquals(ancestor, constraint))))
                     {
                         matches = false;
                         break;
@@ -146,8 +150,8 @@ public partial class ModuleAlgorithm
     /// <summary>
     /// Keep inherited links from the winning context's preferred is-a category; locals always kept.
     /// </summary>
-    public List<Link> FilterLinksByContext(
-        List<Link> links,
+    public IReadOnlyList<Link> FilterLinksByContext(
+        IReadOnlyList<Link> links,
         Thought subject,
         Thought contextRoot,
         Func<Thought, Thought?> resolveIndirection)
@@ -158,10 +162,12 @@ public partial class ModuleAlgorithm
         Thought? preferredCategory = InferCategoryFromCase(best.Case, subject, resolveIndirection);
         if (preferredCategory is null) return links;
 
+        // Where each link was found: the source of its stored link (evidence ends with it).
         return links.Where(l =>
-            l.InheritanceDepth == 0 ||
-            l.InheritedFromCategory is null ||
-            ReferenceEquals(l.InheritedFromCategory, preferredCategory)).ToList();
+        {
+            IReadOnlyList<Link> evidence = subject.Store.GetEvidence(l);
+            return evidence.Count <= 1 || ReferenceEquals(evidence[^1].From, preferredCategory);
+        }).ToList();
     }
 
     public Thought? InferCategoryFromCase(
@@ -179,7 +185,7 @@ public partial class ModuleAlgorithm
 
             Thought? isA = theUKS.Labeled("is-a");
             bool testsMembership = test.LinkType.HasAncestor(isA) ||
-                test.LinkType.AncestorsWithSelf.Any(ancestor =>
+                test.LinkType.AncestorsWithSelf().Any(ancestor =>
                     ancestor.HasProperty("isPossible") && ancestor.LinksTo.Any(link =>
                         ReferenceEquals(link.LinkType, theUKS.Labeled("is")) && ReferenceEquals(link.To, isA)));
             if (!testsMembership || test.LinkType.HasProperty("isEqual"))

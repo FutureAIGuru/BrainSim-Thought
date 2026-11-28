@@ -16,12 +16,12 @@ public class InheritanceCh5PhaseDRegressionTests
 {
     private static UKS CreateUks()
     {
-        var uks = new UKS(clear: true);
+        var uks = new UKS();
         uks.CreateInitialStructure();
         return uks;
     }
 
-    private static bool HasLink(List<Link> links, string linkTypeLabel, string targetLabel, UKS uks)
+    private static bool HasLink(IReadOnlyList<Link> links, string linkTypeLabel, string targetLabel, UKS uks)
     {
         Thought target = uks.Labeled(targetLabel);
         return links.Any(l => l.LinkType?.Label == linkTypeLabel && l.To == target);
@@ -55,7 +55,7 @@ public class InheritanceCh5PhaseDRegressionTests
     }
 
     [Fact]
-    public void Inherited_link_records_dog_as_InheritedFromCategory()
+    public void Evidence_for_an_inherited_link_is_the_isa_chain_then_the_stored_link()
     {
         var uks = CreateUks();
         uks.AddStatement("dog", "is-a", "Object");
@@ -67,9 +67,11 @@ public class InheritanceCh5PhaseDRegressionTests
         var links = uks.GetAttributes(fido);
         Link inherited = links.First(l => l.To == uks.Labeled("fur"));
 
-        Assert.Equal("dog", inherited.InheritedFromCategory?.Label);
-        Assert.Equal(fido, inherited.From);
-
+        Assert.Same(fido, inherited.From);
+        List<Link> evidence = uks.GetEvidence(inherited).ToList();
+        Assert.Equal(2, evidence.Count);
+        Assert.Same(uks.GetLink(fido, "is-a", "dog"), evidence[0]);
+        Assert.Same(uks.GetLink("dog", "has", "fur"), evidence[1]);
     }
 
     [Fact]
@@ -101,8 +103,8 @@ public class InheritanceCh5PhaseDRegressionTests
         Link located = uks.AddStatement("Fido", "located-in", "yard");
         Link stable = uks.AddStatement("Fido", "is-a", "dog");
 
-        Assert.Equal(TimeSpan.FromSeconds(30), located.TimeToLive);
-        Assert.Equal(TimeSpan.MaxValue, stable.TimeToLive);
+        Assert.Equal(30 * global::UKS.UKS.CyclesPerSecond, located.TimeToLive);
+        Assert.Equal(Thought.Forever, stable.TimeToLive);
     }
 
     [Fact]

@@ -5,12 +5,13 @@
 using System.IO;
 using UKS;
 using Xunit;
+using UKS.Helpers;
 
 namespace UKS.Tests;
 
 public class UKSFixesRegressionTests
 {
-    private static UKS CreateUks() { var uks = new UKS(clear: true); uks.CreateInitialStructure(); return uks; }
+    private static UKS CreateUks() { var uks = new UKS(); uks.CreateInitialStructure(); return uks; }
 
     [Fact]
     public void LinksAreExclusive_CommonParentSources_AreExclusive()
@@ -28,7 +29,7 @@ public class UKSFixesRegressionTests
 
         Assert.NotNull(dogLegs);
         Assert.NotNull(catLegs);
-        Assert.True(uks.LinksAreExclusive_ForTests(dogLegs, catLegs));
+        Assert.True(uks.LinksAreExclusive(dogLegs, catLegs));
     }
 
     [Fact]
@@ -55,7 +56,7 @@ public class UKSFixesRegressionTests
         uks.AddStatement("dog", "is-a", "Object");
         uks.AddStatement("Fido", "is-a", "dog");
 
-        var placeholder = new Link { Label = "mylink" };
+        var placeholder = new Link(uks) { Label = "mylink" };
         uks.AtomicThoughts.Add(placeholder);
 
         var link = uks.AddStatement(uks.Labeled("Fido"), uks.Labeled("is-a"), uks.Labeled("dog"), "mylink");
@@ -72,24 +73,24 @@ public class UKSFixesRegressionTests
         uks.AddStatement("dog", "is-a", "Object");
         Link original = uks.AddStatement("Fido", "is-a", "dog");
         original.Weight = 0.42f;
-        original.maxWeight = 0.8f;
-        original.isPlastic = true;
+        original.MaxWeight = 0.8f;
+        original.IsPlastic = true;
 
         string path = Path.Combine(Path.GetTempPath(), $"uks_roundtrip_{Guid.NewGuid():N}.xml");
         try
         {
-            Assert.True(uks.SaveUKStoXMLFile(path));
+            Assert.True(uks.SaveXml(path));
 
-            var uks2 = new UKS(clear: true);
-            Assert.True(uks2.LoadUKSfromXMLFile(path));
+            var uks2 = new UKS();
+            Assert.True(uks2.LoadXml(path));
 
             Assert.NotNull(uks2.Labeled("Fido"));
             Link restored = uks2.GetLink(
                 uks2.Labeled("Fido"), uks2.Labeled("is-a"), uks2.Labeled("dog"));
             Assert.NotNull(restored);
             Assert.Equal(0.42f, restored.Weight, 2);
-            Assert.Equal(0.8f, restored.maxWeight, 2);
-            Assert.True(restored.isPlastic);
+            Assert.Equal(0.8f, restored.MaxWeight, 2);
+            Assert.True(restored.IsPlastic);
         }
         finally
         {
@@ -114,10 +115,10 @@ public class UKSFixesRegressionTests
             Path.GetTempPath(), $"uks_sequence_roundtrip_{Guid.NewGuid():N}.xml");
         try
         {
-            Assert.True(uks.SaveUKStoXMLFile(path));
+            Assert.True(uks.SaveXml(path));
 
-            var restored = new UKS(clear: true);
-            Assert.True(restored.LoadUKSfromXMLFile(path));
+            var restored = new UKS();
+            Assert.True(restored.LoadXml(path));
 
             Thought restoredWord = restored.Labeled("roundTripWord");
             SeqElement restoredSequence = Assert.IsType<SeqElement>(
@@ -156,7 +157,7 @@ public class UKSFixesRegressionTests
     [Fact]
     public void CreateMinimumStructure_RegistersNxtNotNxe()
     {
-        var uks = new UKS(clear: true);
+        var uks = new UKS();
         uks.CreateMinimumStructureForTests();
         Assert.NotNull(uks.Labeled("NXT"));
         Assert.Null(uks.Labeled("NXE"));

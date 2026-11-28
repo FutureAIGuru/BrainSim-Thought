@@ -19,7 +19,7 @@ using System.Linq;
 
 namespace BrainSimulator.Modules;
 
-public class ModuleWord : ModuleBase
+public partial class ModuleWord : ModuleBase
 {
     private const float ObservationWeightIncrease = 1f;
     private const float ObservationDecayFactor = 0.9999f;
@@ -87,9 +87,9 @@ public class ModuleWord : ModuleBase
 
         if (suggestions.Count > 0)
         {
-            var suggestionList = theUKS.FlattenSequence(suggestions[0].seqNode);
-            string suggestionString = string.Join("", suggestionList.Select(
-                x => x.Label[UKS.UKS.CharacterPrefix.Length..]));
+            string suggestionString = string.Concat(theUKS.EnumerateSequenceElements(suggestions[0].seqNode)
+                .Select(element => element.VLU).OfType<Thought>()
+                .Select(value => value.Label[UKS.UKS.CharacterPrefix.Length..]));
             retVal = suggestionString;
         }
         return retVal;
@@ -111,10 +111,8 @@ public class ModuleWord : ModuleBase
         // Get or create the word thought. Words are observations, so their
         // persistent weights are plastic. Letters and spelling sequences are
         // structural and retain their fixed weights.
-        Thought wordRoot = EnsureWordRoot();
-        Thought existingWord = theUKS.Labeled("w:" + word);
-        bool isNewWord = existingWord is null;
-        Thought wordThought = existingWord ?? theUKS.GetOrAddThought("w:" + word, wordRoot);
+        EnsureWordRoot();
+        Thought wordThought = RememberSpelling(theUKS, word, out bool isNewWord);
         bool wordWasRetained = ObserveWord(wordThought, isNewWord);
         Thought retVal = wordThought;
         if (!wordWasRetained)
@@ -122,13 +120,6 @@ public class ModuleWord : ModuleBase
             retVal = null;
             return retVal;
         }
-        if (wordThought.LinksTo.FindFirst(x => x.LinkType.Label == "spelled") is not null)
-        {
-            return retVal; // Spelling already exists, no need to add again
-        }
-        theUKS.CreateSpellingSequence(word, wordThought);
-        //wordThought.TimeToLive = TimeSpan.FromSeconds(10);
-
         return retVal;
     }
 
@@ -144,7 +135,7 @@ public class ModuleWord : ModuleBase
 
         if (isNewWord)
         {
-            observedWord.isPlastic = true;
+            observedWord.IsPlastic = true;
             observedWord.Weight = ObservationWeightIncrease;
         }
         else
@@ -153,14 +144,14 @@ public class ModuleWord : ModuleBase
         }
 
         observedWord.Fire();
-        if (observedWord.isPlastic && observedWord.Weight >= ConsolidationWeight)
-            observedWord.isPlastic = false;
+        if (observedWord.IsPlastic && observedWord.Weight >= ConsolidationWeight)
+            observedWord.IsPlastic = false;
 
-        int plasticChildCount = wordRoot.Children.Count(child => child.isPlastic);
+        int plasticChildCount = wordRoot.Children.Count(child => child.IsPlastic);
         bool observedWordWasPruned = false;
         while (plasticChildCount > PlasticWordCapacity)
         {
-            Thought prunedChild = theUKS.PruneLowestScoringChild(wordRoot);
+            Thought prunedChild = PruneLowestScoringChild(wordRoot);
             if (prunedChild is null) break;
 
             if (prunedChild == observedWord)
@@ -253,5 +244,17 @@ public class ModuleWord : ModuleBase
         {
             letterQueue.Enqueue(theUKS.GetOrAddCharacter(c));
         }
+    }
+
+    // Deletes the plastic child with the lowest weight (the least recently fired among equals).
+    private static Thought PruneLowestScoringChild(Thought parent)
+    {
+        Thought weakest = parent.Children
+            .Where(child => child.IsPlastic)
+            .OrderBy(child => float.IsNaN(child.Weight) ? float.MinValue : child.Weight)
+            .ThenBy(child => child.LastFiredCycle)
+            .FirstOrDefault();
+        weakest?.Delete();
+        return weakest;
     }
 }

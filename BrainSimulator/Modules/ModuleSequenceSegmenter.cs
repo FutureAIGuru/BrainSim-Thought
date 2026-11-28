@@ -31,7 +31,8 @@ public class ModuleSequenceSegmenter : ModuleBase
     private Thought _inputOccurrenceOptions;
     private DateTime _lastInputTrim;
 
-    public TimeSpan InputQueueLifetime { get; set; } = TimeSpan.FromSeconds(5);
+    /// <summary>Cycles an input stays in the queue (5 s).</summary>
+    public long InputQueueLifetime { get; set; } = 5 * UKS.UKS.CyclesPerSecond;
     public SeqElement InputQueueHead { get { return _inputQueueHead; } }
     public SeqElement CurrentPointer { get { return _currentPointer; } }
     public Thought InputPause { get { return _inputPause; } }
@@ -47,7 +48,7 @@ public class ModuleSequenceSegmenter : ModuleBase
     {
         SeqElement tail = _inputQueueHead;
         while (tail.NXT is not null) tail = tail.NXT;
-        SeqElement added = theUKS.AddElement(tail, observation);
+        SeqElement added = theUKS.InsertAfter(tail, observation);
         _currentPointer ??= added;
     }
 
@@ -62,18 +63,39 @@ public class ModuleSequenceSegmenter : ModuleBase
     }
 
     /// <summary>Pops expired elements from the head; starts a fresh queue if all have expired.</summary>
-    public void TrimInputQueue(DateTime? now = null)
+    public void TrimInputQueue(long? nowCycle = null)
     {
-        DateTime cutoff = (now ?? DateTime.Now) - InputQueueLifetime;
+        long cutoff = (nowCycle ?? theUKS.Cycle) - InputQueueLifetime;
         SeqElement oldHead = _inputQueueHead;
-        while (_inputQueueHead is not null && _inputQueueHead.CreatedTime < cutoff)
+        while (_inputQueueHead is not null && _inputQueueHead.CreatedCycle < cutoff)
         {
             if (ReferenceEquals(_inputQueueHead, _currentPointer)) _currentPointer = _inputQueueHead.NXT;
             if (ReferenceEquals(_inputQueueHead, _learnerSpanStart)) _learnerSpanStart = null;
-            _inputQueueHead = theUKS.RemoveFirstSequenceElement(_inputQueueHead);
+            _inputQueueHead = RemoveQueueHead(_inputQueueHead);
         }
         if (_inputQueueHead is null) ResetInputQueueState();
         else if (!ReferenceEquals(oldHead, _inputQueueHead)) _inputQueueOwner.AddLink("hasInputQueue", _inputQueueHead);
+    }
+
+    /// <summary>
+    /// Deletes the head of a streaming queue (an element whose FRST is null, unlike a stored sequence)
+    /// and returns its successor. The head's value is kept.
+    /// </summary>
+    internal static SeqElement RemoveQueueHead(SeqElement head)
+    {
+        if (head.FRST is not null) throw new ArgumentException("Expected a streaming queue element.", nameof(head));
+        SeqElement next = head.NXT;
+        foreach (Link link in head.LinksTo) head.RemoveLink(link);
+        head.Delete();
+        return next;
+    }
+
+    // The element whose NXT is this one, in the same queue or sequence.
+    private static SeqElement PreviousElement(SeqElement element)
+    {
+        if (element is null) return null;
+        return element.LinksFrom.Select(link => link.From).OfType<SeqElement>().FirstOrDefault(predecessor =>
+            ReferenceEquals(predecessor.NXT, element) && ReferenceEquals(predecessor.FRST, element.FRST));
     }
 
     /// <summary>Finds occurrence positions in this queue for a chronological input span.</summary>
@@ -89,12 +111,12 @@ public class ModuleSequenceSegmenter : ModuleBase
 
     public void ClearInputQueue()
     {
-        TrimInputQueue(DateTime.MaxValue);
+        TrimInputQueue(long.MaxValue);
     }
 
     private void ResetInputQueueState()
     {
-        _inputQueueHead = new SeqElement { Label = _inputQueueOwner.Label + "-seq*", VLU = _inputPause };
+        _inputQueueHead = new SeqElement(theUKS) { Label = _inputQueueOwner.Label + "-seq*", VLU = _inputPause };
         _inputQueueOwner.AddLink("hasInputQueue", _inputQueueHead);
         _currentPointer = _inputQueueHead;
         _learnerSpanStart = null;
@@ -138,7 +160,7 @@ public class ModuleSequenceSegmenter : ModuleBase
             if (now - _lastInputTrim >= TimeSpan.FromSeconds(1))
             {
                 _lastInputTrim = now;
-                TrimInputQueue(now);
+                TrimInputQueue();
             }
             if (_currentPointer is not null) ProcessQueuedInput();
         }
@@ -252,7 +274,7 @@ public class ModuleSequenceSegmenter : ModuleBase
 
         // First establish boundaries using non-plastic patterns only.
         var coverageOccurrences = activeOccurrences.Where(match => match.sequence.LinksFrom.Any(link =>
-            ReferenceEquals(link.LinkType, _hasSequence) && !link.From.isPlastic)).ToList();
+            ReferenceEquals(link.LinkType, _hasSequence) && !link.From.IsPlastic)).ToList();
         int unreachable = position + 1;
         int[] fromStart = Enumerable.Repeat(unreachable, position + 1).ToArray();
         int[] toEnd = Enumerable.Repeat(unreachable, position + 1).ToArray();
@@ -375,7 +397,7 @@ public class ModuleSequenceSegmenter : ModuleBase
             else
             {
                 establishedNeighbor = tags.Any(link => ((SeqElement)link.To).FRST is not null &&
-                    link.To.LinksFrom.Any(owner => ReferenceEquals(owner.LinkType, _hasSequence) && !owner.From.isPlastic));
+                    link.To.LinksFrom.Any(owner => ReferenceEquals(owner.LinkType, _hasSequence) && !owner.From.IsPlastic));
                 // A leading pause can supply one boundary when the right neighbor is established.
                 if (gap.Count > 1 && (gap.Count < episode.Count - 1 || establishedNeighbor)) boundedGap = new List<Thought>(gap);
                 gap.Clear();
@@ -383,10 +405,10 @@ public class ModuleSequenceSegmenter : ModuleBase
             // Case 2: repeated input -> excite a proposal where agreeing queue occurrences diverge.
             // Keep different earlier occurrences separate; unrelated character hits must not join a span.
             List<SeqElement> supportingPositions = new();
-            SeqElement previous = theUKS.GetPreviousSequenceElement(element);
+            SeqElement previous = PreviousElement(element);
             foreach (Link tag in tags.Where(link => ((SeqElement)link.To).FRST is null))
             {
-                SeqElement earlier = theUKS.GetPreviousSequenceElement((SeqElement)tag.To);
+                SeqElement earlier = PreviousElement((SeqElement)tag.To);
                 if (previous is not null && previous.VLU != _inputPause && earlier is not null &&
                     previous.HasLink(_usedBy, earlier) is not null) continue; // Already part of a run starting earlier.
                 supportingPositions.Add((SeqElement)tag.To);
@@ -432,7 +454,7 @@ public class ModuleSequenceSegmenter : ModuleBase
             proposals.Clear();
             proposals.Add((unrecognized, 1, "sole unrecognized element"));
             List<Thought> expansion = null;
-            SeqElement before = theUKS.GetPreviousSequenceElement(orphan);
+            SeqElement before = PreviousElement(orphan);
             foreach (SeqElement neighbor in new[] { before, orphan.NXT })
             {
                 if (neighbor is null || neighbor.VLU == _inputPause) continue;
@@ -470,7 +492,7 @@ public class ModuleSequenceSegmenter : ModuleBase
         int created = 0;
         foreach (int index in nominations)
         {
-            if (created >= MaximumProposalsPerEpisode || PatternRoot.Children.Count(thought => thought.isPlastic) >= CandidateCapacity)
+            if (created >= MaximumProposalsPerEpisode || PatternRoot.Children.Count(thought => thought.IsPlastic) >= CandidateCapacity)
             {
                 if (ExplainLearning) _learningDetails.Add("Further proposals blocked by proposal limit or candidate capacity.");
                 break;
@@ -514,11 +536,11 @@ public class ModuleSequenceSegmenter : ModuleBase
         if (theUKS.Labeled(label) is not null) label += "*";
         Thought candidate = theUKS.GetOrAddThought(label, PatternRoot);
         candidate.Weight = InitialStrength + emphasis;
-        candidate.isPlastic = candidate.Weight < ConsolidationStrength;
+        candidate.IsPlastic = candidate.Weight < ConsolidationStrength;
         theUKS.AddSequenceAndLink(candidate, _hasSequence, input, allowCompression: false);
         candidate.Fire();
         string result = $"{candidate.Label}: strength {candidate.Weight:0.##}, " +
-            (candidate.isPlastic ? "candidate" : "pattern");
+            (candidate.IsPlastic ? "candidate" : "pattern");
         return result;
     }
 
@@ -535,18 +557,18 @@ public class ModuleSequenceSegmenter : ModuleBase
     {
         float increase = Reinforcement * Math.Max(1, emphasis);
         thought.Weight += increase;
-        if (thought.Weight >= ConsolidationStrength) thought.isPlastic = false;
+        if (thought.Weight >= ConsolidationStrength) thought.IsPlastic = false;
         if (ExplainLearning) _learningDetails.Add($"{thought.Label}: reinforced +{increase:0.##}, strength {thought.Weight:0.##}" +
             (emphasis > 0 ? $"; emphasis {emphasis:0.##}" : "; ordinary match") +
-            (thought.isPlastic ? "; candidate." : "; non-plastic pattern."));
+            (thought.IsPlastic ? "; candidate." : "; non-plastic pattern."));
         string result = $"{thought.Label}: strength {thought.Weight:0.##}, " +
-            (thought.isPlastic ? "candidate" : "pattern");
+            (thought.IsPlastic ? "candidate" : "pattern");
         return result;
     }
 
     public void DecayCandidates(TimeSpan elapsed)
     {
-        List<Thought> candidates = PatternRoot.Children.Where(thought => thought.isPlastic).ToList();
+        List<Thought> candidates = PatternRoot.Children.Where(thought => thought.IsPlastic).ToList();
         // No forgetting below half capacity; reach the configured rate at full capacity.
         float pressure = Math.Clamp(2f * candidates.Count / CandidateCapacity - 1, 0, 1);
         if (pressure <= 0) return;

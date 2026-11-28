@@ -13,62 +13,52 @@
 
 namespace UKS;
 
+// Statements: storing links. AddStatement is the one way a link is written (an identical link is
+// reused and strengthened; a contradicted one is weakened); GetLink finds a stored link.
 public partial class UKS
 {
     /// <summary>
-    /// Creates a Thought. <br/>
-    /// Parameters are strings. If the Thoughts with those labels
-    /// do not exist, they will be created. <br/>
-    /// If the LinkType has an inverse, the inverse will be used and the Thought will be reversed so that
-    /// Fido Is-a Dog become Dog Has-child Fido.<br/>
+    /// Adds the statement [source → linkType → target], e.g. <c>AddStatement("Fido", "is-a", "dog")</c>.
+    /// An identical stored link is reused, strengthened and fired. A conflicting link of the source
+    /// (<see cref="LinksAreExclusive"/>) is weakened, and removed when its weight reaches 0 or when it is the
+    /// negation of the new one. Each operand is a Thought or a label: an unknown label creates the Thought, under LinkType
+    /// for the link type and under Unknown otherwise.
     /// </summary>
-    /// <param name="sSource">string or Thought for the source.</param>
-    /// <param name="sLinkType">string or Thought for the link type.</param>
-    /// <param name="sTarget">string or Thought (or null) for the target.</param>
-    /// <param name="label">Optional label for the created link Thought.</param>
-    /// <returns>The primary link which was created (others may be created for given attributes).</returns>
-    public Link? AddStatement(string sSource, string sLinkType, string sTarget, string label = "")
+    /// <param name="source">The source.</param>
+    /// <param name="linkType">The link type.</param>
+    /// <param name="target">The target; may be empty (<c>default</c>).</param>
+    /// <param name="label">Optional label for the link.</param>
+    /// <returns>The link, or null if the source or link type is empty.</returns>
+    public Link? AddStatement(ThoughtRef source, ThoughtRef linkType, ThoughtRef target, string label = "")
     {
-        Thought? source = ThoughtFromObject(sSource);
-        Thought? linkType = ThoughtFromObject(sLinkType, "LinkType", source);
-        Thought? target = ThoughtFromObject(sTarget);
-        if (source is null || linkType is null) return null;
+        Thought? from = source.GetOrAdd(this, "Unknown");
+        Thought? type = from is null ? null : linkType.GetOrAdd(this, "LinkType", from);
+        if (from is null || type is null) return null; // nothing is created for a rejected statement
+        Thought? to = target.GetOrAdd(this, "Unknown");
 
-        return AddStatement(source, linkType, target, label);
-    }
-
-    /// <summary>
-    /// Adds a statement relating the specified source, link type, and target. No new Thoughts are created.
-    /// </summary>
-    public Link? AddStatement(Thought source, Thought linkType, Thought? target, string label = "")
-    {
-        if (source is null || linkType is null) return null;
-        if (!ReferenceEquals(source.Store, this) || !ReferenceEquals(linkType.Store, this) ||
-            (target is not null && !ReferenceEquals(target.Store, this)))
-            throw new ArgumentException("Cannot create a statement using Thoughts from another UKS.");
-        theUKS = this;
-
-        Link? wired = GetLink(source, linkType, target);
         Link? labeledLink = string.IsNullOrEmpty(label) ? null : Labeled(label) as Link;
         bool isUnwiredPlaceholder = labeledLink is not null && labeledLink.From is null;
+        Link? wired = labeledLink is not null && ReferenceEquals(labeledLink.From, from) &&
+            ReferenceEquals(labeledLink.LinkType, type) && ReferenceEquals(labeledLink.To, to)
+            ? labeledLink : GetLink(from, type, to);
 
-        source.Fire();
-        linkType.Fire();
-        target?.Fire();
+        from.Fire();
+        type.Fire();
+        to?.Fire();
 
         if (wired is not null && !isUnwiredPlaceholder)
         {
-            WeakenConflictingLinks(source, wired);
+            WeakenConflictingLinks(from, wired);
             wired.Fire();
             return wired;
         }
 
-        Link lnk = isUnwiredPlaceholder ? labeledLink! : CreateTheLink(source, linkType, target);
+        Link lnk = isUnwiredPlaceholder ? labeledLink! : CreateTheLink(from, type, to);
         if (isUnwiredPlaceholder)
         {
-            lnk.From = source;
-            lnk.LinkType = linkType;
-            lnk.To = target;
+            lnk.From = from;
+            lnk.LinkType = type;
+            lnk.To = to;
         }
 
         if (lnk.From?.Label == "") lnk.From.AddDefaultLabel();
@@ -76,7 +66,7 @@ public partial class UKS
         if (!string.IsNullOrEmpty(label))
             lnk.Label = label.Trim();
 
-        WeakenConflictingLinks(source, lnk);
+        WeakenConflictingLinks(from, lnk);
 
         WriteTheLink(lnk);
         lnk.Fire();
@@ -94,6 +84,37 @@ public partial class UKS
 
         return lnk;
     }
+
+    /// <summary>
+    /// The stored link [from → linkType → to], or null if there is none or a label is unknown. An empty
+    /// <paramref name="to"/> means a link with no target. Only the link itself counts, not inheritance.
+    /// </summary>
+    public Link? GetLink(ThoughtRef from, ThoughtRef linkType, ThoughtRef to)
+    {
+        Thought? source = from.Find(this), type = linkType.Find(this), target = to.Find(this);
+        if (source is null || type is null || (target is null && !to.IsEmpty)) return null;
+        //create a temporary link
+        Link r = new(this) { From = source, LinkType = type, To = target };
+        //see if it already exists
+        return GetLink(r);
+    }
+
+    // The stored link that a prototype (an unstored link with the same source, type and target) stands for.
+    internal Link? GetLink(Link r)
+    {
+        if (r.From is null) return null;
+        foreach (Link r1 in r.From.LinksTo)
+        {
+            if (LinksAreEqual(r, r1)) return r1;
+        }
+        return null;
+    }
+
+    // The same connection, optionally ignoring the sources (two query results from different
+    // sources that say the same thing).
+    private static bool LinksAreEqual(Link r1, Link r2, bool ignoreSource = true) =>
+        ReferenceEquals(r1.LinkType, r2.LinkType) && Link.SameConnection(r1.To, r2.To) &&
+        (ignoreSource || Link.SameConnection(r1.From, r2.From));
 
     private Link CreateTheLink(Thought source, Thought linkType, Thought? target)
     {
@@ -118,7 +139,7 @@ public partial class UKS
         for (int i = 0; i < existingLinks.Count; i++)
         {
             Link existingLink = existingLinks[i];
-            if (existingLink == newLink)
+            if (Link.SameConnection(existingLink, newLink))
             {
                 newLink.Weight += (1 - newLink.Weight) / 4.0f;
                 newLink.Fire();
@@ -156,13 +177,14 @@ public partial class UKS
         Thought? unknown = Labeled("Unknown");
         if (t.Parents.Count > 1 && unknown is not null)
             t.RemoveParent(unknown);
-        if (t.Parents.Count > 1 && !t.Parents.Contains("ActiveThought") || t.Parents.Count > 2)
+        if (t.Parents.Count > 1 && !t.Parents.Contains(Labeled("ActiveThought")!) || t.Parents.Count > 2)
             t.RemoveParent("Object");
         if (reconnectNeeded && !t.HasAncestor("Thought") && unknown is not null)
             t.AddParent(unknown);
     }
 
-    public Thought? SubclassExists(Thought t, List<Thought> thoughtAttributes, ref Thought? bestMatch, ref List<Thought> missingAttributes)
+    // t, or the first of its descendants, that links to every one of the attributes.
+    private Thought? SubclassExists(Thought t, List<Thought> thoughtAttributes, ref Thought? bestMatch, ref List<Thought> missingAttributes)
     {
         if (t is null) return null;
 
@@ -178,18 +200,13 @@ public partial class UKS
         {
             foreach (var attr in attrs)
             {
-                if (r.LinksTo.FindFirst(x => x.To == attr) is null) goto NotFound;
+                if (r.LinksTo.FirstOrDefault(x => x.To == attr) is null) goto NotFound;
             }
             return r;
         NotFound:
             continue;
         }
         return null;
-    }
-
-    public Thought? CreateInstanceOf(Thought t)
-    {
-        return CreateSubclass(t, new List<Thought>());
     }
 
     private Thought? CreateSubclass(Thought t, List<Thought> attributes)
@@ -213,7 +230,7 @@ public partial class UKS
     private Thought? CheckForInverse(Thought linkType)
     {
         if (linkType is null) return null;
-        return linkType.LinksTo.FindFirst(x => x.LinkType?.Label == "inverseOf")?.To;
+        return linkType.HasLink("inverseOf")?.To;
     }
 
     private static List<Thought> FindCommonParents(Thought t, Thought t1)
@@ -225,28 +242,33 @@ public partial class UKS
         return commonParents;
     }
 
-    /// <summary>Ch.5 stable vs ephemeral: short TTL for link types marked isEphemeral.</summary>
+    /// <summary>Gives links whose type is isEphemeral a short time to live (30 s); other links are stable.</summary>
     private void ApplyDefaultTimeToLive(Link lnk)
     {
         Thought? ephemeral = Labeled("isEphemeral");
         if (ephemeral is not null && lnk.LinkType?.HasProperty(ephemeral) == true)
-            lnk.TimeToLive = TimeSpan.FromSeconds(30);
+            lnk.TimeToLive = 30 * CyclesPerSecond;
     }
 
-    public static void WriteTheLink(Link lnk)
+    internal static void WriteTheLink(Link lnk)
     {
         if (lnk.From is null) return;
         if (lnk.LinkType is null) return;
+        lnk.From.AddDefaultLabel();
+        lnk.LinkType.AddDefaultLabel();
+        lnk.To?.AddDefaultLabel();
         if (lnk.To is null)
         {
             lock (lnk.From.LinksToWriteable)
                 lock (lnk.LinkType.LinksAsTypeWriteable)
                 {
-                    if (!lnk.From.LinksToWriteable.Contains(lnk))
-                        lnk.From.LinksToWriteable.Add(lnk);
+                    if (lnk.From.LinksToWriteable.Any(existing => Link.SameConnection(existing, lnk))) return;
+                    lnk.AddDefaultLabel();
+                    lnk.From.LinksToWriteable.Add(lnk);
                     if (!lnk.LinkType.LinksAsTypeWriteable.Contains(lnk))
                         lnk.LinkType.LinksAsTypeWriteable.Add(lnk);
                 }
+            lnk.From.Store.Record(UKSTransaction.Change.LinkAdded, lnk);
         }
         else
         {
@@ -254,13 +276,15 @@ public partial class UKS
                 lock (lnk.LinkType.LinksAsTypeWriteable)
                     lock (lnk.To.LinksFromWriteable)
                     {
-                        if (!lnk.From.LinksToWriteable.Contains(lnk))
-                            lnk.From.LinksToWriteable.Add(lnk);
+                        if (lnk.From.LinksToWriteable.Any(existing => Link.SameConnection(existing, lnk))) return;
+                        lnk.AddDefaultLabel();
+                        lnk.From.LinksToWriteable.Add(lnk);
                         if (!lnk.LinkType.LinksAsTypeWriteable.Contains(lnk))
                             lnk.LinkType.LinksAsTypeWriteable.Add(lnk);
                         if (!lnk.To.LinksFromWriteable.Contains(lnk))
                             lnk.To.LinksFromWriteable.Add(lnk);
                     }
+            lnk.From.Store.Record(UKSTransaction.Change.LinkAdded, lnk);
         }
     }
 }

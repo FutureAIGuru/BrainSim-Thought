@@ -1,3 +1,5 @@
+using UKS.Helpers;
+
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
 
@@ -29,44 +31,13 @@ if (Directory.Exists(demoDirectory))
         demoFiles.TryAdd(Path.GetFileName(path), (path, id));
         demoCatalog.Add(new { id, label = name, file = Path.GetFileName(path) });
     }
-var initialThoughts = new System.Runtime.CompilerServices.ConditionalWeakTable<UKS.Thought, object>();
-
-// Links are Thoughts too, and not every Link is in AtomicThoughts. Walk their
-// stored structure to count additions, excluding activity queues and query prototypes.
-Func<UKS.UKS, HashSet<UKS.Thought>> storedThoughts = store =>
-{
-    var result = new HashSet<UKS.Thought>(store.AtomicThoughts, ReferenceEqualityComparer.Instance);
-    var pending = new Queue<UKS.Thought>(result);
-    while (pending.TryDequeue(out var thought))
-    {
-        foreach (var link in thought.LinksTo)
-            if (result.Add(link)) pending.Enqueue(link);
-        if (thought is not UKS.Link relationship) continue;
-        foreach (var endpoint in new[] { relationship.From, relationship.LinkType, relationship.To })
-            if (endpoint is not null && result.Add(endpoint)) pending.Enqueue(endpoint);
-    }
-    return result;
-};
-// Handles are globally unique, but every lookup also checks the containing UKS.
-// Weak references let deleted content be collected. Separate sandbox locks can
-// access this registry concurrently.
-var graphIds = new System.Runtime.CompilerServices.ConditionalWeakTable<UKS.Thought, System.Runtime.CompilerServices.StrongBox<long>>();
-var graphThoughts = new System.Collections.Concurrent.ConcurrentDictionary<long, WeakReference<UKS.Thought>>();
-long nextGraphId = 0;
-Func<UKS.Thought, long> graphId = thought =>
-{
-    var id = graphIds.GetValue(thought, _ =>
-        new System.Runtime.CompilerServices.StrongBox<long>(Interlocked.Increment(ref nextGraphId))).Value;
-    graphThoughts.TryAdd(id, new WeakReference<UKS.Thought>(thought));
-    return id;
-};
-Func<UKS.UKS, UKS.Thought, bool> graphRegistered = (store, thought) =>
-    ReferenceEquals(thought.Store, store) && (
-    store.AtomicThoughts.Contains(thought) ||
-    (!string.IsNullOrEmpty(thought.Label) && ReferenceEquals(store.Labeled(thought.Label), thought)) ||
-    thought.LinksTo.Any(link => ReferenceEquals(link.From, thought)) ||
-    thought.LinksFrom.Any(link => link.From?.LinksTo.Any(stored => ReferenceEquals(stored, link)) == true) ||
-    (thought is UKS.Link storedLink && storedLink.From?.LinksTo.Any(l => ReferenceEquals(l, storedLink)) == true));
+// The quota counts Thoughts and links added since the session's UKS was created.
+var initialSizes = new System.Runtime.CompilerServices.ConditionalWeakTable<UKS.UKS, System.Runtime.CompilerServices.StrongBox<int>>();
+int storeSize(UKS.UKS store) => store.ThoughtCount() + store.LinkCount() + store.SequenceElementCount();
+int addedSoFar(UKS.UKS store) => storeSize(store) - (initialSizes.TryGetValue(store, out var initial) ? initial.Value : 0);
+// A graph ID is the stored label within the selected UKS. A node's caption
+// can render the Relationship's structure without changing that lookup key.
+string graphId(UKS.Thought thought) => thought.Label;
 // One packet can describe several starting Thoughts. A VLU link, not a CLR
 // subclass or label notation, identifies the start of a sequence to display.
 Func<IReadOnlyList<UKS.Thought>, bool, bool, object> graphSnapshot = (starts, expand, sequenceValues) =>
@@ -105,10 +76,10 @@ Func<IReadOnlyList<UKS.Thought>, bool, bool, object> graphSnapshot = (starts, ex
         }
     }
 
-    Func<UKS.Thought, string> labelOf = thought => isArchivedEvent(thought)
+    // A link is shown by what it says; its label is the store's bookkeeping.
+    Func<UKS.Thought, string> labelOf = thought => thought is UKS.Link
         ? UKSWeb.StatementInputParser.Format(thought)
-        : !string.IsNullOrEmpty(thought.Label) ? thought.Label
-        : thought is UKS.Link link ? $"[{link.From?.Label} → {link.LinkType?.Label} → {link.To?.Label}]" : "(unnamed Thought)";
+        : !string.IsNullOrEmpty(thought.Label) ? thought.Label : "(unnamed Thought)";
     Func<UKS.Thought, UKS.Link?> valueLink = thought => thought.LinksTo.FirstOrDefault(link =>
         link.LinkType is not null && link.To is not null && ReferenceEquals(link.LinkType, thought.Store.Labeled("VLU")) && !link.To.HasProperty("isSequenceMetadata"));
     var sequenceLinks = new HashSet<UKS.Link>(ReferenceEqualityComparer.Instance);
@@ -144,7 +115,7 @@ Func<IReadOnlyList<UKS.Thought>, bool, bool, object> graphSnapshot = (starts, ex
             { links.Add(value); nodes.Add(value.To!); }
     var displayedLinks = links.Select(link => new
     {
-        id = (object)graphId(link), source = graphId(link.From!), target = graphId(link.To!),
+        id = graphId(link), source = graphId(link.From!), target = graphId(link.To!),
         type = link.LinkType!.Label, structural = false, sequence = sequenceLinks.Contains(link),
         weight = float.IsFinite(link.Weight) ? (float?)link.Weight : null
     }).ToList();
@@ -156,7 +127,7 @@ Func<IReadOnlyList<UKS.Thought>, bool, bool, object> graphSnapshot = (starts, ex
         {
             if (part.Thought is null) continue;
             nodes.Add(part.Thought);
-            displayedLinks.Add(new { id = (object)$"part:{relationshipId}:{part.Role}",
+            displayedLinks.Add(new { id = $"\0part:{relationshipId}:{part.Role}",
                 source = part.Role == "target" ? relationshipId : graphId(part.Thought),
                 target = part.Role == "target" ? graphId(part.Thought) : relationshipId,
                 type = part.Role, structural = true, sequence = false, weight = (float?)null });
@@ -185,7 +156,7 @@ Func<IReadOnlyList<UKS.Thought>, bool, bool, object> graphSnapshot = (starts, ex
         ["sequences"] = chains.Select(chain => new
         {
             id = graphId(chain.Elements[0]), elements = chain.Elements.Select(graphId).ToArray(),
-            cycleTo = chain.CycleTo is null ? (long?)null : graphId(chain.CycleTo)
+            cycleTo = chain.CycleTo is null ? null : graphId(chain.CycleTo)
         }).ToArray()
     };
 };
@@ -200,7 +171,7 @@ var cleanupTask = Task.Run(async () =>
     {
         while (await timer.WaitForNextTickAsync(stopping))
         {
-            var expiredStores = new HashSet<UKS.UKS>(ReferenceEqualityComparer.Instance);
+            int expiredCount = 0;
             foreach (var pair in sandboxes)
             {
                 var sandbox = pair.Value;
@@ -210,16 +181,12 @@ var cleanupTask = Task.Run(async () =>
                     if (sandbox.ActiveRequests.Value == 0 &&
                         Environment.TickCount64 - sandbox.LastActivity.Value >= idleTimeout.TotalMilliseconds &&
                         sandboxes.TryRemove(pair.Key, out _))
-                        expiredStores.Add(sandbox.Store);
+                        expiredCount++;
                 }
                 finally { Monitor.Exit(sandbox.Sync); }
             }
-            // Drop display handles too, without keeping discarded graphs alive.
-            foreach (var pair in graphThoughts)
-                if (!pair.Value.TryGetTarget(out var thought) || expiredStores.Contains(thought.Store))
-                    graphThoughts.TryRemove(pair.Key, out _);
-            if (expiredStores.Count > 0)
-                app.Logger.LogInformation("Discarded {Count} idle sandboxes", expiredStores.Count);
+            if (expiredCount > 0)
+                app.Logger.LogInformation("Discarded {Count} idle sandboxes", expiredCount);
         }
     }
     catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
@@ -274,18 +241,15 @@ app.Use(async (context, next) =>
         await context.Response.WriteAsJsonAsync(new { error = "This demo has expired. Choose an XML file to start again.", code = "sandbox_unavailable" });
         return;
     }
-    var previousUKS = UKS.UKS.theUKS;
     context.Items["session"] = id;
     context.Response.OnStarting(() =>
     {
         context.Response.Headers["X-Demo-Changed"] = Volatile.Read(ref sandbox.HasChanges.Value) ? "1" : "0";
         return Task.CompletedTask;
     });
-    UKS.UKS.theUKS = sandbox.Store;
     try { await next(context); }
     finally
     {
-        UKS.UKS.theUKS = previousUKS;
         lock (sandbox.Sync)
         {
             sandbox.ActiveRequests.Value--;
@@ -303,17 +267,16 @@ app.MapPost("/api/sandboxes", (string? demo, HttpContext context) =>
     (string Path, string Id) selectedDemo = default;
     if (!string.IsNullOrWhiteSpace(demo) && !demoFiles.TryGetValue(demo, out selectedDemo))
         return Results.NotFound(new { error = "That XML demo is not available. Choose a demo from the list." });
-    var previousUKS = UKS.UKS.theUKS;
     try
     {
         var store = new UKS.UKS();
         if (selectedDemo.Path is not null)
         {
-            if (!store.LoadUKSfromXMLFile(selectedDemo.Path))
+            if (!store.LoadXml(selectedDemo.Path))
                 return Results.Problem("The XML demo could not be loaded.");
         }
         else store.CreateInitialStructure();
-        foreach (var thought in storedThoughts(store)) initialThoughts.Add(thought, new object());
+        initialSizes.Add(store, new System.Runtime.CompilerServices.StrongBox<int>(storeSize(store)));
         var id = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16))
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
         if (!sandboxes.TryAdd(id, (store, new object(), selectedDemo.Id,
@@ -328,7 +291,6 @@ app.MapPost("/api/sandboxes", (string? demo, HttpContext context) =>
         app.Logger.LogError(error, "Could not initialize XML demo {Demo}", demo);
         return Results.Problem("The XML demo could not be loaded.");
     }
-    finally { UKS.UKS.theUKS = previousUKS; }
 });
 
 app.MapGet("/api/sandbox", (HttpContext context) =>
@@ -338,54 +300,19 @@ app.MapGet("/api/sandbox", (HttpContext context) =>
     return Results.Ok(new { id, demo = sandbox.Demo, thoughtLimit, idleTimeoutMinutes = idleMinutes, hasChanges = Volatile.Read(ref sandbox.HasChanges.Value) });
 });
 
-Func<UKS.UKS, UKS.UKS> sequencePreview = store =>
-{
-    var preview = new UKS.UKS();
-    var copies = new Dictionary<UKS.Thought, UKS.Thought>(ReferenceEqualityComparer.Instance);
-    foreach (var thought in storedThoughts(store))
-    {
-        UKS.Thought copy = thought is UKS.SeqElement ? new UKS.SeqElement(preview)
-            : thought is UKS.Link ? new UKS.Link(preview) : new UKS.Thought(preview);
-        copies.Add(thought, copy);
-        copy.Label = thought.Label;
-        copy.Weight = thought.Weight;
-        copy.maxWeight = thought.maxWeight;
-        copy.isPlastic = thought.isPlastic;
-        copy.V = thought.V;
-        copy.LastFiredTime = thought.LastFiredTime;
-        copy.TimeToLive = thought.TimeToLive;
-    }
-    foreach (var storedRelationship in copies.Keys.OfType<UKS.Link>())
-    {
-        var copy = (UKS.Link)copies[storedRelationship];
-        copy.From = storedRelationship.From is null ? null : copies[storedRelationship.From];
-        copy.LinkType = storedRelationship.LinkType is null ? null : copies[storedRelationship.LinkType];
-        copy.To = storedRelationship.To is null ? null : copies[storedRelationship.To];
-        // A Relationship stored as an exemplar is not an asserted fact.
-        if (storedRelationship.From?.LinksTo.Any(link => ReferenceEquals(link, storedRelationship)) == true)
-            UKS.UKS.WriteTheLink(copy);
-    }
-    preview.AtomicThoughts.UnionWith(store.AtomicThoughts.Select(thought => copies[thought]));
-    return preview;
-};
-// Text files use the desktop UKS formatter/parser. Export a private clone because
-// the formatter assigns temporary labels; importing previews the merge and quota.
+// Import previews the merge and quota on a copy.
 app.MapGet("/api/text-export", (string? root, HttpContext context) =>
 {
     if (string.IsNullOrWhiteSpace(root)) return Results.BadRequest(new { error = "Select a root Thought to save." });
     var sandbox = sandboxes[(string)context.Items["session"]!];
-    UKS.UKS snapshot;
-    lock (sandbox.Sync)
-    {
-        if (sandbox.Store.Labeled(root) is null) return Results.NotFound(new { error = "That root Thought does not exist." });
-        var previous = UKS.UKS.theUKS;
-        try { snapshot = sequencePreview(sandbox.Store); }
-        finally { UKS.UKS.theUKS = previous; }
-    }
     var path = Path.GetTempFileName();
     try
     {
-        snapshot.ExportTextFile(root, path);
+        lock (sandbox.Sync)
+        {
+            if (sandbox.Store.Labeled(root) is null) return Results.NotFound(new { error = "That root Thought does not exist." });
+            sandbox.Store.ExportTextFile(root, path);
+        }
         var content = File.ReadAllText(path);
         var filename = string.Concat(root.Select(character => char.IsLetterOrDigit(character) || character is '-' or '_' ? character : '_'));
         return Results.Ok(new { filename = filename + ".txt", content });
@@ -431,22 +358,19 @@ app.MapPost("/api/text-import", async (HttpContext context) =>
         var sandbox = sandboxes[(string)context.Items["session"]!]; var uks = sandbox.Store;
         lock (sandbox.Sync)
         {
-            var previous = UKS.UKS.theUKS;
-            int before = storedThoughts(uks).Count;
+            int before = storeSize(uks);
             try
             {
-                var preview = sequencePreview(uks); preview.ImportTextFile(path);
-                int baseline = storedThoughts(uks).Count(thought => initialThoughts.TryGetValue(thought, out _));
-                if (storedThoughts(preview).Count - baseline > thoughtLimit)
+                var preview = uks.Copy(); int previewBefore = storeSize(preview);
+                preview.ImportTextFile(path);
+                if (addedSoFar(uks) + storeSize(preview) - previewBefore > thoughtLimit)
                     return Results.Json(new { error = $"This import would exceed the limit of {thoughtLimit} added Thoughts, including relationships." }, statusCode: 409);
-                UKS.UKS.theUKS = uks;
                 uks.ImportTextFile(path);
             }
             catch (Exception error) when (error is FormatException or ArgumentException or InvalidOperationException or IndexOutOfRangeException)
             { return Results.BadRequest(new { error = "The text file could not be imported: " + error.Message }); }
-            finally { UKS.UKS.theUKS = previous; }
             Volatile.Write(ref sandbox.HasChanges.Value, true);
-            return Results.Ok(new { added = storedThoughts(uks).Count - before });
+            return Results.Ok(new { added = storeSize(uks) - before });
         }
     }
     finally { File.Delete(path); }
@@ -466,7 +390,7 @@ Func<UKS.UKS, string, string, string[], int[], UKS.Thought> storeDemoSequence = 
         // AddSequenceAndLink may reuse an exact sequence, including the live input.
         var first = store.CreateFirstElement(owner.Label, thoughts[0]);
         var previous = first;
-        foreach (var value in thoughts.Skip(1)) previous = store.AddElement(previous, value);
+        foreach (var value in thoughts.Skip(1)) previous = store.InsertAfter(previous, value);
         owner.AddLink(type, first);
         var duration = store.GetOrAddThought("duration", "Abstract")!;
         duration.AddLink(store.Labeled("hasProperty")!, store.GetOrAddThought("isSequenceMetadata", "Property"));
@@ -474,7 +398,7 @@ Func<UKS.UKS, string, string, string[], int[], UKS.Thought> storeDemoSequence = 
         for (int index = 0; cell is not null; index++, cell = cell.NXT)
         {
             int units = delays[index];
-            var delay = store.GetOrAddThought("delay:" + units, duration)!; delay.V = units;
+            var delay = store.GetOrAddThought("delay:" + units, duration)!; delay.Value = units;
             cell.AddLink(store.Labeled("VLU")!, delay);
         }
     }
@@ -495,8 +419,8 @@ Func<UKS.Thought, string, object> demoSequence = (owner, kind) =>
     return new { id = graphId(owner), label = owner.Label, startId = graphId(first), kind,
         cells = demoSequenceCells(first).Select(cell => new {
             id = graphId(cell), label = cell.Label, value = cell.LinksTo.FirstOrDefault(link => link.LinkType == cell.Store.Labeled("VLU") && link.To?.HasProperty("isSequenceMetadata") != true)?.To?.Label,
-            delay = cell.LinksTo.FirstOrDefault(link => link.LinkType == cell.Store.Labeled("VLU") && link.To?.HasAncestor(cell.Store.Labeled("duration")) == true)?.To?.V is int units ? units : 1,
-            nextId = cell.LinksTo.FirstOrDefault(link => link.LinkType == cell.Store.Labeled("NXT"))?.To is UKS.Thought next ? (long?)graphId(next) : null
+            delay = cell.LinksTo.FirstOrDefault(link => link.LinkType == cell.Store.Labeled("VLU") && link.To?.HasAncestor(cell.Store.Labeled("duration")) == true)?.To?.Value is int units ? units : 1,
+            nextId = cell.LinksTo.FirstOrDefault(link => link.LinkType == cell.Store.Labeled("NXT"))?.To?.Label
         }).ToArray() };
 };
 // Live input uses private, ordinary Thoughts with VLU/NXT links. It is not a
@@ -521,26 +445,24 @@ app.MapPost("/api/sequence-input", (System.Text.Json.JsonElement input, HttpCont
         var previous = sequenceInputs.GetOrCreateValue(uks);
         // Keep handles stable when restoring a page or toggling VLU visibility.
         if (previous.Select(cell => cell.LinksTo.FirstOrDefault(link => link.LinkType == uks.Labeled("VLU"))?.To?.Label).SequenceEqual(values))
-            return Results.Ok(new { startId = previous.Count == 0 ? (long?)null : graphId(previous[0]) });
-        var oldStructure = previous.SelectMany(cell => cell.LinksTo.Cast<UKS.Thought>().Append(cell))
-            .ToHashSet(ReferenceEqualityComparer.Instance);
+            return Results.Ok(new { startId = previous.Count == 0 ? null : graphId(previous[0]) });
         var cells = new List<UKS.Thought>();
         foreach (var color in colors)
         {
-            var cell = new UKS.Thought(uks); uks.AtomicThoughts.Add(cell);
+            var cell = new UKS.Thought(uks); // unlabeled: a private pattern, not stored knowledge
             cell.AddLink(uks.Labeled("VLU")!, color);
             if (cells.Count > 0) cells[^1].AddLink(uks.Labeled("NXT")!, cell);
             cells.Add(cell);
         }
-        // Count the replacement, excluding the previous input that will be removed.
-        if (storedThoughts(uks).Count(thought => !oldStructure.Contains(thought) && !initialThoughts.TryGetValue(thought, out _)) > thoughtLimit)
+        // Count the replacement (the previous input will be removed).
+        if (addedSoFar(uks) + cells.Count + cells.Sum(cell => cell.LinksTo.Count) > thoughtLimit)
         {
             foreach (var cell in cells) cell.Delete();
             return Results.Json(new { error = $"This demo is limited to {thoughtLimit} added Thoughts, including relationships." }, statusCode: 409);
         }
         foreach (var cell in previous) cell.Delete();
         previous.Clear(); previous.AddRange(cells);
-        return Results.Ok(new { startId = cells.Count == 0 ? (long?)null : graphId(cells[0]) });
+        return Results.Ok(new { startId = cells.Count == 0 ? null : graphId(cells[0]) });
     }
 });
 app.MapPost("/api/sequences", (System.Text.Json.JsonElement input, HttpContext context) =>
@@ -577,7 +499,7 @@ app.MapPost("/api/sequences", (System.Text.Json.JsonElement input, HttpContext c
             var cells = demoSequenceCells(start);
             if (!cells.Select(cell => cell.LinksTo.FirstOrDefault(link => link.LinkType == uks.Labeled("VLU") && link.To?.HasProperty("isSequenceMetadata") != true)?.To?.Label)
                 .SequenceEqual(values.Select(value => kind == "word" ? UKS.UKS.GetCharacterLabel(value[0]) : value))) continue;
-            if (kind != "word" && !cells.Select(cell => cell.LinksTo.FirstOrDefault(link => link.LinkType == uks.Labeled("VLU") && link.To?.HasAncestor(uks.Labeled("duration")) == true)?.To?.V is int units ? units : 1).SequenceEqual(delays)) continue;
+            if (kind != "word" && !cells.Select(cell => cell.LinksTo.FirstOrDefault(link => link.LinkType == uks.Labeled("VLU") && link.To?.HasAncestor(uks.Labeled("duration")) == true)?.To?.Value is int units ? units : 1).SequenceEqual(delays)) continue;
             return Results.Ok(demoSequence(candidate, kind));
         }
         // The server allocates order names under the sandbox lock.
@@ -596,16 +518,10 @@ app.MapPost("/api/sequences", (System.Text.Json.JsonElement input, HttpContext c
                 return Results.Ok(demoSequence(existing, kind));
             return Results.Conflict(new { error = "That name already has different content. Choose another name." });
         }
-        var previous = UKS.UKS.theUKS;
-        try
-        {
-            var preview = sequencePreview(uks);
-            storeDemoSequence(preview, kind, label, values, delays);
-            var baseline = storedThoughts(uks).Count(thought => initialThoughts.TryGetValue(thought, out _));
-            if (storedThoughts(preview).Count - baseline > thoughtLimit)
-                return Results.Json(new { error = $"This demo is limited to {thoughtLimit} added Thoughts, including relationships." }, statusCode: 409);
-        }
-        finally { UKS.UKS.theUKS = previous; }
+        var preview = uks.Copy(); int previewBefore = storeSize(preview);
+        storeDemoSequence(preview, kind, label, values, delays);
+        if (addedSoFar(uks) + storeSize(preview) - previewBefore > thoughtLimit)
+            return Results.Json(new { error = $"This demo is limited to {thoughtLimit} added Thoughts, including relationships." }, statusCode: 409);
         var owner = storeDemoSequence(uks, kind, label, values, delays);
         Volatile.Write(ref sandbox.HasChanges.Value, true);
         return Results.Ok(demoSequence(owner, kind));
@@ -685,47 +601,17 @@ app.MapPost("/api/statements", (StatementInput input, HttpContext context) =>
         // Preview the write in an in-memory copy. A rejected addition must
         // not weaken existing relationships or leave partly-created content.
         // This stays in the web host; the UKS library has no user/quota rules.
-        var before = storedThoughts(uks);
-        var preview = new UKS.UKS();
+        var preview = uks.Copy(); int previewBefore = storeSize(preview);
         try
         {
-            var copies = new Dictionary<UKS.Thought, UKS.Thought>(ReferenceEqualityComparer.Instance);
-            foreach (var thought in before)
-            {
-                UKS.Thought copy = thought is UKS.SeqElement ? new UKS.SeqElement(preview)
-                    : thought is UKS.Link ? new UKS.Link(preview) : new UKS.Thought(preview);
-                copies.Add(thought, copy);
-                copy.Label = thought.Label;
-                copy.Weight = thought.Weight;
-                copy.maxWeight = thought.maxWeight;
-                copy.isPlastic = thought.isPlastic;
-                copy.V = thought.V;
-                copy.LastFiredTime = thought.LastFiredTime;
-                copy.TimeToLive = thought.TimeToLive;
-            }
-            foreach (var storedRelationship in before.OfType<UKS.Link>())
-            {
-                var copy = (UKS.Link)copies[storedRelationship];
-                copy.From = storedRelationship.From is null ? null : copies[storedRelationship.From];
-                copy.LinkType = storedRelationship.LinkType is null ? null : copies[storedRelationship.LinkType];
-                copy.To = storedRelationship.To is null ? null : copies[storedRelationship.To];
-                // A Relationship stored as an exemplar is not an asserted fact.
-                if (storedRelationship.From?.LinksTo.Any(link => ReferenceEquals(link, storedRelationship)) == true)
-                    UKS.UKS.WriteTheLink(copy);
-            }
-            preview.AtomicThoughts.UnionWith(uks.AtomicThoughts.Select(thought => copies[thought]));
-            var previewInitial = new HashSet<UKS.Thought>(copies
-                .Where(pair => initialThoughts.TryGetValue(pair.Key, out _)).Select(pair => pair.Value),
-                ReferenceEqualityComparer.Instance);
             UKSWeb.StatementInputParser.Add(preview, input.Source, input.RelationshipType, input.Target);
-            if (storedThoughts(preview).Count(thought => !previewInitial.Contains(thought)) > thoughtLimit)
+            if (addedSoFar(uks) + storeSize(preview) - previewBefore > thoughtLimit)
                 return Results.Json(new { error = $"This demo is limited to {thoughtLimit} added Thoughts, including relationships. Delete some content before adding more.", limit = thoughtLimit }, statusCode: 409);
         }
         catch (Exception error) when (error is FormatException or ArgumentException or System.Text.Json.JsonException)
         {
             return Results.BadRequest(new { error = error.Message });
         }
-        finally { UKS.UKS.theUKS = uks; }
 
         var relationship = UKSWeb.StatementInputParser.Add(
             uks, input.Source, input.RelationshipType, input.Target);
@@ -766,9 +652,9 @@ app.MapGet("/api/children", (string? label, HttpContext context) =>
             .Select(r => new
             {
                 id = graphId(r),
-                source = thought.Label,
-                relationshipType = r.LinkType?.Label,
-                target = r.To?.Label
+                source = UKSWeb.StatementInputParser.Format(thought),
+                relationshipType = r.LinkType is null ? null : UKSWeb.StatementInputParser.Format(r.LinkType),
+                target = r.To is null ? null : UKSWeb.StatementInputParser.Format(r.To)
             }).ToArray();
         return Results.Ok(new { label = thought.Label, children, relationships });
     }
@@ -803,26 +689,6 @@ app.MapGet("/api/events", (string? label, HttpContext context) =>
     }
 });
 
-app.MapDelete("/api/relationships", (long? id, HttpContext context) =>
-{
-    if (id is null || id <= 0)
-        return Results.BadRequest(new { error = "Select a relationship to delete." });
-
-    var sandbox = sandboxes[(string)context.Items["session"]!];
-    lock (sandbox.Sync)
-    {
-        if (!graphThoughts.TryGetValue(id.Value, out var reference) || !reference.TryGetTarget(out var thought) ||
-            thought is not UKS.Link relationship || !ReferenceEquals(relationship.Store, sandbox.Store) ||
-            relationship.From is null || !relationship.From.LinksTo.Any(link => ReferenceEquals(link, relationship)))
-            return Results.NotFound(new { error = "That relationship is no longer available in this demo." });
-
-        relationship.From.RemoveLink(relationship);
-        graphThoughts.TryRemove(id.Value, out _);
-        Volatile.Write(ref sandbox.HasChanges.Value, true);
-        return Results.Ok(new { id = id.Value });
-    }
-});
-
 app.MapDelete("/api/thoughts", (string? label, HttpContext context) =>
 {
     if (string.IsNullOrWhiteSpace(label))
@@ -832,7 +698,7 @@ app.MapDelete("/api/thoughts", (string? label, HttpContext context) =>
     var uks = sandbox.Store;
     lock (sandbox.Sync)
     {
-        var thought = uks.Labeled(label.Trim());
+        var thought = uks.Labeled(label);
         if (thought is null)
             return Results.NotFound(new { error = $"No Thought named '{label.Trim()}' was found." });
 
@@ -843,48 +709,23 @@ app.MapDelete("/api/thoughts", (string? label, HttpContext context) =>
     }
 });
 
-// UKS returns the winning category/depth, not a full path. Reconstruct one
-// stored supporting route; never claim this is the search engine's execution trace.
+static bool isConditionalType(UKS.Thought? type) => type?.HasProperty("isConditional") == true;
+
+// The UKS's evidence for an attribute: the inheritable links from the source up to the Thought
+// that stores it, then the stored link (for a proven rule, the rule itself).
 object attributeSnapshot(UKS.Thought source, UKS.Link result,
     HashSet<UKS.Link>? displayed = null, bool conditionalRule = false)
 {
-    var origin = result.InheritedFromCategory ?? source;
-    var paths = new Dictionary<UKS.Thought, List<UKS.Link>>(ReferenceEqualityComparer.Instance) { [source] = new() };
-    var pending = new Queue<UKS.Thought>(); pending.Enqueue(source);
-    while (pending.TryDequeue(out var current) && !paths.ContainsKey(origin))
-    {
-        if (paths[current].Count >= result.InheritanceDepth) continue;
-        foreach (var edge in current.LinksTo)
-        {
-            if (edge.To is null || edge.LinkType?.HasProperty("inheritable") != true || paths.ContainsKey(edge.To)) continue;
-            paths[edge.To] = new List<UKS.Link>(paths[current]) { edge };
-            pending.Enqueue(edge.To);
-        }
-    }
-    var stored = conditionalRule ? result :
-        origin.LinksTo.FirstOrDefault(edge => edge.LinkType == result.LinkType && edge.To == result.To);
-    string? conditionalStatus = conditionalRule ? "Indeterminate" : null;
-    if (displayed is not null)
-    {
-        // The UKS returns a proven possibility with its ordinary type. Use the
-        // copied clauses to find the stored rule even if an assertion also exists.
-        var clauses = result.LinksTo.Where(clause => UKS.UKS.IsConditionalLinkType(clause.LinkType)).ToArray();
-        if (!conditionalRule && clauses.Length > 0 && result.LinkType is { } type)
-        {
-            conditionalStatus = "True";
-            stored = origin.LinksTo.FirstOrDefault(edge => edge.To == result.To &&
-                edge.LinkType?.HasAncestor(type) == true &&
-                clauses.All(clause => edge.LinksTo.Any(original => original.LinkType == clause.LinkType &&
-                    ReferenceEquals(original.To, clause.To))));
-        }
-        if (stored is not null) displayed.Add(stored);
-    }
-    var evidence = stored is not null && paths.TryGetValue(origin, out var route)
-        ? route.Append(stored).ToArray() : Array.Empty<UKS.Link>();
+    var evidence = conditionalRule ? new List<UKS.Link> { result } : source.Store.GetEvidence(result);
+    var stored = evidence.LastOrDefault();
+    var inheritedFrom = evidence.Count > 1 ? stored!.From : null;
+    string? conditionalStatus = conditionalRule ? "Indeterminate"
+        : displayed is not null && result.LinksTo.Any(clause => isConditionalType(clause.LinkType)) ? "True" : null;
+    if (displayed is not null && stored is not null) displayed.Add(stored);
     return new
     {
         source = source.Label, relationshipType = result.LinkType?.Label, target = result.To?.Label,
-        inheritedFrom = result.InheritedFromCategory?.Label, depth = result.InheritanceDepth, weight = result.Weight,
+        inheritedFrom = inheritedFrom?.Label, depth = evidence.Count > 0 ? evidence.Count - 1 : 0, weight = result.Weight,
         conditionalRule, conditionalStatus,
         details = displayed is not null && stored is not null
             ? attributeDetails(stored, new HashSet<UKS.Link>(ReferenceEqualityComparer.Instance))
@@ -932,7 +773,7 @@ app.MapGet("/api/attributes", (string? label, string? explainTarget, string? exp
             var clauses = thought.LinksTo.Where(link => target is not null && type is not null &&
                     link.To == target && link.LinkType?.HasAncestor(type) == true)
                 .SelectMany(link => link.LinksTo)
-                .Where(link => UKS.UKS.IsConditionalLinkType(link.LinkType)).ToArray();
+                .Where(link => isConditionalType(link.LinkType)).ToArray();
             var leaves = new HashSet<UKS.Link>(ReferenceEqualityComparer.Instance);
             var visited = new HashSet<UKS.Link>(ReferenceEqualityComparer.Instance);
             var pending = new Queue<UKS.Link>(clauses.Select(link => link.To).OfType<UKS.Link>());
@@ -950,7 +791,7 @@ app.MapGet("/api/attributes", (string? label, string? explainTarget, string? exp
             {
                 holds = target is not null && type is not null && evaluated.Any(link => link.To == target && link.LinkType == type),
                 asserted = target is not null && type is not null && thought.LinksTo.Any(link =>
-                    link.To == target && link.LinkType == type && !link.LinksTo.Any(clause => UKS.UKS.IsConditionalLinkType(clause.LinkType))),
+                    link.To == target && link.LinkType == type && !link.LinksTo.Any(clause => isConditionalType(clause.LinkType))),
                 hasRule = clauses.Length > 0,
                 conditions = leaves.Select(premise => new
                 {
@@ -971,14 +812,14 @@ app.MapGet("/api/attributes", (string? label, string? explainTarget, string? exp
             var winners = evaluated.Where(link => link.To?.HasAncestor(group) == true).ToArray();
             suppressed = thought.LinksTo.Where(link =>
                     link.To?.HasAncestor(group) == true && link.LinkType is not null &&
-                    !link.LinksTo.Any(clause => UKS.UKS.IsConditionalLinkType(clause.LinkType)) &&
+                    !link.LinksTo.Any(clause => isConditionalType(clause.LinkType)) &&
                     winners.Any(winner => winner.LinkType == link.LinkType) &&
                     !winners.Any(winner => winner.LinkType == link.LinkType && winner.To == link.To))
                 .Select(link => attributeSnapshot(thought, link, displayed)).ToArray();
         }
         // Keep the rule and its premises visible even when it yields no current attribute.
         var rules = thought.LinksTo.Where(link => !displayed.Contains(link) && link.LinkType is not null &&
-                link.To is not null && link.LinksTo.Any(clause => UKS.UKS.IsConditionalLinkType(clause.LinkType)))
+                link.To is not null && link.LinksTo.Any(clause => isConditionalType(clause.LinkType)))
             .Select(link => attributeSnapshot(thought, link, displayed, conditionalRule: true)).ToArray();
         return Results.Ok(new { label = thought.Label, id = graphId(thought), explanation, suppressed, attributes, rules });
     }
@@ -1028,77 +869,43 @@ app.MapGet("/api/candidates", (string? root, HttpContext context) =>
     }
 });
 
-app.MapGet("/api/graph", (string? label, long? id, string? ids, string? roots, bool? expand, bool? sequenceValues, HttpContext context) =>
+app.MapGet("/api/graph", (string? label, string[] labels, string[] ids, bool? expand, bool? sequenceValues, HttpContext context) =>
 {
     var sandbox = sandboxes[(string)context.Items["session"]!];
     var uks = sandbox.Store;
     lock (sandbox.Sync)
     {
-        // The handle table never owns a Thought or keeps deleted content alive.
-        foreach (var stale in graphThoughts.Where(pair => !pair.Value.TryGetTarget(out _)).Select(pair => pair.Key).ToArray())
-            graphThoughts.TryRemove(stale, out _);
-
-        var names = context.Request.Query["labels"];
-        if (roots is not null || names.Count > 0)
+        if (labels.Length > 0)
         {
+            if (labels.Length > 256) return Results.BadRequest(new { error = "Supply at most 256 Thought labels." });
             var selected = new List<UKS.Thought>();
-            var missingIds = new List<long>();
             var missingLabels = new List<string>();
-            if (roots is not null)
-            {
-                var handles = roots.Split(',', StringSplitOptions.RemoveEmptyEntries);
-                if (handles.Length > 256 || handles.Any(handle => !long.TryParse(handle, out var number) || number < 1))
-                    return Results.BadRequest(new { error = "Supply at most 256 valid graph handles." });
-                foreach (var handle in handles.Select(long.Parse).Distinct())
-                    if (graphThoughts.TryGetValue(handle, out var reference) && reference.TryGetTarget(out var selectedThought) && graphRegistered(uks, selectedThought)) selected.Add(selectedThought);
-                    else missingIds.Add(handle);
-            }
-            else
-            {
-                if (names.Count > 256) return Results.BadRequest(new { error = "Supply at most 256 Thought labels." });
-                foreach (var name in names)
-                    if (!string.IsNullOrWhiteSpace(name) && uks.Labeled(name.Trim()) is UKS.Thought namedThought && graphRegistered(uks, namedThought)) selected.Add(namedThought);
-                    else missingLabels.Add(name ?? "");
-            }
+            foreach (var name in labels)
+                if (uks.Labeled(name) is UKS.Thought namedThought) selected.Add(namedThought);
+                else missingLabels.Add(name);
             var packet = (Dictionary<string, object?>)graphSnapshot(selected, expand == true, sequenceValues == true);
-            packet["missingIds"] = missingIds;
             packet["missingLabels"] = missingLabels;
             return Results.Ok(packet);
         }
-        if (ids is not null)
+        if (ids.Length > 0)
         {
             // Refresh only nodes the browser has already expanded, in bounded batches.
-            var handles = ids.Split(',', StringSplitOptions.RemoveEmptyEntries);
-            if (handles.Length == 0 || handles.Length > 256 || handles.Any(handle => !long.TryParse(handle, out var number) || number < 1))
-                return Results.BadRequest(new { error = "Supply between 1 and 256 valid graph handles." });
+            if (ids.Length > 256) return Results.BadRequest(new { error = "Supply at most 256 Thought labels." });
             var snapshots = new List<object>();
-            var missingIds = new List<long>();
-            foreach (var handle in handles.Select(long.Parse).Distinct())
+            var missingIds = new List<string>();
+            foreach (var name in ids.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                if (!graphThoughts.TryGetValue(handle, out var reference) || !reference.TryGetTarget(out var node) ||
-                    !graphRegistered(uks, node))
-                    missingIds.Add(handle);
-                else snapshots.Add(graphSnapshot(new[] { node }, true, sequenceValues == true));
+                if (uks.Labeled(name) is UKS.Thought node)
+                    snapshots.Add(graphSnapshot(new[] { node }, true, sequenceValues == true));
+                else missingIds.Add(name);
             }
             return Results.Ok(new { snapshots, missingIds });
         }
 
-        UKS.Thought? thought = null;
-        if (id.HasValue)
-        {
-            if (graphThoughts.TryGetValue(id.Value, out var reference)) reference.TryGetTarget(out thought);
-        }
-        else
-        {
-            if (string.IsNullOrWhiteSpace(label))
-                return Results.BadRequest(new { error = "Enter a root Thought label." });
-            thought = uks.Labeled(label.Trim());
-        }
-        if (thought is null || !ReferenceEquals(thought.Store, uks))
+        if (string.IsNullOrWhiteSpace(label))
+            return Results.BadRequest(new { error = "Enter a root Thought label." });
+        if (uks.Labeled(label) is not UKS.Thought thought)
             return Results.NotFound(new { error = "That Thought is not available in this demo." });
-
-        if (!graphRegistered(uks, thought))
-            return Results.NotFound(new { error = "That Thought has been deleted. Reload the root to refresh the graph." });
 
         return Results.Ok(graphSnapshot(new[] { thought }, expand == true, sequenceValues == true));
     }

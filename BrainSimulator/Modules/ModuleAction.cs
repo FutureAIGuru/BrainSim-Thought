@@ -218,7 +218,7 @@ public class ModuleAction : ModuleBase
 
     private List<Thought> GetActiveInputs()
     {
-        Thought active = ThoughtLabels.GetThought("activeThought");
+        Thought active = theUKS.Labeled("activeThought");
         if (active is null) return new List<Thought>();
 
         return active.LinksFrom
@@ -263,19 +263,19 @@ public class ModuleAction : ModuleBase
     /*    private double GetDelta(Thought actionRecord)
         {
             Thought deltaThought = actionRecord.LinksTo.FindFirst(x => x.LinkType == _ltDeltaOf)?.To;
-            if (deltaThought?.V is double d) return d;
-            if (deltaThought?.V is float f) return f;
+            if (deltaThought?.Value is double d) return d;
+            if (deltaThought?.Value is float f) return f;
             if (deltaThought?.Label?.StartsWith("delta:") == true &&
                 double.TryParse(deltaThought.Label["delta:".Length..], out double parsed))
                 return parsed;
-            if (actionRecord.V is double da) return da;
-            if (actionRecord.V is float fa) return fa;
+            if (actionRecord.Value is double da) return da;
+            if (actionRecord.Value is float fa) return fa;
             return 0;
         }
     */
     private Thought PickRandomKnownAction(Thought t)
     {
-        var options = ((Thought)"possibleAction").Children
+        var options = theUKS.Labeled("possibleAction").Children
             .Where(t1 => t1 is not null)
             .Distinct()
             .ToList();

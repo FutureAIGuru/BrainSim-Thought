@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Pluralize.NET;
 using UKS;
+using UKS.Helpers;
 
 namespace UKSNative;
 
@@ -109,15 +110,13 @@ public static partial class Exports
     static readonly object gate = new();
     static readonly Pluralizer pluralizer = new();
 
-    // The app has one UKS. UKS.theUKS (which Thought.Delete(), labels and the modules use) is
-    // per execution context, and the app calls in from several native threads (main, engine,
-    // background saves), each of which would otherwise get a new, empty UKS. So every entry
-    // point selects the shared instance when it takes the lock (UseShared).
+    // The app has one UKS, shared by every native thread that calls in (main, engine, background
+    // saves); the host's MainWindow.theUKS and the modules hold the same instance (UseShared).
     static UKS.UKS shared;
-    static UKS.UKS Store => UKS.UKS.theUKS;
+    static UKS.UKS Store => shared ??= new UKS.UKS();
 
-    /// <summary>Makes the app's UKS the current one on this thread (call with the lock held).</summary>
-    internal static void UseShared() => BrainSimulator.MainWindow.theUKS = shared ??= new UKS.UKS();
+    /// <summary>Makes the app's UKS the host's and the modules' one (call with the lock held).</summary>
+    internal static void UseShared() => BrainSimulator.MainWindow.theUKS = Store;
 
     // ---------- marshalling helpers ----------
 
@@ -195,23 +194,27 @@ public static partial class Exports
 
     static string NavLabel(Thought t) => t is null || t is Link || string.IsNullOrEmpty(t.Label) ? null : t.Label;
 
-    static LinkDto ToDto(Link l) => new()
+    static LinkDto ToDto(Link l)
     {
-        Label = l.Label ?? "",
-        From = Format(l.From),
-        LinkType = Format(l.LinkType),
-        To = l.To == null ? "" : Format(l.To),
-        FromLabel = NavLabel(l.From),
-        LinkTypeLabel = NavLabel(l.LinkType),
-        ToLabel = NavLabel(l.To),
-        Weight = l.Weight,
-        InheritanceDepth = l.InheritanceDepth,
-        InheritedFrom = l.InheritedFromCategory?.Label,
-        IsConditional = UKS.UKS.IsConditionalLinkType(l.LinkType),
-        Text = Format(l),
-        TimeToLive = l.TimeToLive == TimeSpan.MaxValue || l.TimeToLive > DateTime.MaxValue - l.LastFiredTime
-            ? null : Math.Max(0, (l.LastFiredTime + l.TimeToLive - DateTime.Now).TotalSeconds),
-    };
+        // Where an attribute was found: its evidence is the is-a chain, then the stored link.
+        List<Link> evidence = l.Store.GetEvidence(l).ToList();
+        return new()
+        {
+            Label = l.Label ?? "",
+            From = Format(l.From),
+            LinkType = Format(l.LinkType),
+            To = l.To == null ? "" : Format(l.To),
+            FromLabel = NavLabel(l.From),
+            LinkTypeLabel = NavLabel(l.LinkType),
+            ToLabel = NavLabel(l.To),
+            Weight = l.Weight,
+            InheritanceDepth = evidence.Count > 0 ? evidence.Count - 1 : 0,
+            InheritedFrom = evidence.Count > 1 ? evidence[^1].From?.Label : null,
+            IsConditional = l.LinkType?.HasProperty("isConditional") == true,
+            Text = Format(l),
+            TimeToLive = l.TimeToLive == Thought.Forever ? null : (double)l.TimeToLive / UKS.UKS.CyclesPerSecond,
+        };
+    }
 
     // Same rules as the desktop ModuleUKSStatement
     static string[] Singular(string[] s)
@@ -230,7 +233,7 @@ public static partial class Exports
             string word = raw;
             if (word.Length == 1) word = UKS.UKS.GetCharacterLabel(word[0]);
             if (!char.IsUpper(word[0]) && word.Length > 2) word = pluralizer.Singularize(word);
-            Thought t = ThoughtLabels.GetThought(word);
+            Thought t = Store.Labeled(word);
             if (t == null) return retVal;
             retVal.Add(t);
         }
@@ -252,16 +255,15 @@ public static partial class Exports
         {
             var uks = Store;
             parts[1] = ConditionalLinkType(linkType, parts[1]);
-            var probe = new Link
+            var probe = new Link(uks)
             {
                 From = uks.GetOrAddThought(parts[0]),
                 LinkType = uks.GetOrAddThought(parts[1]),
                 To = uks.GetOrAddThought(parts[2]),
             };
-            var existing = uks.GetLinks(probe);
-            return existing.Count > 0 ? existing[0] : uks.AddStatement(parts[0], parts[1], parts[2]);
+            return uks.GetLink(probe.From, probe.LinkType, probe.To) ?? uks.AddStatement(parts[0], parts[1], parts[2]);
         }
-        return Store.CreateThoughtFromMultipleAttributes(text, false);
+        return Store.CreateThoughtFromMultipleAttributes(text, false, pluralizer.Singularize);
     }
 
     static Thought Require(string label) =>
@@ -287,10 +289,10 @@ public static partial class Exports
                 if (clear != 0 || Store.Labeled("Thought") == null)
                 {
                     // a fresh, empty UKS replaces the shared one; CreateEmptyUKS rebuilds the modules on it
-                    if (clear != 0) shared = new UKS.UKS(true);
+                    if (clear != 0) { shared = new UKS.UKS(); UseShared(); }
                     CreateEmptyUKS();
                 }
-                return Store.AtomicThoughts.Count;
+                return Store.ThoughtCount();
             }
             catch { return -1; }
         }
@@ -300,7 +302,7 @@ public static partial class Exports
     public static int ThoughtCount()
     {
         // Lock-free: reading a count is safe, and the app asks for it from the main thread.
-        return (shared ?? Store).AtomicThoughts.Count;
+        return (shared ?? Store).ThoughtCount();
     }
 
     // ---------- statements ----------
@@ -320,7 +322,7 @@ public static partial class Exports
 
         Thought tFrom = NestedOrPlain(from, linkType, true) ?? throw new ArgumentException($"Could not create '{from}'.");
         Thought tTo = to == "" ? null : NestedOrPlain(to, linkType, false);
-        Thought tLinkType = uks.CreateThoughtFromMultipleAttributes(linkType, true)
+        Thought tLinkType = uks.CreateThoughtFromMultipleAttributes(linkType, true, pluralizer.Singularize)
             ?? throw new ArgumentException($"Could not create link type '{linkType}'.");
 
         bool isNew = uks.GetLink(tFrom, tLinkType, tTo) == null;
@@ -341,7 +343,7 @@ public static partial class Exports
     public static IntPtr DeleteThought(IntPtr pLabel, int withChildren) => Guard(() =>
     {
         Thought t = Require(In(pLabel));
-        if (withChildren != 0) Store.DeleteAllChildrenAndLinks(t);
+        if (withChildren != 0) Store.DeleteDescendants(t);
         t.Delete();
         return Ok($"Deleted '{t.Label}'");
     });
@@ -364,11 +366,11 @@ public static partial class Exports
         Thought t = Require(In(pLabel));
         string newLabel = In(pNewLabel).Trim();
         if (newLabel == "") throw new ArgumentException("A label is required.");
-        Thought existing = ThoughtLabels.GetThought(newLabel);
+        Thought existing = Store.Labeled(newLabel);
         if (existing is not null && !ReferenceEquals(existing, t)) throw new ArgumentException($"'{newLabel}' is already used.");
         t.Label = newLabel;
         // clear any time-to-live on this newly named Thought
-        if (t.LinksFrom.FirstOrDefault(x => x.LinkType?.Label == "is-a") is Link isALink) isALink.TimeToLive = TimeSpan.MaxValue;
+        if (t.LinksFrom.FirstOrDefault(x => x.LinkType?.Label == "is-a") is Link isALink) isALink.TimeToLive = Thought.Forever;
         return Ok(t.Label);
     });
 
@@ -386,7 +388,7 @@ public static partial class Exports
     [UnmanagedCallersOnly(EntryPoint = "uks_remove_parent")]
     public static IntPtr RemoveParent(IntPtr pChild, IntPtr pParent) => Guard(() =>
     {
-        Require(In(pParent)).RemoveChild(Require(In(pChild)));
+        Require(In(pChild)).RemoveParent(Require(In(pParent)));
         return Ok("Removed");
     });
 
@@ -400,15 +402,15 @@ public static partial class Exports
         var dto = new ThoughtDto
         {
             Label = t.Label,
-            Value = t.V?.ToString(),
+            Value = t.Value?.ToString(),
             Weight = t.Weight,
             IsLink = t is Link,
             IsSequence = t is SeqElement,
             Text = Format(t),
             Parents = t.Parents.Select(Format).ToList(),
             Children = t.Children.Select(Format).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList(),
-            LinksTo = t.LinksTo.Where(l => l.LinkType != Thought.IsA).Select(ToDto).ToList(),
-            LinksFrom = t.LinksFrom.Where(l => l.LinkType != Thought.IsA).Select(ToDto).ToList(),
+            LinksTo = t.LinksTo.Where(l => l.LinkType != Store.Labeled("is-a")).Select(ToDto).ToList(),
+            LinksFrom = t.LinksFrom.Where(l => l.LinkType != Store.Labeled("is-a")).Select(ToDto).ToList(),
         };
         return Json(dto, JsonCtx.Default.ThoughtDto);
     });
@@ -416,8 +418,8 @@ public static partial class Exports
     /// <summary>Thoughts with no parents (the tree roots, e.g. Thought, BrainSim).</summary>
     [UnmanagedCallersOnly(EntryPoint = "uks_roots")]
     public static IntPtr Roots() => Guard(() =>
-        Json(Store.AtomicThoughts
-            .Where(t => t is not Link && t.Label != "" && t.Parents.Count == 0)
+        Json(Store.Roots()
+            .Where(t => t.Label != "")
             .Select(t => t.Label)
             .OrderBy(l => l != "Thought")
             .ThenBy(l => l, StringComparer.OrdinalIgnoreCase)
@@ -428,7 +430,7 @@ public static partial class Exports
     public static IntPtr Search(IntPtr pText, int limit) => Guard(() =>
     {
         string text = In(pText);
-        var hits = ThoughtLabels.LabelList.Values
+        var hits = Store.LabeledStartingWith("")
             .Select(t => t.Label)
             .Where(l => l != "" && l.Contains(text, StringComparison.OrdinalIgnoreCase))
             .Distinct()
@@ -457,7 +459,7 @@ public static partial class Exports
 
         if (rootLabel == "")
         {
-            foreach (Thought t in uks.AtomicThoughts.Where(t => t is not Link))
+            foreach (Thought t in uks.Roots().SelectMany(root => root.Descendants.Prepend(root)))
             {
                 if (depthOf.Count >= maxNodes) { graph.Truncated = true; break; }
                 depthOf[t] = 0;
@@ -519,7 +521,7 @@ public static partial class Exports
                     Source = IdOf(t),
                     Target = IdOf(l.To),
                     LinkType = Format(l.LinkType),
-                    IsA = l.LinkType == Thought.IsA,
+                    IsA = l.LinkType == Store.Labeled("is-a"),
                     Weight = l.Weight,
                 });
             }
@@ -564,7 +566,7 @@ public static partial class Exports
         }
         if (linkType.Contains("is-a") && !reverse || linkType.Contains("has-child") && reverse)
         {
-            if (sourceList.Count > 0) result.Thoughts = sourceList[0].AncestorsWithSelf.Select(Format).ToList();
+            if (sourceList.Count > 0) result.Thoughts = sourceList[0].AncestorsWithSelf().Select(Format).ToList();
             return Json(result, JsonCtx.Default.QueryResultDto);
         }
         if (sourceList.Count == 0)
@@ -573,18 +575,18 @@ public static partial class Exports
         // Filter: the Type/Target fields narrow by ancestor; the Filter field follows the
         // desktop rule (one Thought filters the target, several filter the link type).
         Link filterLink = null;
-        if (filterThoughts.Count == 1) filterLink = new Link { To = filterThoughts[0] };
-        else if (filterThoughts.Count > 1) filterLink = new Link { LinkType = filterThoughts[0] };
+        if (filterThoughts.Count == 1) filterLink = new Link(Store) { To = filterThoughts[0] };
+        else if (filterThoughts.Count > 1) filterLink = new Link(Store) { LinkType = filterThoughts[0] };
         Thought typeFilter = linkTypeList.FirstOrDefault();
         Thought targetFilter = reverse ? null : targetList.FirstOrDefault();
         if (typeFilter != null || targetFilter != null)
         {
-            filterLink ??= new Link();
+            filterLink ??= new Link(Store);
             filterLink.LinkType ??= typeFilter;
             filterLink.To ??= targetFilter;
         }
 
-        List<Link> links = uks.GetAttributes(sourceList[0], filterLink);
+        List<Link> links = uks.GetAttributes(sourceList[0], filterLink).ToList();
         result.Links = links.Select(ToDto).ToList();
         return Json(result, JsonCtx.Default.QueryResultDto);
     });
@@ -596,7 +598,7 @@ public static partial class Exports
         var uks = Store;
         string linkType = In(pLinkType).Trim(), target = In(pTarget).Trim();
         Thought source = uks.Labeled(In(pSource).Trim()) ?? throw new ArgumentException("Why? — source not found");
-        List<Link> links = uks.GetAttributes(source);
+        List<Link> links = uks.GetAttributes(source).ToList();
 
         List<Link> whyNot = uks.WhyNot().Where(l => l != null).ToList();
         if (whyNot.Count > 0) return Ok("Why not?\n" + Explain(whyNot, false));
@@ -607,13 +609,12 @@ public static partial class Exports
         if (target != "") match = links.FirstOrDefault(l => l.To?.Label == target);
         if (match == null && linkType != "")
             match = links.FirstOrDefault(l => string.Equals(l.LinkType?.Label, linkType, StringComparison.OrdinalIgnoreCase));
-        match ??= links.FirstOrDefault(l => l.InheritanceDepth > 0);
+        // An inherited attribute's evidence starts with the is-a chain, so it has more than one link.
+        match ??= links.FirstOrDefault(l => uks.GetEvidence(l).Count > 1);
         if (match == null) return Ok("Why? — no explainable inherited link");
 
-        List<Thought> trace = new() { source };
-        if (match.InheritedFromCategory != null) trace.Add(match.InheritedFromCategory);
-        if (match.To != null) trace.Add(match.To);
-        return Ok("Why? " + string.Join(" → ", trace.Select(Format)));
+        List<Link> evidence = uks.GetEvidence(match).ToList();
+        return Ok("Why? " + (evidence.Count == 0 ? "the query computed it" : string.Join(", ", evidence.Select(Format))));
     });
 
     static string Explain(List<Link> links, bool verified)
@@ -632,7 +633,7 @@ public static partial class Exports
         if (string.Equals(l.LinkType?.Label, "AND", StringComparison.OrdinalIgnoreCase) && l.From is Link a && l.To is Link b)
             return $"{Clause(a)} and {Clause(b)}";
         string predicate = l.LinkType?.Label ?? "?";
-        if (UKS.UKS.IsConditionalLinkType(l.LinkType))
+        if (l.LinkType?.HasProperty("isPossible") == true)
             predicate = string.Join(" ", predicate.Split('.').Where(p => p != "?"));
         if (predicate.Equals("is-a", StringComparison.OrdinalIgnoreCase)) predicate = "is a";
         return $"{Format(l.From)} {predicate} {Format(l.To)}";
@@ -647,15 +648,15 @@ public static partial class Exports
     {
         var uks = Store;
         Thought ancestor = uks.Labeled(In(pAncestor).Trim()) ?? uks.Labeled("Thought");
-        var query = new Thought { Label = "theQuery" };
+        var query = new Thought(Store) { Label = "theQuery" };
         try
         {
             foreach (string line in In(pAttributes).Split('\n'))
             {
                 string[] parts = line.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 if (parts.Length < 2) continue;
-                Thought linkType = uks.CreateThoughtFromMultipleAttributes(parts[0], true) ?? throw new ArgumentException($"{parts[0]} not found");
-                Thought target = uks.CreateThoughtFromMultipleAttributes(parts[1], false) ?? throw new ArgumentException($"{parts[1]} not found");
+                Thought linkType = uks.CreateThoughtFromMultipleAttributes(parts[0], true, pluralizer.Singularize) ?? throw new ArgumentException($"{parts[0]} not found");
+                Thought target = uks.CreateThoughtFromMultipleAttributes(parts[1], false, pluralizer.Singularize) ?? throw new ArgumentException($"{parts[1]} not found");
                 if (linkType.Label == "can")
                 {
                     target.AddParent("Action");
@@ -721,10 +722,10 @@ public static partial class Exports
     {
         PreserveXmlTypes();
         BeforeLoad();
-        bool loaded = Store.LoadUKSfromXMLFile(In(pPath));
+        bool loaded = Store.LoadXml(In(pPath));
         AfterLoad();
         return loaded
-            ? Ok($"Loaded {Store.AtomicThoughts.Count} Thoughts")
+            ? Ok($"Loaded {Store.ThoughtCount()} Thoughts")
             : throw new IOException("Load failed (file missing or not a UKS XML file).");
     });
 
@@ -732,7 +733,7 @@ public static partial class Exports
     public static IntPtr ImportText(IntPtr pPath) => Guard(() =>
     {
         Store.ImportTextFile(In(pPath));
-        return Ok($"Imported; {Store.AtomicThoughts.Count} Thoughts");
+        return Ok($"Imported; {Store.ThoughtCount()} Thoughts");
     });
 
     [UnmanagedCallersOnly(EntryPoint = "uks_export_text")]

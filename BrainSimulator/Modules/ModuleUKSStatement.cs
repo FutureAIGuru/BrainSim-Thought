@@ -65,6 +65,10 @@ public class ModuleUKSStatement : ModuleBase
 
 
 
+    /// <summary>English singular of a word (the UKS knows no language; its input helpers take this).</summary>
+    public static string Singularize(string word) => englishNumber.Singularize(word);
+    private static readonly Pluralizer englishNumber = new();
+
     public string[]  Singular(string[] s)
     {
         IPluralize pluralizer = new Pluralizer();
@@ -76,7 +80,7 @@ public class ModuleUKSStatement : ModuleBase
         return s;
     }
 
-    public static List<Thought> ThoughtListFromString(string source)
+    public static List<Thought> ThoughtListFromString(UKS.UKS store, string source)
     {
         List<Thought> retVal = new();
         IPluralize pluralizer = new Pluralizer();
@@ -90,7 +94,7 @@ public class ModuleUKSStatement : ModuleBase
                 tempStringArray[i] = UKS.UKS.GetCharacterLabel(tempStringArray[i][0]);
             if (!char.IsUpper(tempStringArray[i][0]) && tempStringArray[i].Length > 2)
                 tempStringArray[i] = pluralizer.Singularize(tempStringArray[i]);
-            Thought t = ThoughtLabels.GetThought(tempStringArray[i]);
+            Thought t = store.Labeled(tempStringArray[i]);
             if (t is null) return retVal;
             retVal.Add(t);
         }

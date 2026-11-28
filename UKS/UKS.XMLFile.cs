@@ -12,19 +12,88 @@
  */
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Xml;
 using System.Xml.Serialization;
 
 namespace UKS;
 
+// XML files: the whole store saved and loaded (SaveXml, LoadXml), and Copy, which goes through the
+// same snapshot. Thoughts are flattened into sThought records whose links refer to each other by index.
 public partial class UKS
 {
-    private string fileName = "";
+    /// <summary>
+    /// Saves the store to an XML file: labels, links, weights and string values (not firing or time to live).
+    /// </summary>
+    /// <param name="path">The file; empty to reuse <see cref="FileName"/>.</param>
+    /// <returns>True if the file was written.</returns>
+    public bool SaveXml(string path = "")
+    {
+        //if you don't pass in a file name, it uses the previous name
+        if (!String.IsNullOrEmpty(path)) { fileName = path; }
+        return WriteSaveSnapshot(CaptureSaveSnapshot(), fileName);
+    }
 
+    /// <summary>Replaces the store's content with an XML file written by <see cref="SaveXml"/>.</summary>
+    /// <param name="path">The file; empty to reuse <see cref="FileName"/>.</param>
+    /// <returns>True if the file was read.</returns>
+    public bool LoadXml(string path = "")
+    {
+        //stash the current BrainSim configuration
+        var contentToRestore = ExtractPortionOfUKS(Labeled("BrainSim"));
+
+        Stream file;
+        if (!String.IsNullOrEmpty(path)) { fileName = path; }
+        try
+        {
+            file = File.Open(fileName, FileMode.Open, FileAccess.Read);
+        }
+        catch (Exception e)
+        {
+            Debug.WriteLine("Could not open file because: " + e.Message);
+            return false;
+        }
+
+        XmlSerializer reader1 = new(UKSTemp.GetType());
+        try
+        {
+            UKSTemp = (List<sThought>?)reader1.Deserialize(file) ?? new();
+        }
+        catch (Exception e)
+        {
+            file.Close();
+            Debug.WriteLine("Network file load failed, a blank network will be opened. \r\n\r\n" + e.InnerException);
+            return false;
+        }
+        file.Close();
+
+        DeFormatContentAfterLoading();
+        ApplyPostXmlLoadCompatibility(contentToRestore);
+        return true;
+    }
+
+    /// <summary>
+    /// An independent copy of this store's saved content (what <see cref="SaveXml"/> would write),
+    /// e.g. to try a change and inspect the result without touching the original. Like a saved file,
+    /// it keeps labels, links, weights and string values, but not firing or time to live.
+    /// </summary>
+    public UKS Copy()
+    {
+        UKS copy = new();
+        copy.RestoreFromUkTempSnapshot(CaptureSaveSnapshot());
+        return copy;
+    }
+
+    /// <summary>The file last saved or loaded (<see cref="SaveXml"/>, <see cref="LoadXml"/>).</summary>
     public string FileName { get => fileName; }
 
-    //this is a modification of Thought which is used to store and retrieve the UKS in XML
-    //it eliminates circular references by replacing Thought references with int indexed into an array 
+    private string fileName = "";
+
+    // A flattened copy of the UKS used while saving and loading XML: circular references are
+    // broken by storing indexes into this list (sThought) instead of Thought references.
+    private List<sThought> UKSTemp = new();
+
+    // One Thought as written to an XML file, with its links' Thoughts replaced by indexes (so the file has
+    // no circular references). Public only because XmlSerializer requires it; not part of the API, so it
+    // has no doc comment and the documentation leaves it out (Doxyfile: HIDE_UNDOC_CLASSES).
     public class sThought
     {
         public int index;
@@ -50,24 +119,11 @@ public partial class UKS
     }
 
     /// <summary>
-    /// Saves the UKS content to an XML file.
-    /// </summary>
-    /// <param name="filenameIn">Optional file name; when null or empty, the previous file name is reused.</param>
-    /// <returns><see langword="true"/> if the save succeeded; otherwise <see langword="false"/>.</returns>
-    public bool SaveUKStoXMLFile(string filenameIn = "")
-    {
-        theUKS = this;
-        //if you don't pass in a file name, it uses the previous name
-        if (!String.IsNullOrEmpty(filenameIn)) { fileName = filenameIn; }
-        return WriteSaveSnapshot(CaptureSaveSnapshot(), fileName);
-    }
-
-    /// <summary>
-    /// The first half of <see cref="SaveUKStoXMLFile"/>: flattens the UKS into the list that
+    /// The first half of <see cref="SaveXml"/>: flattens the UKS into the list that
     /// is written to the XML file. This is the only part that reads the UKS, so a caller that
     /// must keep other threads out of the UKS while saving only needs to do so for this call.
     /// </summary>
-    public List<sThought> CaptureSaveSnapshot()
+    internal List<sThought> CaptureSaveSnapshot()
     {
         UKSTemp.Clear();
         uksTempIndex.Clear();
@@ -87,10 +143,10 @@ public partial class UKS
     }
 
     /// <summary>
-    /// The second half of <see cref="SaveUKStoXMLFile"/>: writes a snapshot from
+    /// The second half of <see cref="SaveXml"/>: writes a snapshot from
     /// <see cref="CaptureSaveSnapshot"/> to <paramref name="path"/>. It does not touch the UKS.
     /// </summary>
-    public static bool WriteSaveSnapshot(List<sThought> snapshot, string path)
+    internal static bool WriteSaveSnapshot(List<sThought> snapshot, string path)
     {
         if (!CanWriteToFile(path, out string message))
         {
@@ -99,7 +155,6 @@ public partial class UKS
         }
 
         string tempFilePath = Path.GetTempFileName();
-        //List<Type> extraTypes = GetTypesInUKS();
         Stream file = File.Create(tempFilePath);
         file.Position = 0;
         try
@@ -135,8 +190,7 @@ public partial class UKS
     private int GetIndex(Thought? t)
     {
         if (t is null) return -1;
-        if (string.IsNullOrWhiteSpace(t.Label))  // Put the GUID into the label only when it's unlabeled
-            t.Label = $"unl_{Guid.NewGuid().ToString("N")[..8]}";
+        t.AddDefaultLabel();
         if (!uksTempIndex.TryGetValue(t.Label, out int index))
         {
             sThought st = new()
@@ -144,9 +198,9 @@ public partial class UKS
                 index = UKSTemp.Count,
                 label = t.Label,
                 weight = t.Weight,
-                maxWeight = t.maxWeight,
-                isPlastic = t.isPlastic,
-                V = t.V,
+                maxWeight = t.MaxWeight,
+                isPlastic = t.IsPlastic,
+                V = t.Value,
             };
             if (t is Link lnk)
             {
@@ -167,7 +221,6 @@ public partial class UKS
         GetIndex(root);
         foreach (var t in root.EnumerateSubThoughts())
             GetIndex(t);
-        RemoveTempLabels(root);
     }
 
     /// <summary>
@@ -176,7 +229,7 @@ public partial class UKS
     /// <param name="fileName">Path to test for write access.</param>
     /// <param name="message">Outputs the error message if access fails.</param>
     /// <returns><see langword="true"/> if the file is writable; otherwise <see langword="false"/>.</returns>
-    public static bool CanWriteToFile(string fileName, out string message)
+    internal static bool CanWriteToFile(string fileName, out string message)
     {
         FileStream file1;
         message = "";
@@ -198,48 +251,6 @@ public partial class UKS
     }
 
     /// <summary>
-    /// Loads UKS content from a previously-saved XML file.
-    /// </summary>
-    /// <param name="filenameIn">Optional file name; when null or empty, the previous file name is reused.</param>
-    /// <returns><see langword="true"/> if the load succeeded; otherwise <see langword="false"/>.</returns>
-    public bool LoadUKSfromXMLFile(string filenameIn = "")
-    {
-        theUKS = this;
-        //stash the current BrainSim configuration
-        var contentToRestore = ExtractPortionOfUKS(Labeled("BrainSim"));
-
-        Stream file;
-        if (!String.IsNullOrEmpty(filenameIn)) { fileName = filenameIn; }
-        try
-        {
-            file = File.Open(fileName, FileMode.Open, FileAccess.Read);
-        }
-        catch (Exception e)
-        {
-            Debug.WriteLine("Could not open file because: " + e.Message);
-            return false;
-        }
-
-        List<Type> extraTypes = new();
-        XmlSerializer reader1 = new XmlSerializer(UKSTemp.GetType(), extraTypes.ToArray());
-        try
-        {
-            UKSTemp = (List<sThought>?)reader1.Deserialize(file) ?? new();
-        }
-        catch (Exception e)
-        {
-            file.Close();
-            Debug.WriteLine("Network file load failed, a blank network will be opened. \r\n\r\n" + e.InnerException);//, "File Load Error",
-            return false;
-        }
-        file.Close();
-
-        DeFormatContentAfterLoading();
-        ApplyPostXmlLoadCompatibility(contentToRestore);
-        return true;
-    }
-
-    /// <summary>
     /// Deserializes UKS XML into the temporary thought list without mutating a UKS instance.
     /// Used by test fixtures to cache Algorithm.xml across many test cases.
     /// </summary>
@@ -255,7 +266,6 @@ public partial class UKS
     /// </summary>
     internal void RestoreFromUkTempSnapshot(List<sThought> snapshot)
     {
-        theUKS = this;
         UKSTemp = snapshot;
         DeFormatContentAfterLoading();
         ApplyPostXmlLoadCompatibility();
@@ -276,7 +286,7 @@ public partial class UKS
         lock (from.LinksToWriteable)
             lock (linkType.LinksAsTypeWriteable)
             {
-                if (from.LinksToWriteable.Contains(lnk))
+                if (from.LinksToWriteable.Any(existing => Link.SameConnection(existing, lnk)))
                 {
                     WriteTheLink(lnk);
                     return;
@@ -335,7 +345,7 @@ public partial class UKS
             if (inverseOf is not null && hasChildLink is not null)
                 isA.RemoveLink(inverseOf, hasChildLink);
             if (hasProperty is not null)
-                isA.RemoveLink(hasProperty, null!);
+                isA.RemoveLink(hasProperty, default);
         }
         if (Labeled("has") is Thought has)
         {
@@ -362,7 +372,7 @@ public partial class UKS
 
     private void MergeStringListIntoUKS(List<string> contentToRestore)
     {
-        AddThought("BrainSim", null);
+        AddThought("BrainSim");
         foreach (string s in contentToRestore)
         {
             if (string.IsNullOrWhiteSpace(s)) continue;
@@ -372,13 +382,8 @@ public partial class UKS
 
     private void DeFormatContentAfterLoading()
     {
-        theUKS = this;
-        AtomicThoughts.Clear();
-        ThoughtLabels.ClearLabelList();
-        ClearSequenceCache();
-        Thought.ClearRecentlyFiredQueue();
-        Thought.ClearRecentlyCreatedQueue();
-        //3 passes:  1) find all the labels and allocate thoughts 2) fill in links by label  3) remove temp labels from unlabeled thoughts
+        Reset();
+        // Allocate all Thoughts before wiring links by their saved indices.
         //allocate all the thoughts
         foreach (sThought st in UKSTemp)
         {
@@ -388,11 +393,10 @@ public partial class UKS
                 {
                     Label = st.label,
                     Weight = st.weight,
-                    maxWeight = st.maxWeight,
-                    isPlastic = st.isPlastic,
-                    V = st.V,
+                    MaxWeight = st.maxWeight,
+                    IsPlastic = st.isPlastic,
+                    Value = st.V,
                 };
-                t.TimeToLive = TimeSpan.MaxValue;
                 AtomicThoughts.Add(t);
             }
             else //this must be a link
@@ -401,12 +405,10 @@ public partial class UKS
                 {
                     Label = st.label,
                     Weight = st.weight,
-                    maxWeight = st.maxWeight,
-                    isPlastic = st.isPlastic,
-                    V = st.V,
+                    MaxWeight = st.maxWeight,
+                    IsPlastic = st.isPlastic,
+                    Value = st.V,
                 };
-                l.TimeToLive = TimeSpan.MaxValue;
-                //AtomicThoughts.Add(l);
             }
         }
         //add contents of links
@@ -428,20 +430,19 @@ public partial class UKS
                 theLink.From = from;
                 theLink.LinkType = linkType;
                 theLink.Weight = st.weight;
-                theLink.maxWeight = st.maxWeight;
-                theLink.isPlastic = st.isPlastic;
-                theLink.V = st.V;
-                theLink.TimeToLive = TimeSpan.MaxValue;
+                theLink.MaxWeight = st.maxWeight;
+                theLink.IsPlastic = st.isPlastic;
+                theLink.Value = st.V;
                 if (theLink.From is null || theLink.LinkType is null)
                     continue;
-                // Wire the deserialized Relationship itself. Creating another Link here
+                // Wire the deserialized link itself. Creating another Link here
                 // separates its endpoints from the IF/property metadata attached by label,
                 // and can turn a saved condition into an unconditional assertion.
                 WireLoadedLink(theLink, wired);
                 // AtomicThoughts compares by reference, so Add skips a link already present
                 // (a linear Any() scan here made loading quadratic in the file size).
                 AtomicThoughts.Add(theLink);
-                if (linkType?.Label == "VLU")
+                if (linkType is not null && linkType == VluType)
                     PromoteToSeqElement(theLink.From);
             }
         }
@@ -462,17 +463,5 @@ public partial class UKS
                 operation.LinkType.LinksAsTypeWriteable.RemoveAll(link => ReferenceEquals(link, operation));
         }
 
-        //remove temporary labels
-        foreach (sThought st in UKSTemp)
-        {
-            if (st.label.StartsWith("unl_"))
-            {
-                Thought? x = Labeled(st.label);
-                if (x is not null)
-                {
-                    x.Label = "";
-                }
-            }
-        }
     }
 }

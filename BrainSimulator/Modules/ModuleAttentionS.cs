@@ -28,10 +28,10 @@ public class ModuleAttentionS : ModuleBase
     {
         Init();
 
-        foreach (Link l in ((Thought)"activeThought")?.LinksFrom?.Where(x=>x?.LinkType?.Label== "is-a"))
+        foreach (Link l in theUKS.Labeled("activeThought")?.LinksFrom?.Where(x=>x?.LinkType?.Label== "is-a"))
         {
-            if (l.HasLink(l,"handled", null) is not null) continue; //only handle this event once
-            l.AddLink("handled", null);
+            if (l.HasLink(l, "handled", default) is not null) continue; //only handle this event once
+            l.AddLink("handled", default);
             if (!l.From.HasAncestor("musicalPhrase")) continue;
 
             //Add the new node to the phrase sequence
@@ -49,7 +49,7 @@ public class ModuleAttentionS : ModuleBase
                 //var deltaNote = GetIntAfterColon(theNote.Label)-GetIntAfterColon(currentSeq.VLU.Label) ;
                 //Thought theInterval = theUKS.GetOrAddThought($"interval:{deltaNote}", "musicalNote");
                 //currentSeq.AddLink("VLU", theInterval);
-                currentSeq = theUKS.AddElement(currentSeq, theNote);
+                currentSeq = theUKS.InsertAfter(currentSeq, theNote);
                 Debug.WriteLine("Note Added:" + theNote.Label);
 
             }
@@ -63,7 +63,7 @@ public class ModuleAttentionS : ModuleBase
         //    l.AddLink("handled", null);
         //    if (currentSeq is null) continue; //never start a sequence with a note-end
         //    AddTimeToNextToSeqStep();
-        //    currentSeq = theUKS.AddElement(currentSeq, l.From);
+        //    currentSeq = theUKS.InsertAfter(currentSeq, l.From);
         //    Debug.WriteLine($"added end event {l.From}");
         //    _lastEventTime = DateTime.Now;
         //}
@@ -90,7 +90,7 @@ public class ModuleAttentionS : ModuleBase
                 var existing2 = theUKS.GetReferringThoughts(existing1[0].seqNode, "soundAs");
                 if (existing2.Count > 0)
                     existing = existing2[0];
-                int existingLength = theUKS.GetSequenceLength(existing1[0].seqNode);
+                int existingLength = theUKS.FlattenSequence(existing1[0].seqNode).Count;
                 if (existingLength == theFlattenedSequence.Count)
                     completeMatch = true;
             }
@@ -104,8 +104,8 @@ public class ModuleAttentionS : ModuleBase
                 foreach (SeqElement t in theUKS.EnumerateSequenceElements(currentSeq.FRST))
                     totalTime += ModuleSoundOut.GetTimeToNextMs(t) * 3;
                 Debug.WriteLine($"new phrase heard {newThought.Label}");
-                newThought.From.TimeToLive = TimeSpan.FromMilliseconds(totalTime*3);
-                //newThought.From.TimeToLive = TimeSpan.MaxValue; //permanent for debugging
+                newThought.From.TimeToLive = totalTime * 3 * UKS.UKS.CyclesPerSecond / 1000;
+                //newThought.From.TimeToLive = Thought.Forever; //permanent for debugging
                 // Notify ModuleAction of the new context
                 var moduleAction = MainWindow.theWindow?.activeModules.OfType<ModuleAction>().FirstOrDefault();
                 moduleAction?.NewContext(newThought.From);
@@ -183,7 +183,7 @@ public class ModuleAttentionS : ModuleBase
         if (currentSeq?.FRST is null) return null;
 
         List<Thought> retVal = new();
-        List<Thought> played = theUKS.FlattenSequence(currentSeq.FRST);
+        List<Thought> played = theUKS.FlattenSequence(currentSeq.FRST).ToList();
         if (played.Count == 0) return null;
 
         // Find all known phrases that start with the current sequence

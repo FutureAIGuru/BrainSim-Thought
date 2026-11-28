@@ -12,31 +12,18 @@
  */
 namespace UKS;
 
-
-/// <summary>
-/// This file contains the methods needed to determine if links are in conflict with one another
-/// TODO: the entire process can be simplified an made more accurate.
-/// </summary>
+// Exclusivity: whether two links can both hold ([Fido→is→inside], [Fido→is→outside]). Queries use
+// it to let a specific link override an inherited one, and AddStatement to weaken what a new
+// statement contradicts.
+// TODO: the entire process can be simplified and made more accurate.
 public partial class UKS
 {
-
-    private bool ThoughtInTree(Thought t1, Thought t2)
-    {
-        if (t2 is null) return false;
-        if (t1 is null) return false;
-        if (t1 == t2) return true;
-        if (t1.AncestorsWithSelf.Contains(t2)) return true;
-        if (t2.AncestorsWithSelf.Contains(t1)) return true;
-        return false;
-    }
-
-#if DEBUG
-    // Test hook: exposes the private exclusivity check to the test assembly (IVT is set in UKS.csproj).
-    internal bool LinksAreExclusive_ForTests(Link r1, Link r2) => LinksAreExclusive(r1, r2);
-#endif
-
-
-    /// <summary>Checks whether two Relationships conflict under this store's exclusivity rules.</summary>
+    /// <summary>
+    /// True if two links cannot both hold, e.g. [Fido→is→inside] and [Fido→is→outside] (targets under a
+    /// class that isExclusive), a type and its negation (is, is.not), or different counts (has.3 legs,
+    /// has.4 legs). The sources must be the same Thought or related by inheritance. Links stating history,
+    /// possibilities (TYPE.?) and rules (IF) never conflict.
+    /// </summary>
     public bool LinksAreExclusive(Link r1, Link r2)
     {
         //are two links mutually exclusive?
@@ -52,33 +39,32 @@ public partial class UKS
         if (r1.To == r2.To && r1.LinkType == r2.LinkType) return false;
         // Historical assertions can describe different states of the same Thought.
         if (r1.LinkType?.HasProperty("isHistorical") == true || r2.LinkType?.HasProperty("isHistorical") == true) return false;
-        // Rule descriptions and possible Relationships are not competing assertions.
-        if (r1.LinkType?.HasProperty("isPossible") == true || r1.LinkType?.HasProperty("isConditional") == true) return false;
-        if (r2.LinkType?.HasProperty("isPossible") == true || r2.LinkType?.HasProperty("isConditional") == true) return false;
+        // Rule descriptions and possible links are not competing assertions.
+        if (r1.LinkType?.HasProperty("isPossible") == true || IsConditionalLinkType(r1.LinkType)) return false;
+        if (r2.LinkType?.HasProperty("isPossible") == true || IsConditionalLinkType(r2.LinkType)) return false;
 
         if (LinkTypesAreExclusive(r1, r2))
             return true;
 
-        // Exclusive targets compete for the same relationship type. A location
+        // Exclusive targets compete for the same link type. A location
         // assertion can coexist with an activity involving another location.
         bool sameLinkType = r1.LinkType == r2.LinkType;
 
         if (r1.From is not null && r2.From is not null &&
             (r1.From == r2.From ||
-            r1.From.AncestorsWithSelf.Contains(r2.From) ||
-            r2.From.AncestorsWithSelf.Contains(r1.From) ||
+            r1.From.HasAncestor(r2.From) ||
+            r2.From.HasAncestor(r1.From) ||
             FindCommonParents(r1.From, r2.From).Count > 0))
         {
 
-            IReadOnlyList<Thought> r1LinkiProps = r1.LinkType is { } r1LinkType ? r1LinkType.GetAttributes().Concat(r1LinkType.Parents).Distinct().ToList() : Array.Empty<Thought>();
-            IReadOnlyList<Thought> r2LinkProps = r2.LinkType is { } r2LinkType ? r2LinkType.GetAttributes().Concat(r2LinkType.Parents).Distinct().ToList() : Array.Empty<Thought>();
+            IReadOnlyList<Thought> r1LinkiProps = r1.LinkType is { } r1LinkType ? r1LinkType.DirectAttributes().Concat(r1LinkType.Parents).Distinct().ToList() : Array.Empty<Thought>();
+            IReadOnlyList<Thought> r2LinkProps = r2.LinkType is { } r2LinkType ? r2LinkType.DirectAttributes().Concat(r2LinkType.Parents).Distinct().ToList() : Array.Empty<Thought>();
             //handle case with properties of the target
             if (r1.To is not null && r1.To == r2.To &&
-                (r1.To.AncestorsWithSelf.Contains(r2.To) ||
-                r2.To.AncestorsWithSelf.Contains(r1.To)))
+                (r1.To.HasAncestor(r2.To) || r2.To.HasAncestor(r1.To)))
             {
-                IReadOnlyList<Thought> r1TargetProps = r1.To.GetAttributes();
-                IReadOnlyList<Thought> r2TargetProps = r2.To.GetAttributes();
+                IReadOnlyList<Thought> r1TargetProps = r1.To.DirectAttributes();
+                IReadOnlyList<Thought> r2TargetProps = r2.To.DirectAttributes();
                 foreach (Thought t1 in r1TargetProps)
                     foreach (Thought t2 in r2TargetProps)
                     {
@@ -116,8 +102,8 @@ public partial class UKS
             }
             //if source and target are the same and one contains a number, assume that the other contains "1"
             // fido has leg -> fido has 1 leg  
-            bool hasNumber1 = (r1LinkiProps.FindFirst(x => x.HasAncestor("number")) is not null);
-            bool hasNumber2 = (r2LinkProps.FindFirst(x => x.HasAncestor("number")) is not null);
+            bool hasNumber1 = (r1LinkiProps.FirstOrDefault(x => x.HasAncestor("number")) is not null);
+            bool hasNumber2 = (r2LinkProps.FirstOrDefault(x => x.HasAncestor("number")) is not null);
             if (r1.To == r2.To &&
                 (hasNumber1 || hasNumber2))
                 return true;
@@ -134,7 +120,7 @@ public partial class UKS
         }
         else
         {
-            //this appears to duplicate code at line 226
+            // Unrelated sources: only targets with an exclusive common parent conflict.
             List<Thought> commonParents = FindCommonParents(r1.To!, r2.To!);
             foreach (Thought t3 in commonParents)
             {
@@ -161,39 +147,11 @@ public partial class UKS
         if (t is null) return false;
         // Old knowledge may attach the marker as an attribute instead of an is-a parent.
         // Both forms obtain negation from the marker's property, never its label.
-        return t.HasProperty("isNegative") || t.GetAttributes().Any(attribute => attribute.HasProperty("isNegative"));
+        return t.HasProperty("isNegative") || t.DirectAttributes().Any(attribute => attribute.HasProperty("isNegative"));
     }
 
-    private Thought? ThoughtFromString(string label, string defaultParent, Thought? source = null)
-    {
-        GetOrAddThought("Thought"); //safety
-        GetOrAddThought("Unknown", "Thought"); //safety
-        if (string.IsNullOrEmpty(label)) return null;
-        if (label == "") return null;
-        Thought? t = Labeled(label);
-
-        if (t is null)
-        {
-            if (Labeled(defaultParent) is null)
-            {
-                GetOrAddThought(defaultParent, Labeled("Object"), source);
-            }
-            t = GetOrAddThought(label, defaultParent, source);
-        }
-        return t;
-    }
-
-    private Thought? ThoughtFromObject(object? o, string parentLabel = "", Thought? source = null)
-    {
-        if (parentLabel == "")
-            parentLabel = "Unknown";
-        if (o is string s3)
-            return ThoughtFromString(s3.Trim(), parentLabel, source);
-        else if (o is Thought t3)
-            return t3;
-        else if (o is null)
-            return null;
-        else
-            return null;
-    }
+    // A property the Thought holds itself, not by inheritance.
+    private bool HasProperty(Thought t, string propertyLabel) =>
+        HasPropertyType is Thought hasProperty && Labeled(propertyLabel) is Thought property &&
+        t.LinksTo.Any(link => link.LinkType == hasProperty && link.To == property);
 }

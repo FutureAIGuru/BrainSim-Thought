@@ -20,6 +20,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using UKS;
+using UKS.Agents;
+using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
 
@@ -134,7 +136,7 @@ public class ModuleTextNEW : ModuleBase
 
         //Does this input match an existing template?
         SeqElement phraseContent = (SeqElement) phrase.GetTargetOfFirstLinkOfType("hasWords");
-        var matchedTemplateStruct = theUKS.FindSequencesByActivation(phraseContent, "TemplateLearningSearch");
+        var matchedTemplateStruct = theUKS.FindSequencesByActivation(phraseContent, "TemplateLearningSearch").ToList();
         matchedTemplateStruct.RemoveAll(match => match.seqNode == phraseContent);  //remove any matches which are the phrase itself.
         Thought templateContent = null;
         if (matchedTemplateStruct.Count > 0) templateContent = matchedTemplateStruct[0].seqNode;
@@ -220,12 +222,12 @@ public class ModuleTextNEW : ModuleBase
                 }
             }
             //special case for 2
-            if (count == 2  && phrases[0].wordBindings.Count == 1) 
+            if (count == 2  && phrases[0].wordBindings?.Count == 1) 
             {
                 if (phrases[0].theAction.From != phrases[1].theAction.From)
                 {
                     phrases[0].wordBindings.First().Value.AddLink("means", phrases[0].theAction.From);
-                    phrases[1].wordBindings.First().Value.AddLink("means", phrases[1].theAction.From);
+                    phrases[1].wordBindings?.First().Value.AddLink("means", phrases[1].theAction.From);
                 }
             }
 
@@ -405,7 +407,7 @@ public class ModuleTextNEW : ModuleBase
                 // ModuleWord returns null while its attention/mental-model
                 // streaming path is active. ModuleText still needs a stable
                 // word value now so the observed phrase can be learned.
-                wordThought ??= theUKS.Labeled("w:" + clean) ?? theUKS.GetOrAddThought("w:" + clean, "Word");
+                wordThought ??= ModuleWord.RememberSpelling(theUKS, clean, out _);
                 if (wordThought is not null)
                 {
                     wordsInPhrase.Add(wordThought);
@@ -443,7 +445,7 @@ public class ModuleTextNEW : ModuleBase
     private static Thought FindPhraseWithWords(UKS.UKS theUKS, Thought phraseRoot, Thought hasWords, List<Thought> words)
     {
         List<(SeqElement seqNode, float confidence)> exactSequences =
-            theUKS.FindSequencesByActivation(words, "ExactSequenceSearch");
+            theUKS.FindSequencesByActivation(words, "ExactSequenceSearch").ToList();
         foreach ((SeqElement sequence, float _) in exactSequences)
         {
             Link ownerLink = sequence.LinksFrom.FirstOrDefault(link =>

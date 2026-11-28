@@ -16,20 +16,195 @@ using System.Text.RegularExpressions;
 
 namespace UKS;
 
+// Text knowledge files: one statement per line, [from->type->to], with nesting ([a->means->[b->is->c]]),
+// sequences (^a b c), weights and # comments. Reading (ImportTextFile, ProcessSingleLine) comes
+// first, then writing (ExportTextFile), then the parser.
 public partial class UKS
 {
     /// <summary>
-    /// Export a neighborhood starting from <paramref name="root"/> to the bracketed txt file format.
-    /// Emits facts as [S,R,O] (or [S,R,O,N] when R is a numeric specialization like "has.4").
-    /// Optionally emits simple clause pairs if Thought exposes a Clauses collection.
+    /// Reads a text knowledge file into the store: one statement per line, [from->type->to], optionally
+    /// preceded by a label and followed by a weight; nested statements ([a->means->[b->is->c]]),
+    /// sequences (^a b c) and # comments. Firing is suppressed while reading.
     /// </summary>
-    /// <param name="root">Label of the starting thought to export.</param>
-    /// <param name="path">Destination file path for the exported text.</param>
-    /// <param name="maxDepth">Optional maximum traversal depth (currently unused).</param>
-    public void ExportTextFile(string root, string path, int maxDepth = 12)
+    /// <param name="filePath">The file to read.</param>
+    public void ImportTextFile(string filePath)
     {
-        if (string.IsNullOrWhiteSpace(root)) throw new ArgumentException("Start label is required.", nameof(root));
-        Thought? Root = Labeled(root);
+        if (filePath is null) throw new ArgumentNullException(nameof(filePath));
+        var lines = File.ReadAllLines(filePath);
+
+        lock (this)
+        {
+            bool wasSuppressingFiring = SuppressFiring;
+            SuppressFiring = true;
+            try
+            {
+                var records = lines.Select(line => TokenizeTopLevel(StripEolComment(line).Replace("→", "->")))
+                    .Where(tokens => tokens.Count >= 2).ToList();
+                RemapGeneratedLabels(records);
+
+                // Preallocate only link definitions that are referenced.
+                // Standalone metadata records describe ordinary Thoughts.
+                var definedLinkLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                HashSet<string> referencedLabels = new(StringComparer.OrdinalIgnoreCase);
+                foreach (var tokens in records)
+                {
+                    if (!tokens[1].StartsWith("[")) continue;
+                    if (tokens[0].Length != 0) definedLinkLabels.Add(tokens[0]);
+                    referencedLabels.UnionWith(TextReferences(tokens[1]));
+                }
+
+                foreach (var label in definedLinkLabels.Where(referencedLabels.Contains))
+                {
+                    Thought? existing = Labeled(label);
+                    if (existing is not null)
+                        continue;
+
+                    Link placeholder = new Link(this);
+                    placeholder.Label = label;
+                    AtomicThoughts.Add(placeholder);
+                }
+
+                foreach (var tokens in records)
+                    ProcessSingleLine(tokens);
+
+                // Corpus instructions remain exemplar data when a saved network is imported.
+                foreach (Link operation in AtomicThoughts.SelectMany(thought => thought.LinksTo)
+                    .Where(link => ReferenceEquals(link.LinkType, Labeled("demonstrates")))
+                    .Select(link => link.To).OfType<Link>().ToList())
+                {
+                    if (operation.From is null || operation.To is null || operation.LinkType is null ||
+                        (!operation.LinkType.HasProperty("setRelationship") && !operation.LinkType.HasProperty("isPossible"))) continue;
+                    lock (operation.From.LinksToWriteable)
+                        operation.From.LinksToWriteable.RemoveAll(link => ReferenceEquals(link, operation));
+                    lock (operation.To.LinksFromWriteable)
+                        operation.To.LinksFromWriteable.RemoveAll(link => ReferenceEquals(link, operation));
+                    lock (operation.LinkType.LinksAsTypeWriteable)
+                        operation.LinkType.LinksAsTypeWriteable.RemoveAll(link => ReferenceEquals(link, operation));
+                }
+
+            }
+            finally
+            {
+                SuppressFiring = wasSuppressingFiring;
+            }
+        }
+    }
+
+    /// <summary>Reads one line of the text format (<see cref="ImportTextFile"/>) and adds what it states.</summary>
+    /// <returns>The Thought or link, or null for a blank, comment or unreadable line.</returns>
+    public Thought? ProcessSingleLine(string line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return null;
+
+        string code = StripEolComment(line);
+        if (string.IsNullOrWhiteSpace(code)) return null;
+
+        code = code.Trim().Replace("→", "->");
+
+        return ProcessSingleLine(TokenizeTopLevel(code));
+    }
+
+    private Thought? ProcessSingleLine(List<string> tokens)
+    {
+        if (tokens.Count < 2) return null;
+
+        if (!tokens[1].TrimStart().StartsWith("["))
+        {
+            Thought? thought = Labeled(tokens[0]) ?? GetOrAddThought(tokens[0]);
+            ApplyTrailingPersistenceMetadata(thought, tokens, 1);
+            Thought? thoughtRetVal = thought;
+            return thoughtRetVal;
+        }
+
+        var stmt = ParseBracketStmt(tokens[1]);
+        if (stmt.Count < 2) return null;
+
+        if (stmt.Any(part => part.TrimStart().StartsWith("[")) ||
+            IsClauseLinkType(Labeled(stmt[1])))
+        {
+            return AddLinkStmtWithNesting(
+                tokens[0], stmt,
+                tokens.Count > 2 ? tokens[2] : null,
+                tokens.Count > 3 ? tokens[3] : null,
+                tokens.Count > 4 ? tokens[4] : null);
+        }
+        Thought? linkRetVal = AddLinkStmt(
+            tokens[0], stmt,
+            tokens.Count > 2 ? tokens[2] : null,
+            tokens.Count > 3 ? tokens[3] : null,
+            tokens.Count > 4 ? tokens[4] : null);
+        return linkRetVal;
+    }
+
+    /// <summary>
+    /// Reads one line of the text format and adds what it states, treating the operands of IF and AND as
+    /// patterns (TYPE.? possibilities) rather than statements.
+    /// </summary>
+    /// <param name="line">The line, e.g. [[fido->is->wet]->IF->[fido->located->outside]].</param>
+    /// <param name="asPattern">Read the whole statement as a pattern: an ordinary type becomes TYPE.?, so nothing is asserted.</param>
+    /// <param name="asActionPrototype">
+    /// Build the action link (a TYPE.! or TYPE.? statement) without connecting it to its Thoughts, as a
+    /// template to carry out later with <see cref="ApplyTestOrSetAction"/>.
+    /// </param>
+    /// <returns>The Thought or link, or null if the line could not be read.</returns>
+    public Thought? ProcessSingleLineWithNesting(string line, bool asPattern = false, bool asActionPrototype = false)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return null;
+
+        string code = StripEolComment(line);
+        if (string.IsNullOrWhiteSpace(code)) return null;
+
+        code = code.Trim().Replace("→", "->");
+
+        if (asPattern) return ProcessThoughtOrLink(code, true);
+
+        var tokens = TokenizeTopLevel(code);
+        if (tokens.Count < 2) return null;
+
+        if (!tokens[1].TrimStart().StartsWith("["))
+        {
+            Thought? thought = Labeled(tokens[0]) ?? GetOrAddThought(tokens[0]);
+            ApplyTrailingPersistenceMetadata(thought, tokens, 1);
+            Thought? thoughtRetVal = thought;
+            return thoughtRetVal;
+        }
+
+        var stmt = ParseBracketStmt(tokens[1]);
+        if (stmt.Count < 2) return null;
+
+        Thought? linkRetVal = AddLinkStmtWithNesting(
+            tokens[0], stmt,
+            tokens.Count > 2 ? tokens[2] : null,
+            tokens.Count > 3 ? tokens[3] : null,
+            tokens.Count > 4 ? tokens[4] : null);
+        if (asActionPrototype && linkRetVal is Link parsed)
+        {
+            Link? operation = parsed.LinkType?.HasProperty("setRelationship") == true ||
+                parsed.LinkType?.HasProperty("isPossible") == true ? parsed : parsed.From as Link;
+            if (operation?.From is not null && operation.To is not null && operation.LinkType is not null)
+            {
+                lock (operation.From.LinksToWriteable)
+                    operation.From.LinksToWriteable.RemoveAll(link => ReferenceEquals(link, operation));
+                lock (operation.To.LinksFromWriteable)
+                    operation.To.LinksFromWriteable.RemoveAll(link => ReferenceEquals(link, operation));
+                lock (operation.LinkType.LinksAsTypeWriteable)
+                    operation.LinkType.LinksAsTypeWriteable.RemoveAll(link => ReferenceEquals(link, operation));
+            }
+        }
+        return linkRetVal;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="root"/>, its descendants and everything they link to in the text format
+    /// (<see cref="ImportTextFile"/>): one line per link, [from->type->to], followed by its weight,
+    /// MaxWeight and IsPlastic when they are not the defaults.
+    /// </summary>
+    /// <param name="root">The starting Thought, or its label.</param>
+    /// <param name="path">The file to write.</param>
+    public void ExportTextFile(ThoughtRef root, string path)
+    {
+        if (root.IsEmpty) throw new ArgumentException("A starting Thought is required.", nameof(root));
+        Thought? Root = root.Require(this);
         if (Root is null) return;
 
         HashSet<string> alreadyWritten = new();
@@ -70,10 +245,18 @@ public partial class UKS
                         Collect(dependency.To);
                     }
 
+                var referenced = new HashSet<Thought>(ReferenceEqualityComparer.Instance);
+                foreach (var link in thoughtsToWrite.OfType<Link>())
+                    foreach (var part in new[] { link.From, link.LinkType, link.To })
+                        if (part is not null) referenced.Add(part);
+
                 foreach (Thought t in thoughtsToWrite)
                 {
+                    // A link recreates its component Thoughts on import.
+                    if (t is not Link && referenced.Contains(t) &&
+                        t.Value is null && t.Weight == 1 && t.MaxWeight == 1 && !t.IsPlastic) continue;
                     string s = FormatThought(t) + " " + t.Weight.ToString("F2") +
-                        " " + t.maxWeight.ToString("F2") + " " + t.isPlastic;
+                        " " + t.MaxWeight.ToString("F2") + " " + t.IsPlastic;
                     if (!alreadyWritten.Contains(s))
                     {
                         writer.WriteLine(s);
@@ -88,25 +271,11 @@ public partial class UKS
             Debug.WriteLine($"ExportTextFile failed: {ex}");
             throw;
         }
-        RemoveTempLabels(Root);
-    }
-
-    private void RemoveTempLabels(Thought Root)
-    {
-        if (Root is null) return;
-        //remove unnecessary "unl_..."  labels
-        foreach (var t in Root.EnumerateSubThoughts())
-        {
-            if (t.Label.StartsWith("unl_"))
-                t.Label = "";
-        }
     }
 
     string EnsureLabel(Thought t)
     {
-        if (string.IsNullOrWhiteSpace(t.Label))
-            // Put the GUID into the label only when it's unlabeled
-            t.Label = $"unl_{Guid.NewGuid().ToString("N")[..8]}";
+        t.AddDefaultLabel();
         return t.Label.Any(char.IsWhiteSpace) || t.Label.IndexOfAny(new[] { '[', ']', '"' }) >= 0 ||
             t.Label.Contains("->") || t.Label.Contains('→')
             ? System.Text.Json.JsonSerializer.Serialize(t.Label) : t.Label;
@@ -114,9 +283,9 @@ public partial class UKS
 
     string FormatThought(Thought t)
     {
-        string retVal = EnsureLabel(t).PadRight(15);
-        if (t.V is not null)
-            retVal += " V: " + t.V.ToString();
+        string retVal = EnsureLabel(t).PadRight(15) + " ";
+        if (t.Value is not null)
+            retVal += " V: " + t.Value.ToString();
         if (t is Link r)
         {
             if (r.From is Link r1) EnsureLabel(r1);
@@ -133,154 +302,102 @@ public partial class UKS
         return retVal;
     }
 
-    // int or decimal, optional leading minus
-    private static readonly Regex NumericRegex = new(@"^-?\d+(\.\d+)?$", RegexOptions.Compiled);
-
-    /// <summary>
-    /// Imports UKS content from a bracketed text file.
-    /// </summary>
-    /// <param name="filePath">Path of the text file to import.</param>
-    public void ImportTextFile(string filePath)
+    private void RemapGeneratedLabels(List<List<string>> records)
     {
-        if (filePath is null) throw new ArgumentNullException(nameof(filePath));
-        var lines = File.ReadAllLines(filePath);
-
-        lock (this)
+        // Numeric labels from independently created stores may describe different
+        // objects. Keep matching definitions and rename conflicts within the file.
+        var definitions = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tokens in records)
         {
-            bool wasSuppressingFiring = SuppressFiring;
-            SuppressFiring = true;
-            try
+            if (tokens[0].Length != 0) labels.Add(tokens[0]);
+            if (!tokens[1].StartsWith("[")) continue;
+            labels.UnionWith(TextReferences(tokens[1]));
+            if (tokens[0].Length != 0) definitions.TryAdd(tokens[0], ParseBracketStmt(tokens[1]));
+        }
+
+        foreach (var label in labels) ReserveGeneratedLabel(label);
+        var collisions = labels.Where(label => label.Length > 4 &&
+                label.StartsWith("unl_", StringComparison.OrdinalIgnoreCase) &&
+                label[4..].All(char.IsAsciiDigit))
+            .Select(label => (Label: label, Existing: Labeled(label)))
+            .Where(entry => entry.Existing is not null).ToArray();
+        var aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        bool SamePart(string part, Thought? thought)
+        {
+            string label = TextReferenceLabel(part);
+            return string.Equals(aliases.GetValueOrDefault(label, label), thought?.Label, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // A renamed component can also change the identity of a link that
+        // refers to it, even if that link initially matched by label.
+        int previousCount;
+        do
+        {
+            previousCount = aliases.Count;
+            foreach (var (label, existing) in collisions)
             {
-                // The 3-pass is needed to handle forward label references
-                // FIRST PASS: Find labels which define links. Standalone Thought metadata
-                // lines must remain ordinary Thoughts rather than unwired Link placeholders.
-                List<string> definedLinkLabels = new();
-                foreach (var line in lines)
-                {
-                    string code = StripEolComment(line);
-                    if (string.IsNullOrWhiteSpace(code)) continue;
-                    var tokens = TokenizeTopLevel(code);
-                    if (tokens.Count < 2 || !tokens[1].TrimStart().StartsWith("[")) continue;
-                    string label = tokens[0].Trim();
-                    if (!string.IsNullOrEmpty(label))
-                        definedLinkLabels.Add(label);
-                }
-
-                // SECOND PASS: Find all referenced labels (in bracket parts)
-                HashSet<string> referencedLabels = new();
-                foreach (var line in lines)
-                {
-                    string code = StripEolComment(line);
-                    if (string.IsNullOrWhiteSpace(code)) continue;
-                    var tokens = TokenizeTopLevel(code);
-                    if (tokens.Count < 2 || !tokens[1].TrimStart().StartsWith("[")) continue;
-
-                    var stmt = ParseBracketStmt(tokens[1], 0);
-                    foreach (var part in stmt)
-                    {
-                        string trimmed = part.Trim();
-                        if (!string.IsNullOrEmpty(trimmed))
-                            referencedLabels.Add(trimmed);
-                    }
-                }
-
-                // Keep only labels that are referenced
-                List<string> labelsToPreAllocate = definedLinkLabels
-                    .Where(label => referencedLabels.Contains(label))
-                    .ToList();
-
-                // Pre-allocate unwired Link placeholders only for forward references (label not yet defined)
-                foreach (var label in labelsToPreAllocate)
-                {
-                    Thought? existing = Labeled(label);
-                    if (existing is not null)
-                        continue;
-
-                    Link placeholder = new Link(this);
-                    placeholder.Label = label;
-                    AtomicThoughts.Add(placeholder);
-                }
-
-                // THIRD PASS: Actually process the lines
-                foreach (var line in lines)
-                {
-                    ProcessSingleLine(line);  //without the possibility of compound or sequence statements, this is straightforward
-                }
-
-                // Corpus instructions remain exemplar data when a saved network is imported.
-                foreach (Link operation in AtomicThoughts.SelectMany(thought => thought.LinksTo)
-                    .Where(link => ReferenceEquals(link.LinkType, Labeled("demonstrates")))
-                    .Select(link => link.To).OfType<Link>().ToList())
-                {
-                    if (operation.From is null || operation.To is null || operation.LinkType is null ||
-                        (!operation.LinkType.HasProperty("setRelationship") && !operation.LinkType.HasProperty("isPossible"))) continue;
-                    lock (operation.From.LinksToWriteable)
-                        operation.From.LinksToWriteable.RemoveAll(link => ReferenceEquals(link, operation));
-                    lock (operation.To.LinksFromWriteable)
-                        operation.To.LinksFromWriteable.RemoveAll(link => ReferenceEquals(link, operation));
-                    lock (operation.LinkType.LinksAsTypeWriteable)
-                        operation.LinkType.LinksAsTypeWriteable.RemoveAll(link => ReferenceEquals(link, operation));
-                }
-
-                // Remove unnecessary "unl_..." labels
-                Thought? thoughtRoot = Labeled("Thought");
-                if (thoughtRoot is not null)
-                {
-                    foreach (var t in thoughtRoot.EnumerateSubThoughts())
-                    {
-                        if (t.Label.StartsWith("unl_"))
-                            t.Label = "";
-                    }
-                }
+                if (aliases.ContainsKey(label)) continue;
+                bool same = definitions.TryGetValue(label, out var parts)
+                    ? existing is Link link && parts.Count is 2 or 3 &&
+                        SamePart(parts[0], link.From) && SamePart(parts[1], link.LinkType) &&
+                        (parts.Count == 3 ? SamePart(parts[2], link.To) : link.To is null)
+                    : existing is not Link;
+                if (!same) aliases.Add(label, NextGeneratedLabel());
             }
-            finally
+        } while (aliases.Count != previousCount);
+
+        if (aliases.Count == 0) return;
+        // A second import can reuse the links installed under new labels
+        // by the first import. Resolve their sources before dependent annotations.
+        var reusedLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        do
+        {
+            previousCount = reusedLabels.Count;
+            foreach (var label in aliases.Keys.ToArray())
             {
-                SuppressFiring = wasSuppressingFiring;
+                if (reusedLabels.Contains(aliases[label]) || !definitions.TryGetValue(label, out var parts) ||
+                    parts.Count is < 2 or > 3) continue;
+                string sourceLabel = TextReferenceLabel(parts[0]);
+                if (Labeled(aliases.GetValueOrDefault(sourceLabel, sourceLabel)) is not Thought source) continue;
+                var existing = source.LinksTo.FirstOrDefault(link => link.HasGeneratedLabel &&
+                    !labels.Contains(link.Label) && !reusedLabels.Contains(link.Label) &&
+                    SamePart(parts[1], link.LinkType) &&
+                    (parts.Count == 3 ? SamePart(parts[2], link.To) : link.To is null));
+                if (existing is null) continue;
+                aliases[label] = existing.Label;
+                reusedLabels.Add(existing.Label);
             }
+        } while (reusedLabels.Count != previousCount);
+
+        string RemapPart(string part) => part.StartsWith("[")
+            ? "[" + string.Join("->", ParseBracketStmt(part).Select(RemapPart)) + "]"
+            : aliases.GetValueOrDefault(TextReferenceLabel(part), part);
+
+        foreach (var tokens in records)
+        {
+            tokens[0] = aliases.GetValueOrDefault(tokens[0], tokens[0]);
+            if (tokens[1].StartsWith("[")) tokens[1] = RemapPart(tokens[1]);
         }
     }
 
-    public Thought? ProcessSingleLine(string line)
+    private static IEnumerable<string> TextReferences(string bracket)
     {
-        if (string.IsNullOrWhiteSpace(line)) return null;
-
-        string code = StripEolComment(line);
-        if (string.IsNullOrWhiteSpace(code)) return null;
-
-        code = code.Trim().Replace("→", "->");
-
-        var tokens = TokenizeTopLevel(code);
-        if (tokens.Count < 2) return null;
-
-        if (!tokens[1].TrimStart().StartsWith("["))
+        foreach (string part in ParseBracketStmt(bracket))
         {
-            Thought? thought = Labeled(tokens[0]) ?? GetOrAddThought(tokens[0]);
-            ApplyTrailingPersistenceMetadata(thought, tokens, 1);
-            Thought? thoughtRetVal = thought;
-            return thoughtRetVal;
+            if (part.StartsWith("["))
+            {
+                foreach (var label in TextReferences(part)) yield return label;
+            }
+            else yield return TextReferenceLabel(part);
         }
-
-        var stmt = ParseBracketStmt(tokens[1], 0);
-        if (stmt.Count < 2) return null;
-
-        if (stmt.Any(part => part.TrimStart().StartsWith("[")) ||
-            Labeled(stmt[1])?.HasProperty("isConditional") == true ||
-            Labeled(stmt[1])?.HasProperty("isConjunction") == true)
-        {
-            return AddLinkStmtWithNesting(
-                tokens[0], stmt,
-                tokens.Count > 2 ? tokens[2] : null,
-                tokens.Count > 3 ? tokens[3] : null,
-                tokens.Count > 4 ? tokens[4] : null);
-        }
-        //return AddLinkStmt(tokens[0], stmt, tokens.Count > 2 ? tokens[2] : null);
-        Thought? linkRetVal = AddLinkStmt(
-            tokens[0], stmt,
-            tokens.Count > 2 ? tokens[2] : null,
-            tokens.Count > 3 ? tokens[3] : null,
-            tokens.Count > 4 ? tokens[4] : null);
-        return linkRetVal;
     }
+
+    private static string TextReferenceLabel(string part) => part.StartsWith('"')
+        ? System.Text.Json.JsonSerializer.Deserialize<string>(part) ?? ""
+        : part;
+
     // Adds a link, handling nested links in src, type, or target
     private Thought? AddLinkStmt(
         string label,
@@ -310,86 +427,27 @@ public partial class UKS
 
         // Process 'to'
         //this might be a sequence
-        Thought? to = ProcessThoughtOrLink(linkParts[2]) ?? CreateThoughtFromMultipleAttributes(linkParts[2], false, false);
-        //Thought to = GetOrAddThought(linkParts[2]);
+        Thought? to = ProcessThoughtOrLink(linkParts[2]) ?? SequenceOrThought(linkParts[2]);
 
         if (from is null || linkType is null) return null;
 
         Link? r = AddStatement(from, linkType, to, label);
         if (r is null) return null;
-        //Link r = from.AddLink(linkType, to);
-        if (!string.IsNullOrEmpty(label))
-            r.Label = label;
-
         if (value != "")
-            r.From!.V = value;
-        if (label != "" && !label.StartsWith("unl_"))
+            r.From!.Value = value;
+        if (label != "" && !label.StartsWith("unl_", StringComparison.OrdinalIgnoreCase))
         {
             r.Label = label.Trim();
             if (!AtomicThoughts.Contains(r))
                 AtomicThoughts.Add(r);
         }
-        if (linkType.Label == "VLU")
+        if (linkType == VluType)
         {
             // This must be a sequence element, promote it to one
             PromoteToSeqElement(from);
         }
         ApplyPersistenceMetadata(r, sWeight, sMaxWeight, sIsPlastic);
         return r;
-    }
-
-
-    /// <summary>
-    /// Processes a single line of UKS text format and creates the corresponding thought/link.
-    /// Handles nested links where src, type, or target can themselves be links.
-    /// </summary>
-    /// <param name="line">The line to process in UKS text format (e.g., "label[from->linkType->to] weight")</param>
-    /// <returns>The created Thought/Link, or null if parsing failed.</returns>
-    public Thought? ProcessSingleLineWithNesting(string line, bool asPattern = false, bool asActionPrototype = false)
-    {
-        if (string.IsNullOrWhiteSpace(line)) return null;
-
-        string code = StripEolComment(line);
-        if (string.IsNullOrWhiteSpace(code)) return null;
-
-        code = code.Trim().Replace("→", "->");
-
-        if (asPattern) return ProcessThoughtOrLink(code, true);
-
-        var tokens = TokenizeTopLevel(code);
-        if (tokens.Count < 2) return null;
-
-        if (!tokens[1].TrimStart().StartsWith("["))
-        {
-            Thought? thought = Labeled(tokens[0]) ?? GetOrAddThought(tokens[0]);
-            ApplyTrailingPersistenceMetadata(thought, tokens, 1);
-            Thought? thoughtRetVal = thought;
-            return thoughtRetVal;
-        }
-
-        var stmt = ParseBracketStmt(tokens[1], 0);
-        if (stmt.Count < 2) return null;
-
-        Thought? linkRetVal = AddLinkStmtWithNesting(
-            tokens[0], stmt,
-            tokens.Count > 2 ? tokens[2] : null,
-            tokens.Count > 3 ? tokens[3] : null,
-            tokens.Count > 4 ? tokens[4] : null);
-        if (asActionPrototype && linkRetVal is Link parsed)
-        {
-            Link? operation = parsed.LinkType?.HasProperty("setRelationship") == true ||
-                parsed.LinkType?.HasProperty("isPossible") == true ? parsed : parsed.From as Link;
-            if (operation?.From is not null && operation.To is not null && operation.LinkType is not null)
-            {
-                lock (operation.From.LinksToWriteable)
-                    operation.From.LinksToWriteable.RemoveAll(link => ReferenceEquals(link, operation));
-                lock (operation.To.LinksFromWriteable)
-                    operation.To.LinksFromWriteable.RemoveAll(link => ReferenceEquals(link, operation));
-                lock (operation.LinkType.LinksAsTypeWriteable)
-                    operation.LinkType.LinksAsTypeWriteable.RemoveAll(link => ReferenceEquals(link, operation));
-            }
-        }
-        return linkRetVal;
     }
 
     // Adds a link, handling nested links in src, type, or target
@@ -414,69 +472,66 @@ public partial class UKS
         }
 
         Thought? linkType = ProcessThoughtOrLink(linkParts[1]);
-        if (linkType is null) linkType = CreateThoughtFromMultipleAttributes(linkParts[1], true, false);
+        if (linkType is null) linkType = SequenceOrThought(linkParts[1]);
         if (linkType is null) return null;
-        bool structural = linkType.HasProperty("isConditional") || linkType.HasProperty("isConjunction");
+        bool structural = IsClauseLinkType(linkType);
 
         // Conditional and conjunction operands are patterns, never new assertions.
         Thought? from = ProcessThoughtOrLink(linkParts[0], asPattern || structural);
-        if (from is null) from = CreateThoughtFromMultipleAttributes(linkParts[0], false);
+        if (from is null) from = SequenceOrThought(linkParts[0]);
 
         // Process 'to' - may be a nested link
         Thought? to = null;
         if (linkParts.Count > 2)
         {
             to = ProcessThoughtOrLink(linkParts[2], asPattern || structural);
-            if (to is null && linkParts[2].StartsWith("unl_"))
-            {
-                to = new Link(this);
-                to.Label = linkParts[2];
-            }
-            if (to is null) to = CreateThoughtFromMultipleAttributes(linkParts[2], false);
+            if (to is null) to = SequenceOrThought(linkParts[2]);
         }
 
         if (from is null || linkType is null) return null;
         if (structural && (from is not Link || to is not Link)) return null;
 
-        //        Link r = AddStatement(from, linkType, to, label);
         Link? r;
         if (asPattern || structural)
         {
             if (asPattern && !structural && !linkType.HasProperty("isPossible"))
             {
                 Thought ordinaryType = linkType;
-                linkType = GetOrAddThought(ordinaryType.Label + ".?");
+                linkType = GetOrAddThought(ordinaryType.Label + ".?")!;
                 linkType.AddParent(ordinaryType);
                 linkType.AddParent(GetOrAddThought("?", "Property"));
             }
             // Attach a clause to the existing possibility when the user has
-            // already entered it as an ordinary stored Relationship.
+            // already entered it as an ordinary stored link.
             if (asPattern && !structural && string.IsNullOrEmpty(label) &&
                 GetLink(from, linkType, to) is Link existingPattern)
                 return existingPattern;
-            // Reuse preallocated named links so forward references retain their identity.
-            r = !string.IsNullOrEmpty(label) && Labeled(label) is Link placeholder && placeholder.From is null
-                ? placeholder : new Link(this);
+            // Reuse the imported identity when this definition is already present.
+            if (!string.IsNullOrEmpty(label) && Labeled(label) is Link named &&
+                (named.From is null || (ReferenceEquals(named.From, from) &&
+                    ReferenceEquals(named.LinkType, linkType) && ReferenceEquals(named.To, to))))
+                r = named;
+            else if (string.IsNullOrEmpty(label) && GetLink(from, linkType, to) is Link existing)
+                return existing;
+            else
+                r = new Link(this) { Label = label };
             r.From = from;
             r.LinkType = linkType;
             r.To = to;
             if (string.IsNullOrEmpty(label)) r.AddDefaultLabel();
             WriteTheLink(r);
         }
-        else r = from.AddLink(linkType, to);
+        else r = label.Length == 0 ? from.AddLink(linkType, to) : AddStatement(from, linkType, to, label);
         if (r is null) return null;
-        if (!string.IsNullOrEmpty(label))
-            r.Label = label;
-
         if (value != "")
-            r.From!.V = value;
-        if (label != "" && !label.StartsWith("unl_"))
+            r.From!.Value = value;
+        if (label != "" && !label.StartsWith("unl_", StringComparison.OrdinalIgnoreCase))
         {
             r.Label = label.Trim();
             if (!AtomicThoughts.Contains(r))
                 AtomicThoughts.Add(r);
         }
-        if (linkType.Label == "VLU")
+        if (linkType == VluType)
         {
             // This must be a sequence element, promote it to one
             PromoteToSeqElement(from);
@@ -485,15 +540,30 @@ public partial class UKS
         return r;
     }
 
-    /// <summary>
-    /// Process a string that may be either a label or a nested link [src->type->target]
-    /// </summary>
-    /// <param name="part">The string to process</param>
-    /// <returns>Thought if found/created, Link if nested, null if not found</returns>
+    // "^a b c" is a sequence (a one-character element is that character); anything else is a label.
+    private Thought? SequenceOrThought(string part)
+    {
+        string phrase = part.Trim();
+        if (phrase.StartsWith('^'))
+        {
+            string[] elementLabels = phrase[1..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            List<Thought> elements = new();
+            foreach (string elementLabel in elementLabels)
+            {
+                Thought? element = elementLabel.Length == 1 ? GetOrAddCharacter(elementLabel[0])
+                    : Labeled(elementLabel) ?? (elementLabel.StartsWith("w:") ? GetOrAddThought(elementLabel, "word") : GetOrAddThought(elementLabel));
+                if (element is not null) elements.Add(element);
+            }
+            return AddSequence(string.Join("", elementLabels), elements, false);
+        }
+        return phrase.Length == 0 ? null : GetOrAddThought(phrase);
+    }
+
+    // One operand of a statement: a quoted label, a nested statement [from->type->to] (asPattern: read
+    // as a pattern), or an existing label; null otherwise.
     private Thought? ProcessThoughtOrLink(string part, bool asPattern = false)
     {
         if (string.IsNullOrWhiteSpace(part)) return null;
-
 
         string trimmed = part.Trim().Replace("→", "->");
         if (trimmed.StartsWith('"') && trimmed.EndsWith('"'))
@@ -517,7 +587,7 @@ public partial class UKS
                 }
             }
             // Parse the nested link
-            var nestedStmt = ParseBracketStmt(trimmed, 0);
+            var nestedStmt = ParseBracketStmt(trimmed);
             if (nestedStmt.Count >= 2)
             {
                 // Recursively create the nested link (with empty label)
@@ -532,15 +602,17 @@ public partial class UKS
         // Not a nested link, try to find existing thought
         Thought? existing = Labeled(trimmed);
         if (asPattern && existing is Link relationship && relationship.LinkType is not null &&
-            !relationship.LinkType.HasProperty("isConditional") && !relationship.LinkType.HasProperty("isConjunction"))
+            !IsClauseLinkType(relationship.LinkType))
         {
             Thought patternType = relationship.LinkType;
             if (!patternType.HasProperty("isPossible"))
             {
-                patternType = GetOrAddThought(relationship.LinkType.Label + ".?");
+                patternType = GetOrAddThought(relationship.LinkType.Label + ".?")!;
                 patternType.AddParent(relationship.LinkType);
                 patternType.AddParent(GetOrAddThought("?", "Property"));
             }
+            if (relationship.From is { } source && GetLink(source, patternType, relationship.To) is Link existingPattern)
+                return existingPattern;
             Link pattern = new(relationship.From, patternType, relationship.To);
             pattern.AddDefaultLabel();
             WriteTheLink(pattern);
@@ -551,7 +623,7 @@ public partial class UKS
         {
             if (trimmed.Contains("->"))
             {
-                var nestedStmt = ParseBracketStmt("[" + trimmed + "]", 0);
+                var nestedStmt = ParseBracketStmt("[" + trimmed + "]");
                 if (nestedStmt.Count == 3)
                     return AddLinkStmtWithNesting("", nestedStmt, null, null, null, true);
             }
@@ -577,9 +649,9 @@ public partial class UKS
         if (sWeight is not null && float.TryParse(sWeight, out float weight))
             thought.Weight = weight;
         if (sMaxWeight is not null && float.TryParse(sMaxWeight, out float maxWeight))
-            thought.maxWeight = maxWeight;
+            thought.MaxWeight = maxWeight;
         if (sIsPlastic is not null && bool.TryParse(sIsPlastic, out bool isPlastic))
-            thought.isPlastic = isPlastic;
+            thought.IsPlastic = isPlastic;
     }
 
     private static void ApplyTrailingPersistenceMetadata(
@@ -598,7 +670,7 @@ public partial class UKS
         {
             int end = tokens.Count - (hasExtendedMetadata ? 3 : 1);
             string value = string.Join(" ", tokens.Skip(metadataStart + 1).Take(Math.Max(0, end - metadataStart - 1)));
-            thought.V = int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int integer) ? integer
+            thought.Value = int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int integer) ? integer
                 : double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double number) ? number
                 : bool.TryParse(value, out bool boolean) ? boolean : value;
         }
@@ -617,8 +689,8 @@ public partial class UKS
         ApplyPersistenceMetadata(thought, sWeight, sMaxWeight, sIsPlastic);
     }
 
-    // Parse "[F->L->T]" or "[S,R,O,N]" (comma separated, quotes allowed around items)
-    private static List<string> ParseBracketStmt(string s, int lineNo)
+    // Splits "[from->type->to]" into its parts at top-level arrows (nested brackets and quoted labels are kept whole).
+    private static List<string> ParseBracketStmt(string s)
     {
         var result = new List<string>();
         if (string.IsNullOrEmpty(s)) return result;
@@ -773,5 +845,4 @@ public partial class UKS
         return tokens;
     }
 }
-
 

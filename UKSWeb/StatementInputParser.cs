@@ -1,8 +1,16 @@
 using System.Globalization;
 using UKS;
+using UKS.Helpers;
 using KnowledgeStore = UKS.UKS;
 
 namespace UKSWeb;
+
+// The UKS knows no language; English singulars for the input helpers come from Pluralize.NET.
+file static class Singularizer
+{
+    private static readonly Pluralize.NET.Pluralizer pluralizer = new();
+    public static string Singularize(string word) => pluralizer.Singularize(word);
+}
 
 /// <summary>Interprets the three demo fields using the UKS statement-dialog conventions.</summary>
 internal static class StatementInputParser
@@ -31,75 +39,8 @@ internal static class StatementInputParser
         if (conditional && (from is not Link || to is not Link))
             throw new FormatException("IF and AND require Relationships or condition expressions in both Source and Target.");
 
-        var historyProperty = store.Labeled("recordsHistory");
-        if (!conditional && from is not Link && !type.HasProperty("isPossible") && !type.HasProperty("isHistorical") &&
-            historyProperty is not null &&
-            (type.HasProperty(historyProperty) || to.HasProperty(historyProperty)))
-        {
-            var incoming = new Link(from, type, to);
-            var conflicts = from.LinksTo.Where(previous => previous.LinkType is not null && previous.To is not null &&
-                !previous.LinksTo.Any(clause => KnowledgeStore.IsConditionalLinkType(clause.LinkType)) &&
-                store.LinksAreExclusive(incoming, previous)).ToArray();
-            if (conflicts.Length > 0)
-            {
-                var effective = store.GetAttributes(from);
-                var displaced = conflicts.Where(previous => effective.Any(result => result.InheritanceDepth == 0 &&
-                    result.LinkType == previous.LinkType && result.To == previous.To)).ToArray();
-                if (displaced.Length > 0)
-                {
-                    var events = store.GetOrAddThought("events", "LinkType")!;
-                    var validUntil = store.GetOrAddThought("validUntil", "LinkType")!;
-                    var timestamp = store.GetOrAddThought(DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture), "EventTime")!;
-                    var head = from.GetTargetOfFirstLinkOfType(events) as SeqElement;
-                    var pastValues = new Dictionary<(Thought Type, Thought Target), Link>();
-                    var visited = new HashSet<SeqElement>(ReferenceEqualityComparer.Instance);
-                    for (var cell = head; cell is not null && visited.Add(cell); cell = cell.NXT)
-                    {
-                        if (cell.VLU is Link { LinkType: { } historicalType, To: { } targetThought } value &&
-                            ReferenceEquals(value.From, from))
-                            pastValues.TryAdd((historicalType, targetThought), value);
-                    }
-                    foreach (var previous in displaced)
-                    {
-                        // A repeat visit gets a new sequence cell pointing to the same Relationship.
-                        var previousType = previous.LinkType!;
-                        var pastType = store.GetOrAddThought($"was.{previousType.Label}", "LinkType")!;
-                        pastType.AddParent(pastMarker);
-                        pastType.AddParent(previousType);
-                        var key = (pastType, previous.To!);
-                        if (!pastValues.TryGetValue(key, out var archived))
-                        {
-                            archived = from.HasLink(pastType, previous.To) ??
-                                new Link(from, pastType, previous.To!) { Weight = previous.Weight };
-                            archived.AddDefaultLabel();
-                            pastValues.Add(key, archived);
-                        }
-                        if (head is null)
-                        {
-                            head = store.CreateFirstElement(from.Label, archived);
-                            from.AddLink(events, head);
-                        }
-                        else
-                        {
-                            // InsertElement keeps the head identity and moves its old VLU to NXT.
-                            // Move the occurrence's timestamp with that value.
-                            var previousEnd = head.GetTargetOfFirstLinkOfType(validUntil);
-                            store.InsertElement(head, archived);
-                            if (previousEnd is not null)
-                            {
-                                head.RemoveLink(validUntil, previousEnd);
-                                head.NXT!.AddLink(validUntil, previousEnd);
-                            }
-                        }
-                        head.AddLink(validUntil, timestamp);
-                    }
-                    // Suppressed alternatives were already out of effect.
-                    foreach (var conflict in conflicts) from.RemoveLink(conflict);
-                }
-            }
-        }
-
-        return store.AddStatement(from, type, to)
+        // The history of displaced values (Lab 4) is recorded by the UKS itself.
+        return store.AddStatementRecordingHistory(from, type, to)
             ?? throw new FormatException("UKS could not add the relationship.");
     }
 
@@ -135,7 +76,7 @@ internal static class StatementInputParser
 
         // Nouns take preceding attributes (big dog -> dog.big); relationship
         // types take following attributes (has 3 -> has.3). Preserve other verb forms.
-        return store.CreateThoughtFromMultipleAttributes(text, attributesFollow, singularize: !attributesFollow)
+        return store.CreateThoughtFromMultipleAttributes(text, attributesFollow, attributesFollow ? null : Singularizer.Singularize)
             ?? throw new FormatException($"Could not parse Thought: {text}");
     }
 

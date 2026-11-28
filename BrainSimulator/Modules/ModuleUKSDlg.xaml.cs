@@ -14,6 +14,7 @@
 using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -24,6 +25,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using UKS;
+using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
 
@@ -39,11 +41,15 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
 
 
     private const int maxDepth = 20;
-    private const int rootHistoryLimit = 8;
-    private readonly List<string> _rootHistory = new();
+    private readonly ObservableCollection<string> _rootHistory = new();
+    private readonly List<string> _previousRoots = new();
+    private string _currentRoot = "";
+    private bool _goingBack;
     private int totalItemCount;
     private bool mouseInWindow; //prevent auto-update while the mouse is in the tree
     private bool busy;
+    // A command (context menu, root change) changed what the tree shows: rebuild it once, even while paused.
+    private bool updateRequested;
     private bool contextMenuOpen;
     private bool refreshQueued;
     private bool refreshAfterMenu;
@@ -65,6 +71,15 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         InitializeComponent();
         theUKS = MainWindow.theUKS;
         Closed += (_, _) => dt?.Stop();
+        RootBackButton.Click += (_, _) =>
+        {
+            if (_previousRoots.Count == 0) return;
+            string root = _previousRoots[^1];
+            _previousRoots.RemoveAt(_previousRoots.Count - 1);
+            _goingBack = true;
+            try { CommitRoot(root); }
+            finally { _goingBack = false; }
+        };
     }
     public override bool Draw(bool checkDrawTimer)
     {
@@ -79,10 +94,12 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         if (checkDrawTimer)
         {
             if (mouseInWindow || theTreeView.IsMouseOver || refreshQueued) return false;
-            // Module-driven Draw calls can arrive above input priority. Defer and
-            // coalesce rebuilding so pending mouse/menu events are handled first.
+            // Module-driven Draw calls can arrive above input priority. Defer and coalesce rebuilding
+            // at ApplicationIdle, below ContextIdle, where WPF purges its weak-event tables. Every
+            // rebuild leaves entries there for the discarded items; at Background a refresh was
+            // always pending, the purge never ran, and the heap grew ~60 MB every 5 s.
             refreshQueued = true;
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
             {
                 refreshQueued = false;
                 if (!IsVisible || checkBoxAuto.IsChecked != true || contextMenuOpen ||
@@ -104,7 +121,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         string root = parent.GetSavedDlgAttribute("Root");
         Thought Root = theUKS.Labeled(root);
 
-        if (Root is null) Root = (Thought)"Thought";
+        if (Root is null) Root = theUKS.Labeled("Thought");
         if (Root is null) return;
         string sizeString = parent.GetSavedDlgAttribute("fontSize");
         int.TryParse(sizeString, out int fontSize);
@@ -115,7 +132,6 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         {
             totalItemCount = 0;
             TreeViewItem tvi = new() { Header = CreateThoughtHeader(Root, Root.ToString()) };
-            tvi.ContextMenu = GetContextMenu(Root, tvi);
             tvi.IsExpanded = true; //always expand the top-level item
             theTreeView.Items.Add(tvi);
             tvi.SetValue(ThoughtObjectProperty, Root);
@@ -124,14 +140,11 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         }
         else //search for unattached Thoughts
         {
-            foreach (Thought t1 in theUKS.AtomicThoughts)
+            foreach (Thought t1 in theUKS.Roots())
             {
-                if (t1.Parents.Count == 0 && t1 is not Link)
-                {
-                    TreeViewItem tvi = new() { Header = CreateThoughtHeader(t1, t1.Label) };
-                    tvi.ContextMenu = GetContextMenu(t1, tvi);
-                    theTreeView.Items.Add(tvi);
-                }
+                TreeViewItem tvi = new() { Header = CreateThoughtHeader(t1, t1.Label) };
+                tvi.SetValue(ThoughtObjectProperty, t1);
+                theTreeView.Items.Add(tvi);
             }
         }
     }
@@ -152,7 +165,6 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
             var child = l.From;
             TreeViewItem tviChild = GetTreeChildFormatted(parentLabel, child);
             tvi.Items.Add(tviChild);
-            tviChild.ContextMenu = GetContextMenu(child, tviChild);
 
             if (l.LinksTo.Count > 0)  //there is provenance on this is-a link
                 AddLinks(l, tviChild, 1, parentLabel);
@@ -189,7 +201,6 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
                 if (l.LinkType?.HasProperty("isPossible") == true || l.LinkType?.HasProperty("isConditional") == true ||
                     l.LinksTo.Any(link => link.LinkType?.HasProperty("isConditional") == true)) continue;
             TreeViewItem tviLink = GetTreeChildFormatted(currentLabel, l);
-            tviLink.ContextMenu = GetLinkContextMenu(l);
             tvi.Items.Add(tviLink);
 
             if (tviLink.IsExpanded && l.LinksTo.Count > 0) //get provenance, etc. on this link
@@ -218,7 +229,6 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
                     r.LinksTo.Any(link => link.LinkType?.HasProperty("isConditional") == true)) continue;
 
             TreeViewItem tviLink = GetTreeChildFormatted(parentLabel, r);
-            tviLink.ContextMenu = GetLinkContextMenu(r);
             tvi.Items.Add(tviLink);
         }
     }
@@ -241,7 +251,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
                 if (r.LinkType.Label == "VLU" || r.LinkType.Label == "timetonext")
                 {
                     header = $"[{r.From.Label}→{r.LinkType.Label}→{r.To.Label}]";
-                    if (r.To.Label == "")
+                    if (r.To is Link)
                         header = $"[{r.From.Label}→{r.LinkType.Label}→{r.To.ToString()}]";
                 }
             }
@@ -260,7 +270,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
                     {
                         List<string> seqLabels = new();
                         foreach (var t1 in seqElements)
-                            if (string.IsNullOrEmpty(t1.Label))
+                            if (t1 is Link)
                                 seqLabels.Add(t1.ToString());
                             else
                                 seqLabels.Add(t1.Label);
@@ -297,9 +307,9 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
 
         //change color of thoughts which just fired or are about to expire
         tviChild.SetValue(ThoughtObjectProperty, child);
-        if (child.LastFiredTime > DateTime.Now - TimeSpan.FromMilliseconds(500))
+        if (child.FiredWithin(UKS.UKS.CyclesPerSecond / 2))
             tviChild.Background = new SolidColorBrush(Colors.LightGreen);
-        if (child.TimeToLive != TimeSpan.MaxValue && child.LastFiredTime + child.TimeToLive < DateTime.Now + TimeSpan.FromSeconds(3))
+        if (child.TimeToLive != Thought.Forever && child.TimeToLive < 3 * UKS.UKS.CyclesPerSecond)
             tviChild.Background = new SolidColorBrush(Colors.LightYellow);
 
         //is this expanded?
@@ -307,7 +317,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         currentLabel = currentLabel.Replace("||", "|"); //parentLabel may or may not have a leading '|'
         if (expandedItems.Contains(currentLabel))
             tviChild.IsExpanded = true;
-        if (child.AncestorsWithSelf.Contains(expandAll) &&
+        if (theUKS.Labeled(expandAll) is Thought expandRoot && child.AncestorsWithSelf().Contains(expandRoot) &&
             (child.Label == "" || !parentLabel.Contains("|" + child.Label)))
             tviChild.IsExpanded = true;
         // A collapsed item needs a placeholder child for WPF to show its expansion handle.
@@ -326,7 +336,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
 
         //WPF displays an expansion handle only when the item already has content.
         //Use an empty child as a placeholder until the real content is loaded.
-        if (!tviChild.IsExpanded && HasExpandableContent(child))
+        if (!tviChild.IsExpanded && tviChild.Items.Count == 0 && HasExpandableContent(child))
             tviChild.Items.Add(new TreeViewItem());
 
         totalItemCount++;
@@ -352,7 +362,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
     {
         ImageSource imageSource = GroundedImageResolver.LoadImage(thought);
         bool showWeight = weightBarsCB?.IsChecked == true &&
-            (thought.isPlastic || thought.Weight != 1f);
+            (thought.IsPlastic || thought.Weight != 1f);
         if (imageSource is null && !showWeight) return text;
 
         var panel = new StackPanel { Orientation = Orientation.Horizontal };
@@ -415,7 +425,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         ProgressBar thermometer,
         TextBlock weightValue)
     {
-        double maximum = Math.Max(0.01, thought.maxWeight);
+        double maximum = Math.Max(0.01, thought.MaxWeight);
         if (thought is not Link && maximum <= 1)
             maximum = Math.Max(maximum, DefaultThoughtWeightMaximum);
         double value = Math.Clamp(thought.Weight, 0, maximum);
@@ -423,12 +433,12 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         thermometer.Value = value;
         double fraction = value / maximum;
         if (fraction >= 0.7)
-            thermometer.Foreground = thought.isPlastic ? Brushes.LimeGreen : Brushes.SeaGreen;
+            thermometer.Foreground = thought.IsPlastic ? Brushes.LimeGreen : Brushes.SeaGreen;
         else if (fraction >= 0.3)
             thermometer.Foreground = Brushes.DodgerBlue;
         else
             thermometer.Foreground = Brushes.DarkOrange;
-        string state = thought.isPlastic ? "Plastic" : "Non-plastic";
+        string state = thought.IsPlastic ? "Plastic" : "Non-plastic";
         thermometer.ToolTip = $"{state}; weight {thought.Weight:0.00} / {maximum:0.00}";
         weightValue.Text = thought.Weight.ToString("0.00");
     }
@@ -441,16 +451,16 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
             parent.Label == "LearnedClass" || parent.Label == "LearnedTemplate");
         if (learnedParent is null) return;
 
-        if (!thought.isPlastic)
+        if (!thought.IsPlastic)
         {
             //treeItem.Background = new SolidColorBrush(Colors.LightBlue);
             return;
         }
 
         List<Thought> plasticSiblings = learnedParent.Children
-            .Where(sibling => sibling.isPlastic)
+            .Where(sibling => sibling.IsPlastic)
             .OrderBy(sibling => sibling.Weight)
-            .ThenBy(sibling => sibling.LastFiredTime)
+            .ThenBy(sibling => sibling.LastFiredCycle)
             .ToList();
         bool isLowestScoring = plasticSiblings.Count > 1 &&
             ReferenceEquals(plasticSiblings[0], thought);
@@ -473,17 +483,21 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         return retVal;
     }
 
+    // A Thought's time to live as mm:ss at the intended cycle rate; ∞ if it never expires.
+    private static string TimeLeft(Thought t) => t.TimeToLive == Thought.Forever ? "∞" :
+        TimeSpan.FromSeconds((double)t.TimeToLive / UKS.UKS.CyclesPerSecond).ToString(@"mm\:ss");
+
     //if the "details" box is checked, add the details
     private string AddDetails(Thought t, string header)
     {
 
         if (detailsCB.IsChecked == false) return header;
-        string timeToLive = (t.TimeToLive == TimeSpan.MaxValue ? "∞" : (t.LastFiredTime + t.TimeToLive - DateTime.Now).ToString(@"mm\:ss"));
-        if (t.Weight != 1f || t.TimeToLive != TimeSpan.MaxValue)
+        string timeToLive = TimeLeft(t);
+        if (t.Weight != 1f || t.TimeToLive != Thought.Forever)
             header = $"<{t.Weight.ToString("f2")}, {timeToLive}> " + header;
         if (t is Link r)
         {
-            if (r.LinkType?.HasLink(null, null, theUKS.Labeled("not")) is not null) //prepend ! for negative  children
+            if (r.LinkType?.HasLink(default, default, "not") is not null) //prepend ! for negative  children
                 header = "!" + header;
         }
         header += ": Children:" + t.Children.Count;
@@ -544,6 +558,22 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
     }
 
     //Context Menu creation and handling
+    // The menu is built when an item is right-clicked, not for every tree line on every rebuild
+    // (the tree is rebuilt several times a second, and each menu is a dozen WPF objects).
+    private void TheTreeView_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        DependencyObject source = e.OriginalSource as DependencyObject;
+        while (source is not null && source is not TreeViewItem)
+            source = source is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
+        if (source is not TreeViewItem tvi || tvi.GetValue(ThoughtObjectProperty) is not Thought t) return;
+        ContextMenu menu = t is Link link ? GetLinkContextMenu(link) : GetContextMenu(t, tvi);
+        menu.PlacementTarget = tvi;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
     private ContextMenu GetContextMenu(Thought t, TreeViewItem tvi)
     {
         ContextMenu menu = new ContextMenu();
@@ -659,7 +689,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
             ContextMenu cm = mi.Parent as ContextMenu;
             Thought t = (Thought)cm.GetValue(ThoughtObjectProperty);
             string testName = tb.Text + e.Key;
-            Thought testThought = ThoughtLabels.GetThought(testName);
+            Thought testThought = theUKS.Labeled(testName);
             if (testName != "" && testThought is not null && testThought != t)
             {
                 tb.Background = new SolidColorBrush(Colors.Pink);
@@ -668,11 +698,13 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
             tb.Background = new SolidColorBrush(Colors.DarkBlue);
             if (e.Key == Key.Enter)
             {
-                t.Label = tb.Text;
+                string oldLabel = t.Label;
+                theUKS.ChangeUndoably($"rename {oldLabel} to {tb.Text}", () => t.Label = tb.Text);
+                updateRequested = true;
                 refreshAfterMenu = true;
                 //clear any time-to-live on this new image
                 if (t.LinksFrom.FindFirst(x => x.LinkType.Label == "is-a") is Link isALink)
-                    isALink.TimeToLive = TimeSpan.MaxValue;
+                    isALink.TimeToLive = Thought.Forever;
                 cm.IsOpen = false;
             }
             if (e.Key == Key.Escape)
@@ -692,7 +724,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         menu.Items.Add(mi);
 
         mi = new();
-        string timeToLive = (r.TimeToLive == TimeSpan.MaxValue ? "∞" : (r.LastFiredTime + r.TimeToLive - DateTime.Now).ToString(@"mm\:ss"));
+        string timeToLive = TimeLeft(r);
         mi.Header = $"TTL: {timeToLive}";
         mi.IsEnabled = false;
         menu.Items.Add(mi);
@@ -746,16 +778,15 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
             Thought tParent = (Thought)mi.GetValue(ThoughtObjectProperty);
             if (tParent is not null)
             {
-                comboRoot.Text = tParent.Label;
-                Refresh();
+                CommitRoot(tParent.Label);
+                return;
             }
             Thought t = (Thought)m.GetValue(ThoughtObjectProperty);
-            if (t is null)
+            if (t is null)  //we don't know what this case does.  But it deletes the link.
             {
                 Link r = m.GetValue(LinkObjectProperty) as Link;
-                (r.From as Thought).RemoveLink(r);
-                //force a repaint
-                Refresh();
+                theUKS.ChangeUndoably($"delete {r}", () => (r.From as Thought).RemoveLink(r));
+                RequestUpdate();
                 return;
             }
             ModuleUKS parent = (ModuleUKS)ParentModule;
@@ -789,8 +820,8 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
                         ActionModule.TakeActrion(t);
                     break;
                 case "Delete":
-                    //theUKS.DeleteAllChildrenAndLinks(t);
-                    t.Delete();
+                    //theUKS.DeleteDescendants(t);
+                    theUKS.ChangeUndoably($"delete {t.Label}", t.Delete);
                     break;
                 case "Delete Child":
                     //figure out which item (and its parent) clicked us
@@ -801,17 +832,22 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
                     Thought parentThought = (Thought)parent1?.GetValue(ThoughtObjectProperty);
                     //now delete the link
                     if (parentThought is not null && t is not null)
-                        parentThought.RemoveChild(t);
+                        theUKS.ChangeUndoably($"delete child {t.Label} of {parentThought.Label}", () => t.RemoveParent(parentThought));
                     break;
                 case "Make Root":
-                    comboRoot.Text = t.Label;
-                    AddRootToHistory(t.Label);
-                    Refresh();
+                    CommitRoot(t.Label);
                     break;
             }
-            //force a repaint
-            Refresh();
+            RequestUpdate();
         }
+    }
+
+    // Shows a command's result once while the tree is paused. The rebuild happens now if it can;
+    // if the menu is still closing, the next timer tick does it.
+    private void RequestUpdate()
+    {
+        updateRequested = true;
+        Refresh();
     }
 
     //EVENTS
@@ -822,7 +858,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
 
     private void UpdateStatusLabel()
     {
-        uksStatusLabel.Content = ThoughtLabels.GetLabelCount() + " Thoughts  " + ThoughtLabels.GetLinksCount() + " Links.";
+        uksStatusLabel.Content = theUKS.ThoughtCount() + " Thoughts  " + theUKS.LinkCount() + " Links.";
         Title = "The Universal Knowledgs Store (UKS)  --  File: " + Path.GetFileNameWithoutExtension(theUKS.FileName);
     }
 
@@ -847,7 +883,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         }
         if (e.Key == Key.Enter)
         {
-            AddRootToHistory(comboRoot.Text);
+            CommitRoot(comboRoot.Text);
             tb.SelectionLength = 0;
         }
     }
@@ -870,11 +906,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         }
         if (!string.IsNullOrEmpty(searchText))
         {
-            var suggestion = ThoughtLabels.LabelList.Keys
-                .Where(key => key.StartsWith(searchText, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(key => key)
-                .FirstOrDefault();
-            if (suggestion is not null) suggestion = ThoughtLabels.GetThought(suggestion).Label;
+            string suggestion = theUKS.LabeledStartingWith(searchText).FirstOrDefault()?.Label;
 
             if (suggestion is not null && !suggestion.Equals(searchText, StringComparison.OrdinalIgnoreCase))
             {
@@ -910,8 +942,25 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         ModuleUKS parent = ParentModule as ModuleUKS;
         if (parent is null) return;
 
+        // Keep visited roots in the menu, with a separate trail for repeated Back clicks.
+        Thought selectedRoot = theUKS?.Labeled(root);
+        if (selectedRoot is not null)
+        {
+            root = selectedRoot.Label;
+            if (!string.Equals(_currentRoot, root, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!_goingBack && !string.IsNullOrEmpty(_currentRoot))
+                    _previousRoots.Add(_currentRoot);
+                _currentRoot = root;
+            }
+            AddRootToHistory(root);
+        }
+        _isTextChangingInternally = true;
+        comboRoot.Text = root;
+        _isTextChangingInternally = false;
+        RootBackButton.IsEnabled = _previousRoots.Count > 0;
         parent.SetSavedDlgAttribute("Root", root);
-        Refresh();
+        RequestUpdate();
     }
 
     //using the mouse-wheel while pressing ctrl key changes the font size
@@ -938,7 +987,8 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
     {
         if (dt is null)
         {
-            dt = new DispatcherTimer
+            // ApplicationIdle, not the default Background: see Draw (WPF's idle-time cleanup must get a turn).
+            dt = new DispatcherTimer(DispatcherPriority.ApplicationIdle)
             {
                 Interval = new TimeSpan(0, 0, 0, 0, 200)
             };
@@ -951,7 +1001,9 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
     {
         if (checkBoxAuto.IsChecked != true || !IsVisible) return;
         if (contextMenuOpen) return;
-        if (!mouseInWindow)
+        if (updateRequested)
+            Refresh();
+        else if (!mouseInWindow)
             Draw(true);
         else if (weightBarsCB?.IsChecked == true)
             UpdateWeightDisplays();
@@ -1031,10 +1083,14 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
             _weightDisplays.Clear();
             theTreeView.Items.Clear();
             LoadContentToTreeView();
+            updateRequested = false;
         }
-        catch
+        catch (Exception e)
         {
+            // Show why a rebuild failed instead of leaving a half-built tree silently.
             updateFailed = true;
+            SetStatus($"Refresh failed: {e.GetType().Name}: {e.Message}");
+            System.Diagnostics.Debug.WriteLine($"ModuleUKSDlg.Refresh failed (expandAll={expandAll}): {e}");
         }
         finally
         {
@@ -1082,7 +1138,8 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
     {
         ModuleUKS parent = (ModuleUKS)ParentModule;
         LoadRootHistory(parent.GetSavedDlgAttribute("RootHistory"));
-        comboRoot.Text = parent.GetSavedDlgAttribute("Root");
+        string root = parent.GetSavedDlgAttribute("Root");
+        CommitRoot(string.IsNullOrEmpty(root) ? "Thought" : root);
         weightBarsCB.IsChecked =
             parent.GetSavedDlgAttribute("WeightBars") == "True";
     }
@@ -1109,6 +1166,13 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
             path = dlg.FileName;
         return path;
+    }
+
+    // Undoes the most recent change to the UKS, made here or in another dialog.
+    private void UndoButton_Click(object sender, RoutedEventArgs e)
+    {
+        SetStatus(theUKS.UndoLast() is string undone ? $"Undone: {undone}" : "Nothing to undo.");
+        Refresh();
     }
 
     private async void ImportButton_Click(object sender, RoutedEventArgs e)
@@ -1188,36 +1252,62 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
 
     private void LoadRootHistory(string raw)
     {
-        _rootHistory.Clear();
-        if (!string.IsNullOrEmpty(raw))
-            _rootHistory.AddRange(raw.Split('|').Where(x => !string.IsNullOrWhiteSpace(x)));
-        UpdateRootHistoryItems();
+        bool wasChanging = _isTextChangingInternally;
+        _isTextChangingInternally = true;
+        try
+        {
+            _rootHistory.Clear();
+            if (!string.IsNullOrEmpty(raw))
+                foreach (string root in raw.Split('|').Where(x => !string.IsNullOrWhiteSpace(x)))
+                    if (!_rootHistory.Contains(root)) _rootHistory.Add(root);
+            UpdateRootHistoryItems();
+        }
+        finally { _isTextChangingInternally = wasChanging; }
     }
 
     private void AddRootToHistory(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) return;
-        var existing = _rootHistory.FindIndex(x => string.Equals(x, value, StringComparison.OrdinalIgnoreCase));
-        if (existing >= 0) _rootHistory.RemoveAt(existing);
-        _rootHistory.Insert(0, value);
-        if (_rootHistory.Count > rootHistoryLimit)
-            _rootHistory.RemoveRange(rootHistoryLimit, _rootHistory.Count - rootHistoryLimit);
-        UpdateRootHistoryItems();
+        int existing = -1;
+        for (int i = 0; i < _rootHistory.Count; i++)
+            if (string.Equals(_rootHistory[i], value, StringComparison.OrdinalIgnoreCase))
+            {
+                existing = i;
+                break;
+            }
+        if (existing == 0) return;
+        bool wasChanging = _isTextChangingInternally;
+        _isTextChangingInternally = true;
+        try
+        {
+            // Move the existing item without removing it from the ComboBox selection.
+            if (existing >= 0) _rootHistory.Move(existing, 0);
+            else _rootHistory.Insert(0, value);
+        }
+        finally { _isTextChangingInternally = wasChanging; }
         if (ParentModule is ModuleUKS parent)
             parent.SetSavedDlgAttribute("RootHistory", string.Join("|", _rootHistory));
     }
 
     private void UpdateRootHistoryItems()
     {
+        // Bind once. Replacing ItemsSource during SelectionChanged clears the selected
+        // item while WPF is still updating the editable text, which can blank the root.
+        if (ReferenceEquals(comboRoot.ItemsSource, _rootHistory)) return;
         string currentText = comboRoot.Text;
+        var editor = comboRoot.Template?.FindName("PART_EditableTextBox", comboRoot) as TextBox;
+        int selectionStart = editor?.SelectionStart ?? 0;
+        int selectionLength = editor?.SelectionLength ?? 0;
+        bool wasChanging = _isTextChangingInternally;
         _isTextChangingInternally = true;
-        comboRoot.ItemsSource = null;
-        comboRoot.ItemsSource = _rootHistory.ToList();
-        comboRoot.SelectedIndex = -1;
+        comboRoot.ItemsSource = _rootHistory;
         comboRoot.Text = currentText;
-        _isTextChangingInternally = false;
+        // Updating the menu must preserve the selected autocomplete suffix while typing.
+        editor?.Select(selectionStart, selectionLength);
+        _isTextChangingInternally = wasChanging;
     }
 
+    private readonly bool darkMode = IsDarkMode();   // read once: the registry read was per menu
     private static bool IsDarkMode()
     {
         const string personalize = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
@@ -1227,7 +1317,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
 
     private void ApplyContextMenuTheme(ContextMenu menu)
     {
-        if (menu is null || !IsDarkMode()) return;
+        if (menu is null || !darkMode) return;
 
         var bg = new SolidColorBrush(Color.FromRgb(45, 45, 48));
         var fg = Brushes.White;

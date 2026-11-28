@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UKS;
+using UKS.Agents;
 using Xunit;
 
 namespace UKS.Tests;
@@ -15,7 +16,7 @@ public class InheritanceCh5PhaseERegressionTests
 {
     private static UKS CreateUks()
     {
-        var uks = new UKS(clear: true);
+        var uks = new UKS();
         uks.CreateInitialStructure();
         return uks;
     }
@@ -48,7 +49,7 @@ public class InheritanceCh5PhaseERegressionTests
         cat.AddLink(has, fur).Weight = 1f;
         bird.AddLink(has, fur).Weight = 1f;
 
-        Assert.True(uks.BubbleSharedAttributes(animal));
+        Assert.Contains(animal, uks.BubbleAttributes());
         Assert.NotNull(animal.HasLink(has, fur));
         Assert.Null(dog.HasLink(has, fur));
     }

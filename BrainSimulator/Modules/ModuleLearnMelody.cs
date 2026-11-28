@@ -19,7 +19,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Forms.Design;
 using UKS;
-using static BrainSimulator.Modules.ModuleOnlineInfo;
+using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
 
@@ -116,12 +116,11 @@ public class ModuleLearnMelody : ModuleBase
         moduleAction?.NewContext(thePhrase);
 
         //decode the test response
-        SeqElement seq2 = CreatePhraseFromNotes("temp*", entry.ResponsePhrase.Notes);
+        SeqElement seq2 = CreatePhraseFromNotes(null, entry.ResponsePhrase.Notes);
         foreach (Thought t in theUKS.Labeled("possibleAction").Children)
         {
             SeqElement seq3 = t.GetTargetOfFirstLinkOfType("soundAs") as SeqElement;
-            var val = theUKS.CompareSequences(seq2, seq3);
-            if (val == 1)
+            if (theUKS.FlattenSequence(seq2).SequenceEqual(theUKS.FlattenSequence(seq3)))
             {
                 responseTarget = theUKS.GetReferringThoughts(seq3, "soundAs")[0];
                 Debug.WriteLine("Response Target Detected  Stimulous: " + thePhrase.Label + " Desired Respons: " + responseTarget.Label);
@@ -257,7 +256,7 @@ public class ModuleLearnMelody : ModuleBase
             }
             else
             {
-                theSeq = theUKS.AddElement(theSeq, theUKS.GetOrAddThought("pitch:" + note.Pitch));
+                theSeq = theUKS.InsertAfter(theSeq, theUKS.GetOrAddThought("pitch:" + note.Pitch));
             }
             theSeq.AddLink("timetonext", theUKS.GetOrAddThought($"dt:{note.TimeToNext}", "timetonext"));
         }

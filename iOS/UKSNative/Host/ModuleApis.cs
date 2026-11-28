@@ -2,6 +2,7 @@
 // as plain data, and the operations their buttons performed. Presentation is in SwiftUI.
 using Pluralize.NET;
 using UKS;
+using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
 
@@ -43,39 +44,13 @@ sealed class AgentsApi : ModuleApi
     public override string State(ModuleBase m)
     {
         var a = (ModuleAgents)m;
-        return Json(new AgentsState { Agents = a.Agents.Select(x => x.AgentName).ToList(), Status = a.Status }, ApiJson.Default.AgentsState);
+        return Json(new AgentsState { Agents = a.AgentNames.ToList(), Status = a.Status }, ApiJson.Default.AgentsState);
     }
 
     public override string Call(ModuleBase m, string op, ApiArgs args)
     {
         if (op != "run") return Unknown(op);
         ((ModuleAgents)m).RunAgent(args.Str("agent"));
-        return Done();
-    }
-}
-
-// ---------- ModuleAddCountsDlg, ModuleAttributeBubbleDlg, ModuleBalanceTreeDlg, ModuleClassCreateDlg, ModuleRemoveRedundancyDlg ----------
-
-public sealed class LogState
-{
-    public string Log { get; set; }
-}
-
-sealed class RunOnceAgentApi : ModuleApi
-{
-    public override string State(ModuleBase m) => Json(new LogState { Log = ((IManualAgent)m).DebugLog }, ApiJson.Default.LogState);
-
-    public override string Call(ModuleBase m, string op, ApiArgs args)
-    {
-        if (op != "run") return Unknown(op);
-        switch (m)
-        {
-            case ModuleAddCounts a: a.DoTheWork(); break;
-            case ModuleAttributeBubble a: a.DoTheWork(); break;
-            case ModuleBalanceTree a: a.DoTheWork(); break;
-            case ModuleClassCreate a: a.DoTheWork(); break;
-            case ModuleRemoveRedundancy a: a.DoTheWork(); break;
-        }
         return Done();
     }
 }
@@ -174,7 +149,7 @@ public sealed class SoundInState
 sealed class SoundInApi : ModuleApi
 {
     public override string State(ModuleBase m) =>
-        Json(new SoundInState { Phrases = ThoughtLabels.GetThought("musicalPhrase")?.Children.Select(c => c.Label).ToList() ?? new() },
+        Json(new SoundInState { Phrases = MainWindow.theUKS.Labeled("musicalPhrase")?.Children.Select(c => c.Label).ToList() ?? new() },
             ApiJson.Default.SoundInState);
 
     public override string Call(ModuleBase m, string op, ApiArgs args)
@@ -186,7 +161,7 @@ sealed class SoundInApi : ModuleApi
             case "noteUp": s.StopNote(args.Int("note")); return Done();
             case "playPhrase":
                 string phraseLabel = args.Str("phrase").Trim();
-                Thought phrase = ThoughtLabels.GetThought(phraseLabel) ?? throw new ArgumentException($"Phrase '{phraseLabel}' not found.");
+                Thought phrase = MainWindow.theUKS.Labeled(phraseLabel) ?? throw new ArgumentException($"Phrase '{phraseLabel}' not found.");
                 var soundOut = ModuleApis.Active<ModuleSoundOut>() ?? throw new InvalidOperationException("SoundOut module not found.");
                 soundOut.PlayThePhrase(phrase, true);
                 return Message($"Playing: {phraseLabel}");
@@ -286,7 +261,7 @@ sealed class SequenceSegmenterApi : ModuleApi
                 Run(100, i =>
                 {
                     Submit(s, SequenceSegmenterInput.BuildRandomPhrase(vocabulary, 10, random), showPhrase: true);
-                    int missing = words.Count(w => s.theUKS.Labeled("w:" + w) is not { isPlastic: false });
+                    int missing = words.Count(w => s.theUKS.Labeled("w:" + w) is not { IsPlastic: false });
                     status = $"Experiment {i + 1}/100, {words.Length} words, {missing} missing";
                     return true;
                 });
@@ -361,7 +336,7 @@ sealed class AddToMentalModelApi : ModuleApi
 
     public override string Query(ModuleBase m, string op, ApiArgs args) => op switch
     {
-        "complete" => Json(Complete(args.Str("prefix"), ThoughtLabels.LabelList.Values.Select(t => t.Label).Where(l => l != "")), ApiJson.Default.ListString),
+        "complete" => Json(Complete(args.Str("prefix"), MainWindow.theUKS.LabeledStartingWith("").Select(t => t.Label).Where(l => l != "")), ApiJson.Default.ListString),
         _ => base.Query(m, op, args),
     };
 
@@ -513,7 +488,7 @@ sealed class WordApi : ModuleApi
         if (prefix != "")
         {
             string s = ((ModuleWord)m).GetWordSuggestion(prefix);
-            if (s is not null) s = ThoughtLabels.GetThought("w:" + s)?.Label;
+            if (s is not null) s = MainWindow.theUKS.Labeled("w:" + s)?.Label;
             if (s is not null && s.Length > 2 && !s[2..].Equals(prefix, StringComparison.OrdinalIgnoreCase)) result.Add(s[2..]);
         }
         return Json(result, ApiJson.Default.ListString);
@@ -805,7 +780,7 @@ sealed class GPTInfoApi : ModuleApi
         output = "Verifying all is-a links";
         int count = 0;
         var pending = new List<Task>();
-        foreach (Thought t in m.theUKS.AtomicThoughts.ToList())
+        foreach (Thought t in m.theUKS.Roots().SelectMany(root => root.Descendants.Prepend(root)).ToList())
         {
             if (t.Parents.FirstOrDefault(x => x.Label == "Unknown") is not null) continue;
             if (!t.Label.StartsWith('.') || t.Label == ".") continue;
@@ -838,7 +813,7 @@ sealed class ShowGraphApi : ModuleApi
         Thought uksDlg = m.theUKS.Labeled("ModuleUKS0");
         if (uksDlg is not null)
             foreach (var r in uksDlg.LinksTo)
-                if (r.LinkType?.Label == "hasAttribute" && r.To?.Label.StartsWith("Root") == true && r.To.V is string s)
+                if (r.LinkType?.Label == "hasAttribute" && r.To?.Label.StartsWith("Root") == true && r.To.Value is string s)
                     root = s;
         return root;
     }

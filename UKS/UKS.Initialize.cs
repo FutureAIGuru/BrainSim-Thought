@@ -10,41 +10,28 @@
  *
  * See the LICENSE file in the project root for full license information.
  */
-using System.Xml;
 
 namespace UKS;
 
+// The starter structure of a new store (CreateInitialStructure): the roots, the core link types,
+// the markers for asking and setting, wildcards and the sequence search options.
 public partial class UKS
 {
-    public void CreateMinimumStructureForTests()
-    {
-        theUKS = this;
-        AtomicThoughts.Clear();
-        ClearSequenceCache();
-        ThoughtLabels.ClearLabelList();
-        Thought.ClearRecentlyFiredQueue();
-        Thought.ClearRecentlyCreatedQueue();
-        AddThought("Thought", null);
-        Thought isA = AddThought("is-a", null);
-        Thought linkType = AddThought("LinkType", "Thought");
-        isA.AddParent(linkType);
-        GetOrAddThought("Unknown", "Thought");
-        GetOrAddThought("VLU", "LinkType");
-        GetOrAddThought("NXT", "LinkType");
-        GetOrAddThought("FRST", "LinkType");
-    }
-
-
+    /// <summary>
+    /// Empties the store and creates the core structure: the root Thought with Unknown, Abstract, Object,
+    /// Action and LinkType under it; the core link types (is-a, hasProperty, the sequence links FRST, NXT
+    /// and VLU, and IF and AND for rules); the markers ? and ! for asking and setting; the wildcard ??; and
+    /// the sequence search options. Thoughts under BrainSim (a host's module layout) are kept.
+    /// </summary>
     public void CreateInitialStructure()
     {
-        theUKS = this;
         //this hack is needed to preserve the info relating to module layout
+        Thought? brainSim = Labeled("BrainSim"), keptIsA = Labeled("is-a"), hasAttribute = Labeled("hasAttribute");
         foreach (Thought t in AtomicThoughts.ToList())
         {
-            if (t.Label == "BrainSim") continue;
-            if (t.HasAncestor("BrainSim")) continue;
-            if (t.Label == "is-a") continue;
-            if (t.Label == "hasAttribute") continue;
+            if (t == brainSim && brainSim is not null) continue;
+            if (brainSim is not null && t.HasAncestor(brainSim)) continue;
+            if ((t == keptIsA && keptIsA is not null) || (t == hasAttribute && hasAttribute is not null)) continue;
             if (t is Link) continue;
 
             t.Delete();
@@ -52,19 +39,17 @@ public partial class UKS
 
         //This deletes all the labels then adds back in the ones still in the AtomicThoughts list
 
-        ThoughtLabels.ClearLabelList();
-        Thought.ClearRecentlyFiredQueue();
-        Thought.ClearRecentlyCreatedQueue();
+        Labels.Clear();
         foreach (Thought t in AtomicThoughts)
-            ThoughtLabels.AddThoughtLabel(t.Label, t);
+            IndexLabel(t.Label, t);
         ClearSequenceCache();
 
         //Bootstrapping is needed for is-a, Unknown, and the root: Thought
         //because AddStatement and GetOrAddThing won't work without them
         //Thought
-        if (Labeled("Thought") is null) AddThought("Thought", null);
-        Thought? isA = Labeled("is-a") ?? AddThought("is-a", null);
-        Thought? hasChild = Labeled("has-child") ?? AddThought("has-child", null);
+        if (Labeled("Thought") is null) AddThought("Thought");
+        Thought? isA = Labeled("is-a") ?? AddThought("is-a");
+        Thought? hasChild = Labeled("has-child") ?? AddThought("has-child");
         Thought linkType = AddThought("LinkType", "Thought");
         isA?.AddParent(linkType);
         hasChild?.AddParent(linkType);
@@ -144,7 +129,7 @@ public partial class UKS
         AddStatement("white", "is-a", "color");
         AddStatement("gray", "is-a", "color");
 
-        // Ch.4 Fig 4.2 — discrete RGBI level Thoughts (analog→symbolic decode target)
+        // Discrete RGBI levels: the symbols that analog color values are decoded into
         AddStatement("isDiscreteLevel", "is-a", "Property");
         AddStatement("discrete-channel", "is-a", "Abstract");
         AddStatement("red-channel", "is-a", "discrete-channel");
@@ -207,7 +192,6 @@ public partial class UKS
         AddStatement("isSimilarTo", "hasProperty", "isCommutative");
         AddStatement("hasDigit", "is-a", "has");
 
-
         //put in digits
         GetOrAddThought("some", "number");
         GetOrAddThought("many", "number");
@@ -261,10 +245,23 @@ public partial class UKS
         AddBrainSimConfigSectionIfNeeded();
     }
 
+    internal void CreateMinimumStructureForTests()
+    {
+        Reset();
+        AddThought("Thought");
+        Thought isA = AddThought("is-a");
+        Thought linkType = AddThought("LinkType", "Thought");
+        isA.AddParent(linkType);
+        GetOrAddThought("Unknown", "Thought");
+        GetOrAddThought("VLU", "LinkType");
+        GetOrAddThought("NXT", "LinkType");
+        GetOrAddThought("FRST", "LinkType");
+    }
+
     void AddBrainSimConfigSectionIfNeeded()
     {
         if (Labeled("BrainSim") is null)
-            AddThought("BrainSim", null);
+            AddThought("BrainSim");
         GetOrAddThought("AvailableModule", "BrainSim");
         GetOrAddThought("ActiveModule", "BrainSim");
     }
@@ -281,6 +278,7 @@ public partial class UKS
         AddStatement("allowOutOfOrder", "is-a", "SearchOption");
         AddStatement("preferFirstLast", "is-a", "SearchOption");
         AddStatement("allowPartialMatch", "is-a", "SearchOption");
+        AddStatement("allowTrailingInput", "is-a", "SearchOption");
         AddStatement("allowNewClassMembers", "is-a", "SearchOption");
         AddStatement("ExactSequenceSearch", "is-a", "SearchOption");
         AddStatement("TemplateSequenceSearch", "is-a", "ExactSequenceSearch");
@@ -297,5 +295,10 @@ public partial class UKS
         AddStatement("OrderSearchOptions", "hasProperty", "mustMatchFirst");
         AddStatement("OrderSearchOptions", "hasProperty", "mustMatchLast");
         AddStatement("OrderSearchOptions", "hasProperty", "allowNestedSequences");
+        // Close to the pattern: elements in any order, some missing or extra (spelling correction).
+        AddStatement("ApproximateSequenceSearch", "is-a", "SearchOption");
+        AddStatement("ApproximateSequenceSearch", "hasProperty", "allowOutOfOrder");
+        AddStatement("ApproximateSequenceSearch", "hasProperty", "preferFirstLast");
+        AddStatement("ApproximateSequenceSearch", "hasProperty", "allowPartialMatch");
     }
 }

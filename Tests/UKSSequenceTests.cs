@@ -8,13 +8,204 @@ namespace UKS.Tests;
 public class UKSSequenceTests
 {
     [Fact]
+    public void SequenceSearchSelectsNoteOrDurationFacetsAndFiltersTheLibrary()
+    {
+        var uks = CreateUKS();
+        Thought notes = uks.GetOrAddThought("note", "Abstract");
+        Thought durations = uks.GetOrAddThought("duration", "Abstract");
+        durations.AddProperty("isSequenceMetadata");
+        Thought c = uks.GetOrAddThought("C4", notes), d = uks.GetOrAddThought("D4", notes);
+        Thought one = uks.GetOrAddThought("delay1", durations), two = uks.GetOrAddThought("delay2", durations);
+        Thought three = uks.GetOrAddThought("delay3", durations);
+        Thought tunes = uks.GetOrAddThought("tune", "Thought");
+        SeqElement stored = uks.CreateFirstElement("tuneCells", c);
+        SeqElement storedLast = uks.InsertAfter(stored, d);
+        stored.AddLink("VLU", one);
+        storedLast.AddLink("VLU", two);
+        Thought sequenceType = uks.GetOrAddThought("hasSequence", "LinkType");
+        uks.GetOrAddThought("rememberedTune", tunes).AddLink(sequenceType, stored);
+        SeqElement unrelated = uks.CreateFirstElement("otherCells", c);
+        uks.InsertAfter(unrelated, d);
+        uks.GetOrAddThought("unrelatedWord", "word").AddLink(uks.GetOrAddThought("spelled", "LinkType"), unrelated);
+        SeqElement input = uks.CreateFirstElement("inputCells", c);
+        SeqElement inputLast = uks.InsertAfter(input, d);
+        input.AddLink("VLU", one);
+        inputLast.AddLink("VLU", three);
+        Thought options = uks.CreateSearchOptions(mustMatchFirst: true, mustMatchLast: true);
+
+        var noteMatches = uks.FindSequencesByActivation(input, options, valueClass: notes, matchClass: tunes);
+        var durationMatches = uks.FindSequencesByActivation(input, options, valueClass: durations, matchClass: tunes);
+        Assert.Contains(noteMatches, match => ReferenceEquals(match.seqNode, stored));
+        Assert.DoesNotContain(noteMatches, match => ReferenceEquals(match.seqNode, unrelated));
+        Assert.DoesNotContain(durationMatches, match => ReferenceEquals(match.seqNode, stored));
+        Assert.Same(c, input.VLU);
+        Assert.Same(one, uks.GetElementValue(input, durations));
+
+        inputLast.RemoveLink(uks.Labeled("VLU"), three);
+        inputLast.AddLink("VLU", two);
+        var matchingDurations = uks.FindSequencesByActivation(input, options, valueClass: durations, matchClass: tunes);
+        Assert.Contains(matchingDurations, match => ReferenceEquals(match.seqNode, stored));
+        Thought wildcard = uks.CreateWildcard("??.duration", new List<Thought> { durations });
+        options.AddProperty("allowWildcards");
+        var wildcardMatches = uks.FindSequencesByActivation(new List<Thought> { one, wildcard }, options,
+            valueClass: durations, matchClass: tunes);
+        Assert.Contains(wildcardMatches, match => ReferenceEquals(match.seqNode, stored));
+        SeqElement query = uks.CreateFirstElement("durationQuery", one);
+        uks.InsertAfter(query, uks.Labeled("??"));
+        var wildcardSequenceMatches = uks.FindSequencesByActivation(query, options, valueClass: durations, matchClass: tunes);
+        Assert.Contains(wildcardSequenceMatches, match => ReferenceEquals(match.seqNode, stored));
+    }
+
+    [Fact]
+    public void DeletingOneOfAnElementsValuesKeepsTheOthers()
+    {
+        var uks = CreateUKS();
+        Thought word = uks.GetOrAddThought("dog", "Abstract");
+        Thought other = uks.GetOrAddThought("barks", "Abstract");
+        Thought patterns = uks.GetOrAddThought("pattern", "Abstract");
+        Thought template = uks.GetOrAddThought("someTemplate", patterns);
+        SeqElement first = uks.CreateFirstElement("sentence", word);
+        uks.InsertAfter(first, other);
+        first.AddLink("VLU", template);   // a second value, not marked as metadata
+
+        template.Delete();
+
+        Assert.Same(word, uks.GetElementValue(first));
+        Assert.Equal(new[] { word, other }, uks.FlattenSequence(first));
+
+        word.Delete();
+
+        Assert.Equal(new[] { "--", "barks" }, uks.FlattenSequence(first).Select(value => value.Label));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TrailingInputReturnsShorterCompletedPrefixes(bool sequenceInput)
+    {
+        var uks = CreateUKS();
+        Thought a = uks.Labeled("A"), b = uks.Labeled("B"), c = uks.Labeled("C"), x = uks.Labeled("X");
+        SeqElement one = uks.AddSequence("prefixOne", new List<Thought> { a }, allowCompression: false);
+        SeqElement two = uks.AddSequence("prefixTwo", new List<Thought> { a, b }, allowCompression: false);
+        SeqElement three = uks.AddSequence("prefixThree", new List<Thought> { a, b, c }, allowCompression: false);
+        SeqElement mismatch = uks.AddSequence("prefixMismatch", new List<Thought> { a, b, uks.Labeled("D") }, allowCompression: false);
+        SeqElement later = uks.AddSequence("laterPhrase", new List<Thought> { b, c }, allowCompression: false);
+        var input = new List<Thought> { a, b, c, x };
+        input.AddRange(Enumerable.Repeat(x, 100));
+        Thought strict = uks.CreateSearchOptions(mustMatchFirst: true, mustMatchLast: true);
+        Thought prefix = uks.CreateSearchOptions(mustMatchFirst: true, mustMatchLast: true, allowTrailingInput: true);
+        SeqElement sentence = sequenceInput ? uks.AddSequence("longInput", input, allowCompression: false) : null;
+
+        var exact = sequenceInput ? uks.FindSequencesByActivation(sentence, strict) : uks.FindSequencesByActivation(input, strict);
+        Assert.DoesNotContain(exact, match => ReferenceEquals(match.seqNode, one) ||
+            ReferenceEquals(match.seqNode, two) || ReferenceEquals(match.seqNode, three));
+        var matches = (sequenceInput ? uks.FindSequencesByActivation(sentence, prefix) : uks.FindSequencesByActivation(input, prefix)).ToList();
+        Assert.Contains(matches, match => ReferenceEquals(match.seqNode, one) && match.confidence == 1);
+        Assert.Contains(matches, match => ReferenceEquals(match.seqNode, two) && match.confidence == 1);
+        Assert.Contains(matches, match => ReferenceEquals(match.seqNode, three) && match.confidence == 1);
+        Assert.DoesNotContain(matches, match => ReferenceEquals(match.seqNode, mismatch) || ReferenceEquals(match.seqNode, later));
+        Assert.True(matches.FindIndex(match => ReferenceEquals(match.seqNode, three)) <
+            matches.FindIndex(match => ReferenceEquals(match.seqNode, two)));
+    }
+
+    [Fact]
+    public void TrailingInputDoesNotCompleteAnUnfinishedTemplate()
+    {
+        var uks = CreateUKS();
+        var input = new List<Thought> { uks.Labeled("A"), uks.Labeled("B") };
+        SeqElement template = uks.AddSequence("unfinished", new List<Thought> { input[0], input[1], uks.Labeled("C") }, allowCompression: false);
+        Thought options = uks.CreateSearchOptions(mustMatchFirst: true, mustMatchLast: true, allowTrailingInput: true);
+
+        Assert.DoesNotContain(uks.FindSequencesByActivation(input, options), match => ReferenceEquals(match.seqNode, template));
+    }
+
+    [Fact]
+    public void TrailingInputWaitsForTheEndOfNestedCallers()
+    {
+        var uks = CreateUKS();
+        Thought a = uks.Labeled("A"), b = uks.Labeled("B"), c = uks.Labeled("C"), x = uks.Labeled("X");
+        SeqElement inner = uks.AddSequence("prefixInner", new List<Thought> { a, b }, allowCompression: false);
+        SeqElement outer = uks.AddSequence("prefixOuter", new List<Thought> { inner, c }, allowCompression: false);
+        Thought options = uks.CreateSearchOptions(mustMatchFirst: true, mustMatchLast: true,
+            allowNestedSequences: true, allowTrailingInput: true);
+
+        var incomplete = uks.FindSequencesByActivation(new List<Thought> { a, b, x }, options);
+        Assert.Contains(incomplete, match => ReferenceEquals(match.seqNode, inner));
+        Assert.DoesNotContain(incomplete, match => ReferenceEquals(match.seqNode, outer));
+        var complete = uks.FindSequencesByActivation(new List<Thought> { a, b, c, x }, options);
+        Assert.Contains(complete, match => ReferenceEquals(match.seqNode, outer));
+    }
+
+    [Fact]
+    public void TrailingInputWorksWithStoredWordWildcards()
+    {
+        var uks = CreateUKS();
+        Thought noun = uks.GetOrAddThought("noun", "wordType");
+        Thought article = uks.GetOrAddThought("the", "word");
+        Thought dog = uks.GetOrAddThought("dog", noun);
+        Thought wildcard = uks.CreateWildcard("??.noun", new List<Thought> { noun });
+        SeqElement template = uks.AddSequence("nounPrefix", new List<Thought> { article, wildcard }, allowCompression: false);
+        Thought options = uks.CreateSearchOptions(mustMatchFirst: true, mustMatchLast: true,
+            allowWildcard: true, allowTrailingInput: true);
+
+        var matches = uks.FindSequencesByActivation(new List<Thought> { article, dog, uks.Labeled("X"), uks.Labeled("Y") }, options);
+
+        Assert.Contains(matches, match => ReferenceEquals(match.seqNode, template) && match.confidence == 1);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void UnknownWordTypeProvisionallyMatchesOnlyWordClassWildcards(int unknownPosition)
+    {
+        var uks = CreateUKS();
+        Thought word = uks.GetOrAddThought("word", "Thought");
+        Thought wordType = uks.GetOrAddThought("wordType", word);
+        Thought unknownType = uks.GetOrAddThought("unknownWordType", wordType);
+        var classes = new List<Thought>
+        {
+            uks.GetOrAddThought("article", wordType),
+            uks.GetOrAddThought("adjective", wordType),
+            uks.GetOrAddThought("noun", wordType)
+        };
+        var values = classes.Select((type, index) => uks.GetOrAddThought("known" + index, type)).ToList();
+        var wildcards = classes.Select(type => uks.CreateWildcard("??." + type.Label, new List<Thought> { type })).ToList();
+        SeqElement template = uks.AddSequence("unknownWordPattern", wildcards, allowCompression: false);
+        Thought unknown = uks.GetOrAddThought("unclassifiedWord", unknownType);
+        values[unknownPosition] = unknown;
+
+        Assert.Contains(uks.FindSequencesByActivation(values, uks.Labeled("TemplateSequenceSearch")),
+            match => ReferenceEquals(match.seqNode, template));
+        Assert.DoesNotContain(uks.FindSequencesByActivation(values, uks.Labeled("ExactSequenceSearch")),
+            match => ReferenceEquals(match.seqNode, template));
+        Assert.False(unknown.HasProperty("isWildcard"));
+        Assert.Same(unknownType, Assert.Single(unknown.Parents));
+
+        // Uncertainty about grammar does not mean an arbitrary literal or non-word class.
+        var literalValues = values.ToList();
+        literalValues[unknownPosition] = uks.GetOrAddThought("differentLiteral");
+        SeqElement literal = uks.AddSequence("literalPattern", literalValues, allowCompression: false);
+        var unrelatedValues = wildcards.ToList();
+        unrelatedValues[unknownPosition] = uks.CreateWildcard("??.unrelated", new List<Thought> { uks.GetOrAddThought("unrelated") });
+        SeqElement unrelated = uks.AddSequence("unrelatedPattern", unrelatedValues, allowCompression: false);
+        var matches = uks.FindSequencesByActivation(values, uks.Labeled("TemplateSequenceSearch"));
+        Assert.DoesNotContain(matches, match => ReferenceEquals(match.seqNode, literal) || ReferenceEquals(match.seqNode, unrelated));
+
+        unknown.RemoveParent(unknownType);
+        unknown.AddParent(classes[(unknownPosition + 1) % classes.Count]);
+        Assert.DoesNotContain(uks.FindSequencesByActivation(values, uks.Labeled("TemplateSequenceSearch")),
+            match => ReferenceEquals(match.seqNode, template));
+    }
+
+    [Fact]
     public void SequenceSearch_LastElementBoundsTheInputSpan()
     {
         var uks = CreateUKS();
         var stored = uks.AddSequence("bounded", new List<Thought> { uks.Labeled("A"), uks.Labeled("B") }, allowCompression: false);
-        SeqElement input = new() { Label = "input*", VLU = uks.Labeled("A") };
-        SeqElement last = uks.AddElement(input, uks.Labeled("B"));
-        uks.AddElement(last, uks.Labeled("C"));
+        SeqElement input = new(uks) { Label = "input*", VLU = uks.Labeled("A") };
+        SeqElement last = uks.InsertAfter(input, uks.Labeled("B"));
+        uks.InsertAfter(last, uks.Labeled("C"));
         var bounded = uks.FindSequencesByActivation(input, last: last);
         Assert.Contains(bounded, match => ReferenceEquals(match.seqNode, stored));
         Assert.DoesNotContain(uks.FindSequencesByActivation(input), match => ReferenceEquals(match.seqNode, stored));
@@ -25,32 +216,14 @@ public class UKSSequenceTests
     {
         var uks = CreateUKS();
         Thought a = uks.Labeled("A");
-        SeqElement first = new() { Label = "stream*", VLU = a };
-        SeqElement second = uks.AddElement(first, a);
+        SeqElement first = new(uks) { Label = "stream*", VLU = a };
+        SeqElement second = uks.InsertAfter(first, a);
         Assert.Null(first.FRST);
         Assert.Null(second.FRST);
         var matches = uks.FindSequencesByActivation(new List<Thought> { a }, uks.CreateSearchOptions());
         Assert.Equal(2, matches.Count);
         Assert.Contains(matches, match => ReferenceEquals(match.seqNode, first));
         Assert.Contains(matches, match => ReferenceEquals(match.seqNode, second));
-    }
-
-    [Fact]
-    public void StreamingQueue_PopDeletesOnlyTheHeadAndPreservesSequenceValues()
-    {
-        var uks = CreateUKS();
-        SeqElement value = uks.CreateFirstElement("value", uks.Labeled("A"));
-        SeqElement first = new() { Label = "stream*", VLU = value };
-        first.AddLink(uks.GetOrAddThought("usedBy", "LinkType"), value);
-        SeqElement next = uks.AddElement(first, uks.Labeled("B"));
-        Assert.Same(next, uks.RemoveFirstSequenceElement(first));
-        Assert.Null(uks.Labeled(first.Label));
-        Assert.Same(next, uks.Labeled(next.Label));
-        Assert.Same(value, uks.Labeled(value.Label));
-        Assert.Same(uks.Labeled("A"), value.VLU);
-        Assert.Null(uks.RemoveFirstSequenceElement(next));
-        Assert.Null(uks.Labeled(next.Label));
-        Assert.Throws<System.ArgumentException>(() => uks.RemoveFirstSequenceElement(value));
     }
 
     [Fact]
@@ -80,7 +253,7 @@ public class UKSSequenceTests
 
     private UKS CreateUKS()
     {
-        var uks = new UKS(clear: true);
+        var uks = new UKS();
         uks.CreateInitialStructure();
         uks.GetOrAddThought("letter");
         for (char c = 'A'; c <= 'Z'; c++)
@@ -220,10 +393,10 @@ public class UKSSequenceTests
         SeqElement attention = uks.AddSequenceAndLink(
             uks.GetOrAddThought("ATTENTION"),
             uks.GetOrAddThought("spelled", "LinkType"),
-            new List<Thought> { "A", "T", "T", "E", "N", "T", "I", "O", "N" });
+            new List<Thought> { uks.Labeled("A"), uks.Labeled("T"), uks.Labeled("T"), uks.Labeled("E"), uks.Labeled("N"), uks.Labeled("T"), uks.Labeled("I"), uks.Labeled("O"), uks.Labeled("N") });
 
         var matches = uks.FindSequencesByActivation(
-            new List<Thought> { prefix, "T", "I", "O", "N" },
+            new List<Thought> { prefix, uks.Labeled("T"), uks.Labeled("I"), uks.Labeled("O"), uks.Labeled("N") },
             uks.Labeled("TemplateSequenceSearch"));
 
         Assert.Contains(matches, x => ReferenceEquals(x.seqNode, attention));
@@ -265,7 +438,7 @@ public class UKSSequenceTests
             "??noun", new List<Thought> { nounClass }, "isWildcard");
         Thought words = uks.GetOrAddThought("hasWords", "LinkType");
         SeqElement withoutArticle2 = uks.AddSequenceAndLink(
-            uks.GetOrAddThought("dog-runs"), words, new List<Thought> { "dog", "runs" });
+            uks.GetOrAddThought("dog-runs"), words, new List<Thought> { uks.Labeled("dog"), uks.Labeled("runs") });
         SeqElement withoutArticle = uks.AddSequenceAndLink(
             uks.GetOrAddThought("dog-runs"), words, new List<Thought> { dog, runs });
         SeqElement withArticle = uks.AddSequenceAndLink(
@@ -327,7 +500,7 @@ public class UKSSequenceTests
             source, spelled, new List<Thought> { digit });
         List<(SeqElement seqNode, float confidence)> matches =
             uks.FindSequencesByActivation(
-                new List<Thought> { digit }, uks.Labeled("ExactSequenceSearch"));
+                new List<Thought> { digit }, uks.Labeled("ExactSequenceSearch")).ToList();
 
         Assert.NotNull(sequence);
         Assert.Equal(new[] { "c:4" },
@@ -337,7 +510,7 @@ public class UKSSequenceTests
     }
 
     [Fact]
-    public void InsertElement_PrependsValue()
+    public void InsertAfterAtBeginning_PrependsValue()
     {
         var uks = CreateUKS();
         var source = uks.GetOrAddThought("dog", "Thought");
@@ -351,7 +524,7 @@ public class UKSSequenceTests
         SeqElement first = uks.AddSequenceAndLink(source, linkType, targets);
 
         var newVal = uks.GetOrAddThought("!"); // prepend
-        SeqElement updatedFirst = uks.InsertElement(first, newVal);
+        SeqElement updatedFirst = uks.InsertAfter(first, newVal, atBeginning: true);
 
         var flat = uks.FlattenSequence(updatedFirst);
         Assert.Equal(new[] { "!", "D", "O", "G" }, flat.Select(x => x.Label));
@@ -373,50 +546,50 @@ public class UKSSequenceTests
             uks.GetOrAddThought("4"),
         };
         SeqElement seq = uks.AddSequenceAndLink(source, linkType, digits);
-        SeqElement interference = uks.AddSequenceAndLink(source2, linkType, new List<Thought> {"3",".","1" });
+        SeqElement interference = uks.AddSequenceAndLink(source2, linkType, new List<Thought> {uks.Labeled("3"),uks.Labeled("."),uks.Labeled("1") });
 
         var matches = uks.FindSequencesByActivation(digits);
 
         Assert.Contains(matches, m => ReferenceEquals(m.seqNode, seq) && m.confidence >= 1.0f);
 
-        var set = uks.AddSequenceAndLink(uks.GetOrAddThought("SET"), "spelled", new List<Thought> { "S", "E", "T" });
-        matches = uks.FindSequencesByActivation(new List<Thought> { "S", "E", "T" });
+        var set = uks.AddSequenceAndLink(uks.GetOrAddThought("SET"), "spelled", new List<Thought> { uks.Labeled("S"), uks.Labeled("E"), uks.Labeled("T") });
+        matches = uks.FindSequencesByActivation(new List<Thought> { uks.Labeled("S"), uks.Labeled("E"), uks.Labeled("T") });
         Assert.Contains(matches, m => ReferenceEquals(m.seqNode, set) && m.confidence >= 1.0f);
 
-        var reset = uks.AddSequenceAndLink(uks.GetOrAddThought("RESET"), "spelled", new List<Thought> { "R", "E", set });
-        matches = uks.FindSequencesByActivation(new List<Thought> { "R", "E", "S", "E", "T" });
+        var reset = uks.AddSequenceAndLink(uks.GetOrAddThought("RESET"), "spelled", new List<Thought> { uks.Labeled("R"), uks.Labeled("E"), set });
+        matches = uks.FindSequencesByActivation(new List<Thought> { uks.Labeled("R"), uks.Labeled("E"), uks.Labeled("S"), uks.Labeled("E"), uks.Labeled("T") });
         Assert.Contains(matches, m => ReferenceEquals(m.seqNode, reset) && m.confidence >= 1.0f);
 
-        var sets = uks.AddSequenceAndLink(uks.GetOrAddThought("SETS"), "spelled", new List<Thought> { set, "S" });
-        matches = uks.FindSequencesByActivation(new List<Thought> { "S", "E", "T", "S" });
+        var sets = uks.AddSequenceAndLink(uks.GetOrAddThought("SETS"), "spelled", new List<Thought> { set, uks.Labeled("S") });
+        matches = uks.FindSequencesByActivation(new List<Thought> { uks.Labeled("S"), uks.Labeled("E"), uks.Labeled("T"), uks.Labeled("S") });
         Assert.Contains(matches, m => ReferenceEquals(m.seqNode, sets) && m.confidence >= 1.0f);
 
-        var upsets = uks.AddSequenceAndLink(uks.GetOrAddThought("UPSETS"), "spelled", new List<Thought> { "U", "P", set, "S" });
-        matches = uks.FindSequencesByActivation(new List<Thought> { "U", "P", "S", "E", "T", "S" });
+        var upsets = uks.AddSequenceAndLink(uks.GetOrAddThought("UPSETS"), "spelled", new List<Thought> { uks.Labeled("U"), uks.Labeled("P"), set, uks.Labeled("S") });
+        matches = uks.FindSequencesByActivation(new List<Thought> { uks.Labeled("U"), uks.Labeled("P"), uks.Labeled("S"), uks.Labeled("E"), uks.Labeled("T"), uks.Labeled("S") });
         Assert.Contains(matches, m => ReferenceEquals(m.seqNode, upsets) && m.confidence >= 1.0f);
 
-        var resets = uks.AddSequenceAndLink(uks.GetOrAddThought("RESETS"), "spelled", new List<Thought> { reset, "S" });
-        matches = uks.FindSequencesByActivation(new List<Thought> { "R", "E", "S", "E", "T", "S" });
+        var resets = uks.AddSequenceAndLink(uks.GetOrAddThought("RESETS"), "spelled", new List<Thought> { reset, uks.Labeled("S") });
+        matches = uks.FindSequencesByActivation(new List<Thought> { uks.Labeled("R"), uks.Labeled("E"), uks.Labeled("S"), uks.Labeled("E"), uks.Labeled("T"), uks.Labeled("S") });
         Assert.Contains(matches, m => ReferenceEquals(m.seqNode, resets) && m.confidence >= 1.0f);
 
-        var preset = uks.AddSequenceAndLink(uks.GetOrAddThought("PRESET"), "spelled", new List<Thought> { "P", reset });
-        matches = uks.FindSequencesByActivation(new List<Thought> { "P", "R", "E", "S", "E", "T" });
+        var preset = uks.AddSequenceAndLink(uks.GetOrAddThought("PRESET"), "spelled", new List<Thought> { uks.Labeled("P"), reset });
+        matches = uks.FindSequencesByActivation(new List<Thought> { uks.Labeled("P"), uks.Labeled("R"), uks.Labeled("E"), uks.Labeled("S"), uks.Labeled("E"), uks.Labeled("T") });
         Assert.Contains(matches, m => ReferenceEquals(m.seqNode, preset) && m.confidence >= 1.0f);
 
-        var presets = uks.AddSequenceAndLink(uks.GetOrAddThought("PRESETS"), "spelled", new List<Thought> { preset, "S" });
-        matches = uks.FindSequencesByActivation(new List<Thought> { "P", "R", "E", "S", "E", "T", "S" });
+        var presets = uks.AddSequenceAndLink(uks.GetOrAddThought("PRESETS"), "spelled", new List<Thought> { preset, uks.Labeled("S") });
+        matches = uks.FindSequencesByActivation(new List<Thought> { uks.Labeled("P"), uks.Labeled("R"), uks.Labeled("E"), uks.Labeled("S"), uks.Labeled("E"), uks.Labeled("T"), uks.Labeled("S") });
         Assert.Contains(matches, m => ReferenceEquals(m.seqNode, presets) && m.confidence >= 1.0f);
 
-        var presetting = uks.AddSequenceAndLink(uks.GetOrAddThought("PRESETTING"), "spelled", new List<Thought> { preset, "T", "I", "N", "G" });
-        matches = uks.FindSequencesByActivation(new List<Thought> { "P", "R", "E", "S", "E", "T", "T", "I", "N", "G" });
+        var presetting = uks.AddSequenceAndLink(uks.GetOrAddThought("PRESETTING"), "spelled", new List<Thought> { preset, uks.Labeled("T"), uks.Labeled("I"), uks.Labeled("N"), uks.Labeled("G") });
+        matches = uks.FindSequencesByActivation(new List<Thought> { uks.Labeled("P"), uks.Labeled("R"), uks.Labeled("E"), uks.Labeled("S"), uks.Labeled("E"), uks.Labeled("T"), uks.Labeled("T"), uks.Labeled("I"), uks.Labeled("N"), uks.Labeled("G") });
         Assert.Contains(matches, m => ReferenceEquals(m.seqNode, presetting) && m.confidence >= 1.0f);
 
-        var setsixx = uks.AddSequenceAndLink(uks.GetOrAddThought("SETSIXX"), "spelled", new List<Thought> { sets, "I", "X"});
-        matches = uks.FindSequencesByActivation(new List<Thought> { "S", "E", "T", "S", "I", "X"});
+        var setsixx = uks.AddSequenceAndLink(uks.GetOrAddThought("SETSIXX"), "spelled", new List<Thought> { sets, uks.Labeled("I"), uks.Labeled("X")});
+        matches = uks.FindSequencesByActivation(new List<Thought> { uks.Labeled("S"), uks.Labeled("E"), uks.Labeled("T"), uks.Labeled("S"), uks.Labeled("I"), uks.Labeled("X")});
         Assert.Contains(matches, m => ReferenceEquals(m.seqNode, setsixx) && m.confidence >= 1.0f);
 
         var setreset = uks.AddSequenceAndLink(uks.GetOrAddThought("SETRESET"), "spelled", new List<Thought> { set, reset });
-        matches = uks.FindSequencesByActivation(new List<Thought> { "S", "E", "T", "R", "E", "S", "E", "T" });
+        matches = uks.FindSequencesByActivation(new List<Thought> { uks.Labeled("S"), uks.Labeled("E"), uks.Labeled("T"), uks.Labeled("R"), uks.Labeled("E"), uks.Labeled("S"), uks.Labeled("E"), uks.Labeled("T") });
         Assert.Contains(matches, m => ReferenceEquals(m.seqNode, setreset) && m.confidence >= 1.0f);
     }
 
@@ -428,30 +601,30 @@ public class UKSSequenceTests
         var wildcard = uks.Labeled("??");
         wildcard.AddLink("hasProperty", "isWildcard");
 
-        var cat = uks.AddSequenceAndLink(uks.GetOrAddThought("CAT"), "spelled", new List<Thought> { "C", "A", "T" });
-        var cot = uks.AddSequenceAndLink(uks.GetOrAddThought("COT"), "spelled", new List<Thought> { "C", "O", "T" });
-        var dog = uks.AddSequenceAndLink(uks.GetOrAddThought("DOG"), "spelled", new List<Thought> { "D", "O", "G" });
-        var frog = uks.AddSequenceAndLink(uks.GetOrAddThought("FROG"), "spelled", new List<Thought> { "F", "R", "O", "G" });
+        var cat = uks.AddSequenceAndLink(uks.GetOrAddThought("CAT"), "spelled", new List<Thought> { uks.Labeled("C"), uks.Labeled("A"), uks.Labeled("T") });
+        var cot = uks.AddSequenceAndLink(uks.GetOrAddThought("COT"), "spelled", new List<Thought> { uks.Labeled("C"), uks.Labeled("O"), uks.Labeled("T") });
+        var dog = uks.AddSequenceAndLink(uks.GetOrAddThought("DOG"), "spelled", new List<Thought> { uks.Labeled("D"), uks.Labeled("O"), uks.Labeled("G") });
+        var frog = uks.AddSequenceAndLink(uks.GetOrAddThought("FROG"), "spelled", new List<Thought> { uks.Labeled("F"), uks.Labeled("R"), uks.Labeled("O"), uks.Labeled("G") });
 
-        var middleWildcard = uks.FindSequencesByActivation(new List<Thought> { "C", wildcard, "T" }, searchOptions);
+        var middleWildcard = uks.FindSequencesByActivation(new List<Thought> { uks.Labeled("C"), wildcard, uks.Labeled("T") }, searchOptions);
         Assert.Contains(middleWildcard, m => ReferenceEquals(m.seqNode, cat) && m.confidence >= 1.0f);
         Assert.Contains(middleWildcard, m => ReferenceEquals(m.seqNode, cot) && m.confidence >= 1.0f);
         Assert.DoesNotContain(middleWildcard, m => ReferenceEquals(m.seqNode, dog));
 
-        var firstWildcard = uks.FindSequencesByActivation(new List<Thought> { wildcard, "O", "G" }, searchOptions);
+        var firstWildcard = uks.FindSequencesByActivation(new List<Thought> { wildcard, uks.Labeled("O"), uks.Labeled("G") }, searchOptions);
         Assert.Contains(firstWildcard, m => ReferenceEquals(m.seqNode, dog) && m.confidence >= 1.0f);
         Assert.DoesNotContain(firstWildcard, m => ReferenceEquals(m.seqNode, cat));
         Assert.DoesNotContain(firstWildcard, m => ReferenceEquals(m.seqNode, frog));
 
-        var twoLeadingWildcards = uks.FindSequencesByActivation(new List<Thought> { wildcard, wildcard, "O", "G" }, searchOptions);
+        var twoLeadingWildcards = uks.FindSequencesByActivation(new List<Thought> { wildcard, wildcard, uks.Labeled("O"), uks.Labeled("G") }, searchOptions);
         Assert.Contains(twoLeadingWildcards, m => ReferenceEquals(m.seqNode, frog) && m.confidence >= 1.0f);
         Assert.DoesNotContain(twoLeadingWildcards, m => ReferenceEquals(m.seqNode, dog));
 
-        var lastWildcard = uks.FindSequencesByActivation(new List<Thought> { "D", "O", wildcard }, searchOptions);
+        var lastWildcard = uks.FindSequencesByActivation(new List<Thought> { uks.Labeled("D"), uks.Labeled("O"), wildcard }, searchOptions);
         Assert.Contains(lastWildcard, m => ReferenceEquals(m.seqNode, dog) && m.confidence >= 1.0f);
         Assert.DoesNotContain(lastWildcard, m => ReferenceEquals(m.seqNode, cat));
 
-        var multipleWildcards = uks.FindSequencesByActivation(new List<Thought> { wildcard, "O", wildcard }, searchOptions);
+        var multipleWildcards = uks.FindSequencesByActivation(new List<Thought> { wildcard, uks.Labeled("O"), wildcard }, searchOptions);
         Assert.Contains(multipleWildcards, m => ReferenceEquals(m.seqNode, cot) && m.confidence >= 1.0f);
         Assert.Contains(multipleWildcards, m => ReferenceEquals(m.seqNode, dog) && m.confidence >= 1.0f);
         Assert.DoesNotContain(multipleWildcards, m => ReferenceEquals(m.seqNode, cat));
@@ -474,11 +647,11 @@ public class UKSSequenceTests
             uks.FindSequencesByActivation(
                 new List<Thought>
                 {
-                    uks.GetOrAddThought("fido", "Word"),
+                    uks.GetOrAddThought("fido", uks.Labeled("Word")),
                     isWord,
-                    uks.GetOrAddThought("wet", "Word")
+                    uks.GetOrAddThought("wet", uks.Labeled("Word"))
                 },
-                uks.Labeled("TemplateSequenceSearch"));
+                uks.Labeled("TemplateSequenceSearch")).ToList();
 
         Assert.Contains(matches, match => ReferenceEquals(match.seqNode, template));
     }
@@ -540,11 +713,11 @@ public class UKSSequenceTests
         List<(SeqElement seqNode, float confidence)> strictMatches =
             uks.FindSequencesByActivation(
                 new List<Thought> { what, does, article, dog, have },
-                uks.Labeled("TemplateSequenceSearch"));
+                uks.Labeled("TemplateSequenceSearch")).ToList();
         List<(SeqElement seqNode, float confidence)> learningMatches =
             uks.FindSequencesByActivation(
                 new List<Thought> { what, does, article, dog, have },
-                uks.Labeled("TemplateLearningSearch"));
+                uks.Labeled("TemplateLearningSearch")).ToList();
 
         Assert.DoesNotContain(strictMatches,
             match => ReferenceEquals(match.seqNode, template));
@@ -895,7 +1068,7 @@ public class UKSSequenceTests
             });
 
         // BES -> only BESET
-        var besPattern = new List<Thought> { "B", "E", "S" };
+        var besPattern = new List<Thought> { uks.Labeled("B"), uks.Labeled("E"), uks.Labeled("S") };
         var besMatches = uks.FindSequencesByActivation(besPattern, searchOptions);
         var besetMatch = Assert.Single(besMatches.Where(m => ReferenceEquals(m.seqNode, besetSeq)));
         Assert.Equal(3f / 5f, besetMatch.confidence, 3);

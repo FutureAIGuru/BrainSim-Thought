@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Brain Simulator Thought
  *
  * Copyright (c) 2026 Charles Simon
@@ -11,155 +11,421 @@
  * See the LICENSE file in the project root for full license information.
  */
 
-using System.Diagnostics;
-
 namespace UKS;
 
-public class Link : Thought
-{
-    /// <summary>
-    /// Default constructor for a link thought.
-    /// </summary>
-    public Link(UKS? store = null) : base(store) { }
-
-    /// <summary>
-    /// Creates a link with the specified source, link type, and target.
-    /// </summary>
-    /// <param name="from">Source thought.</param>
-    /// <param name="linkType">Relationship type thought.</param>
-    /// <param name="to">Target thought.</param>
-    public Link(Thought from, Thought linkType, Thought to) : base((from ?? linkType ?? to)?.Store)
-    {
-        From = from;
-        LinkType = linkType;
-        To = to;
-    }
-    public Link(Link l) : base(l.Store)
-    {
-        if (l.From is Link l1)
-            From = new(l1);
-        else
-            From = l.From;
-        if (l.LinkType is Link l2)
-            LinkType = new(l2);
-        else
-            LinkType = l.LinkType;
-        if (l.To is Link l3)    
-            To = new(l3);   
-        else
-            To = l.To;
-    }
-
-
-    private Thought? from;
-    private Thought? linkType;
-    private Thought? to;
-    public Thought? From
-    {
-        get => from;
-        set
-        {
-            if (value is not null && !ReferenceEquals(value.Store, Store))
-                throw new ArgumentException("A Link's source belongs to another UKS.", nameof(value));
-            from = value;
-        }
-    }
-    public Thought? LinkType
-    {
-        get => linkType;
-        set
-        {
-            if (value is not null && !ReferenceEquals(value.Store, Store))
-                throw new ArgumentException("A Link's type belongs to another UKS.", nameof(value));
-            linkType = value;
-        }
-    }
-    public Thought? To
-    {
-        get => to;
-        set
-        {
-            if (value is not null && !ReferenceEquals(value.Store, Store))
-                throw new ArgumentException("A Link's target belongs to another UKS.", nameof(value));
-            to = value;
-        }
-    }
-
-    /// <summary>Query-time metadata: 0 = asserted on the query source; N = inherited via N is-a hops.</summary>
-    public int InheritanceDepth { get; set; }
-
-    /// <summary>Ch.5 provenance: category Thought where an inherited link was found (e.g. dog for Fido→fur).</summary>
-    public Thought? InheritedFromCategory { get; set; }
-
-    /// <summary>
-    /// Returns a formatted string for the link, showing sequence notation or From→Type→To.
-    /// </summary>
-    public override string ToString()
-    {
-        string retVal = Label + "[";
-        if (From is not null) retVal += From.ToString();
-        if (LinkType is not null) retVal += ((retVal == "") ? "" : "→") + LinkType.ToString();
-        if (To is not null) retVal += ((retVal == "") ? "" : "→") + To.ToString();
-        retVal += "]";
-        return retVal;
-    }
-}
-
-
 /// <summary>
-/// A Thought is an atomic unit of thought. In the lexicon of graphs, a Thought is both a "node" and an Edge.  
-/// A Thought can represent anything, physical object, attribute, word, action, feeling, etc.
+/// The single kind of element in a UKS. A Thought can stand for anything: an object, an attribute, a
+/// word, an action. It has a label, links to other Thoughts (<see cref="LinksTo"/>), and a place in
+/// the is-a hierarchy (<see cref="Parents"/>, <see cref="Children"/>), from which it inherits.
 /// </summary>
+/// <remarks>
+/// Thoughts are compared by identity: two Thoughts are equal only if they are the same object. A label
+/// finds a Thought (<see cref="UKS.Labeled"/>) but is never compared.
+/// </remarks>
 public partial class Thought
 {
-    /// <summary>The independent UKS containing this Thought; never changes after construction.</summary>
+    /// <summary>The store this Thought belongs to; it never changes.</summary>
     public UKS Store { get; }
-    private static Queue<Thought> recentlyFired => UKS.theUKS.RecentlyFired;
-    private static object recentlyFiredLock => UKS.theUKS.RecentlyFiredLock;
-    private static Queue<Thought> recentlyCreated => UKS.theUKS.RecentlyCreated;
-    private static object recentlyCreatedLock => UKS.theUKS.RecentlyCreatedLock;
 
-    public static Thought IsA => ThoughtLabels.GetThought("is-a")!;  // Shortcut in the currently selected UKS; instance operations use Store.Labeled.
-    private readonly List<Link> _linksTo = new();   // links to "has", "is", is-a, many others
-    private readonly List<Link> _linksFrom = new(); // links from
-    private readonly List<Link> _linksAsType = new(); // links which use this Thought as their LinkType
-
-    /// <summary>Unsafe writeable list of outgoing links.</summary>
-    public List<Link> LinksToWriteable { get => _linksTo; }
-    /// <summary>Unsafe writeable list of incoming links.</summary>
-    public List<Link> LinksFromWriteable { get => _linksFrom; }
-    internal List<Link> LinksAsTypeWriteable { get => _linksAsType; }
-    /// <summary>Safe snapshot of outgoing links.</summary>
-    //public IReadOnlyList<Link> LinksTo { get { lock (_linksTo) { return new List<Link>(_linksTo.AsReadOnly()); } } }
-    public IReadOnlyList<Link> LinksTo
+    /// <summary>
+    /// Creates an unlabeled Thought in the store. It becomes a stored Thought when it is given a label;
+    /// usually <see cref="UKS.GetOrAddThought"/> or <see cref="UKS.AddThought"/> is simpler.
+    /// </summary>
+    public Thought(UKS store)
     {
-        get
-        { 
-            if (CheckExpiredAndMaybeDelete()) return Array.Empty<Link>();
-            lock (_linksTo) { return new List<Link>(_linksTo.AsReadOnly()); }
-        }
+        Store = store ?? throw new ArgumentNullException(nameof(store));
+        CreatedCycle = Store.Cycle;
     }
-    /// <summary>Safe snapshot of incoming links.</summary>
-    /// 
-    public IReadOnlyList<Link> LinksFrom { get { lock (_linksFrom) { return new List<Link>(_linksFrom.AsReadOnly()); } } }
-    /// <summary>Direct parents (targets of outgoing is-a links).</summary>
-    public IReadOnlyList<Thought> Parents { get { lock (_linksTo) return _linksTo.Where(x => x.LinkType?.Label == "is-a").Select(x => x.To).OfType<Thought>().ToList(); } }
-    /// <summary>Direct children (sources of incoming is-a links).</summary>
-    public IReadOnlyList<Thought> Children { get { lock (_linksFrom) return _linksFrom.Where(x => x.LinkType?.Label == "is-a").Select(x => x.From).OfType<Thought>().ToList(); } }
+
+    /// <summary>Creates a copy of a Thought's label, weights and value, without its links.</summary>
+    /// <param name="r">The Thought to copy; for a link, construct a <see cref="Link"/> instead.</param>
+    public Thought(Thought r) : this(r.Store)
+    {
+        if (r is Link)
+            return;
+        Weight = r.Weight;
+        MaxWeight = r.MaxWeight;
+        IsPlastic = r.IsPlastic;
+        Value = r.Value;
+        Label = r.Label;
+        
+    }
 
     private string _label = "";
+
+    /// <summary>
+    /// The Thought's name, unique in its store and case-insensitive. Setting a label already in use
+    /// appends a number, and a trailing * becomes the next free number (dog* gives dog0, dog1, ...).
+    /// </summary>
     public string Label
     {
         get => _label;
         set
         {
             if (value == _label) return;
-            ThoughtLabels.RemoveThoughtLabel(_label, Store);
-            _label = ThoughtLabels.AddThoughtLabel(value, this);
+            bool wasUnlabeled = string.IsNullOrWhiteSpace(_label);
+            string oldLabel = _label;
+            Store.UnindexLabel(_label);
+            _label = Store.IndexLabel(value, this);
+            // A Thought is created when it is first labeled; an open transaction records it, or the relabel.
+            if (wasUnlabeled && !string.IsNullOrWhiteSpace(_label))
+                Store.Record(UKSTransaction.Change.ThoughtCreated, this);
+            else if (!wasUnlabeled && oldLabel != _label)
+                Store.Record(UKSTransaction.Change.ThoughtRelabeled, this, oldLabel);
+            // A private pattern can become a stored Thought with existing links.
+            if (wasUnlabeled && !string.IsNullOrWhiteSpace(_label) && _linksTo.Count != 0)
+                foreach (var link in LinksTo)
+                {
+                    link.AddDefaultLabel();
+                    link.LinkType?.AddDefaultLabel();
+                    link.To?.AddDefaultLabel();
+                }
         }
     }
 
+    private readonly List<Link> _linksTo = new();   // links to "has", "is", is-a, many others
+    private readonly List<Link> _linksFrom = new(); // links from
+    private readonly List<Link> _linksAsType = new(); // links which use this Thought as their LinkType
 
+    /// <summary>This Thought's own links (it is their source), as a copy that is safe to keep.</summary>
+    public IReadOnlyList<Link> LinksTo
+    {
+        get { lock (_linksTo) return new List<Link>(_linksTo); }
+    }
+
+    /// <summary>The links that have this Thought as their target, as a copy that is safe to keep.</summary>
+    public IReadOnlyList<Link> LinksFrom { get { lock (_linksFrom) { return new List<Link>(_linksFrom.AsReadOnly()); } } }
+
+    /// <summary>The links that have this Thought as their type, as a copy that is safe to keep.</summary>
+    public IReadOnlyList<Link> LinksAsType { get { lock (_linksAsType) return new List<Link>(_linksAsType); } }
+
+    // LINK OPERATIONS
+
+    /// <summary>
+    /// Adds the link [this → linkType → to] unless it already exists. An unknown label creates the
+    /// Thought (under LinkType for the link type, else under Unknown). The target may be empty.
+    /// </summary>
+    /// <returns>The new or existing link, or null if the link type is empty.</returns>
+    public Link? AddLink(ThoughtRef linkType, ThoughtRef to)
+    {
+        Thought? type = linkType.GetOrAdd(Store, "LinkType");
+        if (type is null) return null;
+        Thought? target = to.GetOrAdd(Store, "Unknown");
+
+        Link? existing = HasLink(type, target);
+        if (existing is not null)
+            return existing;
+
+        var r = new Link(Store)
+        {
+            LinkType = type,
+            From = this,
+            To = target,
+            LastFiredCycle = Store.Cycle,
+        };
+        // Unlabeled prototypes can build a private pattern without indexing it.
+        if (!string.IsNullOrEmpty(Label))
+        {
+            r.AddDefaultLabel();
+            type.AddDefaultLabel();
+            target?.AddDefaultLabel();
+        }
+        if (target is not null)
+        {
+            lock (_linksTo)
+                lock (type._linksAsType)
+                lock (target._linksFrom)
+                {
+                    LinksToWriteable.Add(r);
+                    type._linksAsType.Add(r);
+                    target.LinksFromWriteable.Add(r);
+                }
+        }
+        else
+        {
+            lock (_linksTo)
+            lock (type._linksAsType)
+            {
+                LinksToWriteable.Add(r);
+                type._linksAsType.Add(r);
+            }
+        }
+        Store.Record(UKSTransaction.Change.LinkAdded, r);
+        return r;
+    }
+
+    /// <summary>
+    /// This Thought's own link of the given type to the given target (to any target if it is empty), or
+    /// null if there is none or a label is unknown. Inherited links are not included; see
+    /// <see cref="UKS.GetAttributes"/>.
+    /// </summary>
+    public Link? HasLink(ThoughtRef linkType, ThoughtRef to = default)
+    {
+        Thought? type = linkType.Find(Store);
+        Thought? target = to.Find(Store);
+        if (type is null || (target is null && !to.IsEmpty)) return null;
+        lock (_linksTo)
+        {
+            foreach (Link r in _linksTo)
+            {
+                if (ReferenceEquals(r.LinkType, type) && (target is null || Link.SameConnection(r.To, target)))
+                    return r;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The first of this Thought's links matching the given source, type and target, where an empty
+    /// one matches anything; null if there is none, all three are empty, or a label is unknown.
+    /// </summary>
+    public Link? HasLink(ThoughtRef from, ThoughtRef linkType, ThoughtRef to)
+    {
+        if (from.IsEmpty && linkType.IsEmpty && to.IsEmpty) return null;
+        Thought? source = from.Find(Store), type = linkType.Find(Store), target = to.Find(Store);
+        if ((source is null && !from.IsEmpty) || (type is null && !linkType.IsEmpty) ||
+            (target is null && !to.IsEmpty)) return null;
+        foreach (Link r in LinksTo)
+            if ((source is null || Link.SameConnection(r.From, source)) &&
+                (type is null || ReferenceEquals(r.LinkType, type)) &&
+                (target is null || Link.SameConnection(r.To, target))) return r;
+        return null;
+    }
+
+    /// <summary>
+    /// Removes the link [this → linkType → to], if present. An empty target means a link with no target;
+    /// an unknown label removes nothing.
+    /// </summary>
+    public void RemoveLink(ThoughtRef linkType, ThoughtRef to)
+    {
+        Thought? type = linkType.Require(Store);
+        Thought? target = to.Require(Store);
+        if (type is null || (target is null && !to.IsEmpty)) return;
+        RemoveLink(new Link(Store) { From = this, LinkType = type, To = target });
+    }
+
+    /// <summary>
+    /// Removes a stored link. <paramref name="r"/> may be an unstored copy: the link with the same source,
+    /// type and target is removed.
+    /// </summary>
+    public void RemoveLink(Link r)
+    {
+        if (r is null) return;
+        if (r.LinkType is null) return;
+
+        Link? storedLink = r;
+        if (r.From is not null)
+        {
+            lock (r.From._linksTo)
+                storedLink = r.From._linksTo.Find(candidate => Link.SameConnection(candidate, r));
+        }
+        if (storedLink is null) return;
+
+        if (storedLink.From is not null)
+            lock (storedLink.From._linksTo)
+                storedLink.From._linksTo.Remove(storedLink);
+        lock (storedLink.LinkType!._linksAsType)
+            storedLink.LinkType._linksAsType.Remove(storedLink);
+        if (storedLink.To is not null)
+            lock (storedLink.To._linksFrom)
+                storedLink.To._linksFrom.Remove(storedLink);
+
+        storedLink.Store.Record(UKSTransaction.Change.LinkRemoved, storedLink);
+        storedLink.Delete();
+    }
+
+    /// <summary>The direct parents: targets of this Thought's is-a links.</summary>
+    public IReadOnlyList<Thought> Parents
+    {
+        get
+        {
+            if (Store.IsAType is not Thought isA) return [];
+            lock (_linksTo) return _linksTo.Where(x => x.LinkType == isA).Select(x => x.To).OfType<Thought>().ToList();
+        }
+    }
+
+    /// <summary>The direct children: sources of is-a links to this Thought.</summary>
+    public IReadOnlyList<Thought> Children
+    {
+        get
+        {
+            if (Store.IsAType is not Thought isA) return [];
+            lock (_linksFrom) return _linksFrom.Where(x => x.LinkType == isA).Select(x => x.From).OfType<Thought>().ToList();
+        }
+    }
+
+    /// <summary>
+    /// Makes this Thought a child of the parent (an is-a link) unless it already is.
+    /// An unknown label creates the parent under Unknown.
+    /// </summary>
+    /// <returns>The is-a link, or null if the parent is empty.</returns>
+    public Link? AddParent(ThoughtRef parent)
+    {
+        // is-a is found, never created: creating a Thought adds its parent, which would come back here.
+        if (Store.Labeled("is-a") is not Thought isA) return null;
+        Thought? t = parent.GetOrAdd(Store, "Unknown");
+        return t is null ? null : AddLink(isA, t);
+    }
+
+    /// <summary>Removes the is-a link to the parent, if present; an unknown label removes nothing.</summary>
+    public void RemoveParent(ThoughtRef parent) => RemoveLink("is-a", parent);
+
+    /// <summary>Every ancestor (parents, their parents, ...), nearest first, each once; not this Thought.</summary>
+    public IEnumerable<Thought> Ancestors
+    {
+        get
+        {
+            var queue = new Queue<Thought>(Parents);
+            var seen = new HashSet<Thought>();
+
+            while (queue.Count > 0)
+            {
+                var parent = queue.Dequeue();
+                if (parent is null || !seen.Add(parent)) continue;
+
+                yield return parent;
+
+                foreach (var gp in parent.Parents)
+                    queue.Enqueue(gp);
+            }
+        }
+    }
+
+    /// <summary>Every descendant (children, their children, ...), nearest first, each once; not this Thought.</summary>
+    public IEnumerable<Thought> Descendants
+    {
+        get
+        {
+            var queue = new Queue<Thought>(Children);
+            var seen = new HashSet<Thought>();
+
+            while (queue.Count > 0)
+            {
+                var child = queue.Dequeue();
+                if (child is null || !seen.Add(child)) continue;
+
+                yield return child;
+
+                foreach (var gc in child.Children)
+                    queue.Enqueue(gc);
+            }
+        }
+    }
+
+    /// <summary>
+    /// True if <paramref name="ancestor"/> is this Thought or one of its ancestors. An unknown label is
+    /// never an ancestor.
+    /// </summary>
+    public bool HasAncestor(ThoughtRef ancestor)
+    {
+        Thought? t = ancestor.Find(Store);
+        return t is not null && (t == this || Ancestors.Contains(t));
+    }
+
+    /// <summary>
+    /// Adds a hasProperty link to the property unless this Thought already has it, directly or by
+    /// inheritance. An unknown label creates the property under Unknown.
+    /// </summary>
+    /// <returns>The property, or null if it is empty.</returns>
+    public Thought? AddProperty(ThoughtRef property)
+    {
+        Thought? t = property.GetOrAdd(Store, "Unknown");
+        if (t is not null && !HasProperty(t))
+            AddLink("hasProperty", t);
+        return t;
+    }
+
+    /// <summary>True if this Thought or one of its ancestors has a hasProperty link to the property.</summary>
+    public bool HasProperty(ThoughtRef property)
+    {
+        Thought? t = property.Find(Store);
+        if (t is null || Store.HasPropertyType is not Thought hasProperty) return false;
+        bool HasItself(Thought thought) => thought.LinksTo.FirstOrDefault(x => x.LinkType == hasProperty && x.To == t) is not null;
+        return HasItself(this) || Ancestors.Any(HasItself);
+    }
+
+    private float _weight = 1;
+
+    /// <summary>
+    /// Strength or confidence, 1 by default. A query multiplies the weights along an inheritance path and
+    /// orders its results by weight; repeating a statement strengthens its link.
+    /// </summary>
+    public float Weight
+    {
+        get => _weight;
+        set => _weight = value;
+    }
+
+    private float _maxWeight = 1;
+
+    /// <summary>An upper limit on <see cref="Weight"/> for learning code to respect; the store saves it but does not use it.</summary>
+    public float MaxWeight
+    {
+        get => _maxWeight;
+        set => _maxWeight = value;
+    }
+
+    /// <summary>
+    /// True if learning may still change this Thought's weight. The store saves the flag but does not act
+    /// on it; structural Thoughts and links are not plastic.
+    /// </summary>
+    public bool IsPlastic { get; set; }
+
+    private object? _value;
+
+    /// <summary>Any object attached to the Thought. Only a string value is saved to a file.</summary>
+    public object? Value
+    {
+        get => _value;
+        set { _value = value; }
+    }
+
+    /// <summary>
+    /// Fires the Thought: records the cycle, extends a finite time to live, and raises <see cref="UKS.ThoughtFired"/>.
+    /// </summary>
+    public void Fire()
+    {
+        if (Store.SuppressFiring)
+            return;
+            
+        LastFiredCycle = Store.Cycle;
+        if (TimeToLive != Forever) TimeToLive += 20 * UKS.CyclesPerSecond;
+        Store.RaiseThoughtFired(this);
+    }
+
+    /// <summary>The <see cref="UKS.Cycle"/> at which this Thought last fired; 0 if it never has.</summary>
+    public long LastFiredCycle;
+
+    /// <summary>True if this Thought fired within the last <paramref name="cycles"/> cycles.</summary>
+    public bool FiredWithin(long cycles) => LastFiredCycle != 0 && Store.Cycle - LastFiredCycle < cycles;
+
+    /// <summary>The <see cref="UKS.Cycle"/> at which this Thought was created.</summary>
+    public long CreatedCycle { get; }
+
+    /// <summary>A <see cref="TimeToLive"/> of -1: the Thought never expires.</summary>
+    public const long Forever = -1;
+
+    private long _timeToLive = Forever;
+
+    /// <summary>
+    /// Cycles left before this Thought (or link) is deleted, counted down by <see cref="UKS.AdvanceCycle"/>.
+    /// <see cref="Forever"/> (the default) means it never expires; firing extends a finite time.
+    /// </summary>
+    public long TimeToLive
+    {
+        get => _timeToLive;
+        set
+        {
+            _timeToLive = value < 0 ? Forever : value;
+            Store.TrackMortality(this);
+        }
+    }
+
+    /// <summary>
+    /// Removes this Thought from its store with all its links. Its children move to its parents (a
+    /// wildcard child is deleted instead), and sequences only it refers to are deleted. Deleting a link removes it
+    /// from its source.
+    /// </summary>
     public void Delete()
     {
         // A Link is also a Thought. If it is still installed in the graph, detach
@@ -216,637 +482,66 @@ public partial class Thought
                 child.AddParent(unknown);
         }
 
-        DeleteFromRecentlyFired(this);
-        DeleteFromRecentlyCreated(this);
-        ThoughtLabels.RemoveThoughtLabel(Label, Store);
+        Store.TrackMortality(this, forget: true);
+        Store.UnindexLabel(Label);
         lock (Store.AtomicThoughts)
             Store.AtomicThoughts.Remove(this);
+        if (this is not Link) Store.Record(UKSTransaction.Change.ThoughtDeleted, this, Label);
     }
 
-    private bool CheckExpiredAndMaybeDelete()
-    {
-        for (int i = 0; i < _linksTo.Count; i++)
-        {
-            if (_linksTo[i].CheckExpiredAndMaybeDelete())
-                i --;
-        }
-        if (_timeToLive == TimeSpan.MaxValue) return false;
-        if (_timeToLive > DateTime.MaxValue - LastFiredTime) return false; // Effectively never expires
-        if (LastFiredTime + _timeToLive > DateTime.Now) return false;
-
-        //Debug.WriteLine($"Thought forgotten: {this.ToString()}");
-        // Expired: remove self
-        if (this is Link l)
-        {
-            l.From?.RemoveLink(l);
-        }
-        else
-        {
-            Delete();
-        }
-        return true;
-    }
-
-    public DateTime LastFiredTime = DateTime.MinValue;
-    public DateTime CreatedTime { get; } = DateTime.Now;
-
-    private TimeSpan _timeToLive = TimeSpan.MaxValue;
-    /// <summary>Makes a Thought transient when set to a finite time.</summary>
-    public TimeSpan TimeToLive
-    {
-        get => _timeToLive;
-        set
-        {
-            _timeToLive = value;
-        }
-    }
-
-    private object? _value;
-    /// <summary>Any serializable object can be attached to a Thought. ONLY STRINGS are supported for save/restore to disk file.</summary>
-    public object? V
-    {
-        get => _value;
-        set { _value = value; }
-    }
-
-    private float _weight = 1;
-    /// <summary>Weight of this Thought (for links, applies to the link).</summary>
-    public float Weight
-    {
-        get => _weight;
-        set => _weight = value;
-    }
-    private float _maxWeight = 1;
-    /// <summary>maxWeight of this Thought (for links, applies to the link).</summary>
-    public float maxWeight
-    {
-        get => _maxWeight;
-        set => _maxWeight = value;
-    }
-
-    /// <summary>
-    /// True when ordinary learning and forgetting are allowed to change this
-    /// Thought's persistent weight. Structural Thoughts and Links are not
-    /// plastic by default.
-    /// </summary>
-    public bool isPlastic { get; set; }
-
-    /// <summary>
-    /// Default constructor.
-    /// </summary>
-    public Thought(UKS? store = null)
-    {
-        Store = store ?? UKS.theUKS;
-        AddToRecentlyCreated();
-    }
-
-    /// <summary>
-    /// Copy constructor. For link thoughts, construct a Link instead.
-    /// </summary>
-    /// <param name="r">Thought to copy.</param>
-    public Thought(Thought r) : this(r.Store)
-    {
-        if (r is Link)
-            return;
-        Weight = r.Weight;
-        maxWeight = r.maxWeight;
-        isPlastic = r.isPlastic;
-        V = r.V;
-        Label = r.Label;
-        
-    }
-
-    /// <summary>
-    /// Returns a Thought's label with attached value if present.
-    /// </summary>
+    /// <summary>The label, followed by _V: and the value if there is one.</summary>
     public override string ToString()
     {
         string retVal = Label.Trim();
-        if (V is not null)
-            retVal += "_V:" + V.ToString();
+        if (Value is not null)
+            retVal += "_V:" + Value.ToString();
 
         return retVal;
     }
 
-    /// <summary>
-    /// Allows implicit conversion from a label string to an existing Thought (or null if not found).
-    /// </summary>
-    public static implicit operator Thought?(string label) => ThoughtLabels.GetThought(label);
+    /// <summary>Unsafe writeable list of outgoing links.</summary>
+    internal List<Link> LinksToWriteable { get => _linksTo; }
 
-    /// <summary>
-    /// Equality by label; for Link, also compares endpoints and link type.
-    /// </summary>
-    public override bool Equals(object? obj)
-    {
-        if (obj is Thought t)
-        {
-            if (!ReferenceEquals(Store, t.Store) || Label != t.Label) return false;
-            if (this is Link l1 && t is Link l2)
-            {
-                return l1.From == l2.From && l1.LinkType == l2.LinkType && l1.To == l2.To;
-            }
-            if (this is not Link && t is not Link)
-                return true;
-        }
-        return false;
-    }
+    /// <summary>Unsafe writeable list of incoming links.</summary>
+    internal List<Link> LinksFromWriteable { get => _linksFrom; }
 
-    public override int GetHashCode()
-    {
-        if (this is Link link)
-            return HashCode.Combine(Store, Label, link.From, link.LinkType, link.To);
-        return HashCode.Combine(Store, Label.GetHashCode(StringComparison.Ordinal));
-    }
+    internal List<Link> LinksAsTypeWriteable { get => _linksAsType; }
 
-    public static bool operator ==(Thought? a, Thought? b)
+    // A label the store made up (NextGeneratedLabel), as opposed to a name.
+    internal bool HasGeneratedLabel => Label.StartsWith("unl_", StringComparison.OrdinalIgnoreCase);
+
+    // One cycle passes: true when the time to live has run out.
+    internal bool CountDown()
     {
-        if (ReferenceEquals(a, b)) return true;
-        if (a is null || b is null) return false;
-        if (!ReferenceEquals(a.Store, b.Store)) return false;
-        if (a.Label != "" && a.Label == b.Label) return true;
-        if (a is Link la && b is Link lb)
-            return la.From == lb.From && la.To == lb.To && la.LinkType == lb.LinkType;
-        return false;
+        if (_timeToLive == Forever) return false;
+        if (_timeToLive > 0) _timeToLive--;
+        return _timeToLive == 0;
     }
-    public static bool operator !=(Thought? a, Thought? b) => !(a == b);
 
     /// <summary>
     /// Assigns a default label to a link thought when missing.
     /// </summary>
-    public Thought AddDefaultLabel()
+    internal Thought AddDefaultLabel()
     {
-        if (this is not Link l || l.LinkType is null) return this;
-        if (string.IsNullOrEmpty(Label))
-            Label = "R*";
+        if (string.IsNullOrWhiteSpace(Label))
+            Label = Store.NextGeneratedLabel();
         return this;
     }
 
-    /// <summary>
-    /// Ancestors including self (BFS).
-    /// </summary>
-    public IEnumerable<Thought> AncestorsWithSelf
+    // The targets of this Thought's own "is" and "hasAttribute" links (not inherited).
+    internal List<Thought> DirectAttributes()
     {
-        get
-        {
-            yield return this;
-            foreach (var ancestor in Ancestors)
-                yield return ancestor;
-        }
+        Thought? isType = Store.Labeled("is"), hasAttribute = Store.Labeled("hasAttribute");
+        return LinksTo.Where(link => link.To is not null && link.LinkType is not null &&
+                (link.LinkType == isType || link.LinkType == hasAttribute))
+            .Select(link => link.To!).ToList();
     }
 
-    /// <summary>
-    /// Breadth-first ancestors (excluding self).
-    /// </summary>
-    public IEnumerable<Thought> Ancestors
+    // The closure from this Thought (the root), breadth first over links and is-a children: what a
+    // file writes for the root.
+    internal IEnumerable<Thought> EnumerateSubThoughts()
     {
-        get
-        {
-            var queue = new Queue<Thought>(Parents);
-            var seen = new HashSet<Thought>();
-
-            while (queue.Count > 0)
-            {
-                var parent = queue.Dequeue();
-                if (parent is null || !seen.Add(parent)) continue;
-
-                yield return parent;
-
-                foreach (var gp in parent.Parents)
-                    queue.Enqueue(gp);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Breadth-first descendants.
-    /// </summary>
-    public IEnumerable<Thought> Descendants
-    {
-        get
-        {
-            var queue = new Queue<Thought>(Children);
-            var seen = new HashSet<Thought>();
-
-            while (queue.Count > 0)
-            {
-                var child = queue.Dequeue();
-                if (child is null || !seen.Add(child)) continue;
-
-                yield return child;
-
-                foreach (var gc in child.Children)
-                    queue.Enqueue(gc);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Determines whether this thought has the specified ancestor (self-inclusive).
-    /// </summary>
-    /// <param name="t">Ancestor to test.</param>
-    public bool HasAncestor(string label)
-    {
-        Thought? t = Store.Labeled(label);
-        return t is not null && HasAncestor(t);
-    }
-
-    public bool HasAncestor(Thought? t)
-    {
-        if (t is null) return false;
-        foreach (var ancestor in AncestorsWithSelf)
-            if (ancestor == t) return true;
-        return false;
-    }
-
-    /// <summary>
-    /// Updates the last-fired time on a Thought.
-    /// </summary>
-    public void Fire()
-    {
-        if (Store.SuppressFiring)
-            return;
-            
-        LastFiredTime = DateTime.Now;
-        AddToRecentlyFired();
-        UpdateTimeToLive();
-    }
-
-    private void AddToRecentlyFired()
-    {
-        int maxCount = 100;
-        lock (Store.RecentlyFiredLock)
-        {
-            Store.RecentlyFired.Enqueue(this);
-            while (Store.RecentlyFired.Count > maxCount) _ = Store.RecentlyFired.Dequeue();
-        }
-    }
-    public static void DeleteFromRecentlyFired(Thought t)
-    {
-        lock (t.Store.RecentlyFiredLock)
-        {
-            var tempList = t.Store.RecentlyFired.Where(x => x != t).ToList();
-            t.Store.RecentlyFired.Clear();
-            foreach (var item in tempList)
-                t.Store.RecentlyFired.Enqueue(item);
-        }
-    }
-    public static IReadOnlyList<Thought> GetRecentlyFiredThoughts(TimeSpan recency)
-    {
-        //remove duplicates while preserving order (keeping the most recent occurrence of each Thought)
-        DateTime cutoff = DateTime.MinValue;
-        if (recency < DateTime.Now-DateTime.MinValue) cutoff =    DateTime.Now - recency;
-        Thought[] snapshot;
-        lock (recentlyFiredLock)
-            snapshot = recentlyFired.Where(x=>x.LastFiredTime > cutoff).ToArray();
-        var seen = new HashSet<Thought>();
-        var resultRev = new List<Thought>();
-        foreach (var item in snapshot.Reverse())
-        {
-            if (seen.Add(item))
-                resultRev.Add(item); // keep first time we see it from the back (i.e., the last occurrence)
-        }
-        return resultRev;
-    }
-    public static void FireAllRecentlyFiredThoughts(TimeSpan recency)
-    {
-        DateTime cutoff = DateTime.Now - recency;
-        List<Thought> resultRev;
-        lock (recentlyFiredLock)
-        {
-            var snapshot = recentlyFired.ToArray();
-            var seen = new HashSet<Thought>();
-            resultRev = new List<Thought>();
-
-            foreach (var item in snapshot.Reverse())
-            {
-                if (seen.Add(item))
-                    resultRev.Add(item);
-            }
-            resultRev.Reverse();
-            recentlyFired.Clear();
-            foreach (var item in resultRev)
-                recentlyFired.Enqueue(item);
-        }
-
-        foreach (Thought t in resultRev.Where(x => x.LastFiredTime > cutoff))
-        {
-            t.Fire();
-        }
-    }
-    public static void ClearRecentlyFiredQueue()
-    {
-        lock (recentlyFiredLock)
-            recentlyFired.Clear();
-    }
-
-    private void AddToRecentlyCreated()
-    {
-        const int maxCount = 100;
-        lock (Store.RecentlyCreatedLock)
-        {
-            Store.RecentlyCreated.Enqueue(this);
-            while (Store.RecentlyCreated.Count > maxCount) _ = Store.RecentlyCreated.Dequeue();
-        }
-    }
-
-    public static void DeleteFromRecentlyCreated(Thought thought)
-    {
-        lock (thought.Store.RecentlyCreatedLock)
-        {
-            List<Thought> remaining = thought.Store.RecentlyCreated
-                .Where(item => !ReferenceEquals(item, thought)).ToList();
-            thought.Store.RecentlyCreated.Clear();
-            foreach (Thought item in remaining) thought.Store.RecentlyCreated.Enqueue(item);
-        }
-    }
-
-    public static IReadOnlyList<Thought> GetRecentlyCreatedThoughts(TimeSpan recency)
-    {
-        DateTime cutoff = DateTime.MinValue;
-        if (recency < DateTime.Now - DateTime.MinValue) cutoff = DateTime.Now - recency;
-        Thought[] retVal;
-        lock (recentlyCreatedLock)
-            retVal = recentlyCreated.Where(thought => thought.CreatedTime > cutoff).ToArray();
-        return retVal;
-    }
-
-    public static void ClearRecentlyCreatedQueue()
-    {
-        lock (recentlyCreatedLock)
-            recentlyCreated.Clear();
-    }
-
-    private void UpdateTimeToLive()
-    {
-        float baseSeconds = 10;
-        float growthFactor = 2;
-        float maxSeconds = 60 * 60 * 24; //1 day
-        double ttlSeconds = baseSeconds * Math.Pow(growthFactor, 1);
-        ttlSeconds = Math.Min(ttlSeconds, maxSeconds);
-        // Prevent overflow of TimeSpan when extending
-        var increment = TimeSpan.FromSeconds(ttlSeconds);
-        var remainingToMax = TimeSpan.MaxValue - TimeToLive;
-        if (increment > remainingToMax) increment = remainingToMax;
-
-        TimeToLive += increment;
-    }
-
-    // LINK OPERATIONS
-
-    /// <summary>
-    /// Adds a link to this thought if it does not already exist.
-    /// </summary>
-    /// <param name="linkType">Relationship type thought.</param>
-    /// <param name="to">Target thought.</param>
-    /// <returns>The new or existing link.</returns>
-    public Link? AddLink(string linkTypeLabel, Thought? to)
-    {
-        Thought? linkType = Store.Labeled(linkTypeLabel);
-        if (linkType is null) return null;
-        return AddLink(linkType, to);
-    }
-
-    public Link? AddLink(Thought linkType, Thought? to)
-    {
-        if (linkType is null) return null;
-        if (!ReferenceEquals(linkType.Store, Store) || (to is not null && !ReferenceEquals(to.Store, Store)))
-            throw new ArgumentException("Cannot connect Thoughts from different UKS instances.");
-
-        Link? existing = HasLink(linkType, to);
-        if (existing is not null)
-            return existing;
-
-        var r = new Link(Store)
-        {
-            LinkType = linkType,
-            From = this,
-            To = to,
-            LastFiredTime = DateTime.Now,
-        };
-        if (to is not null)
-        {
-            lock (_linksTo)
-                lock (linkType._linksAsType)
-                lock (to._linksFrom)
-                {
-                    LinksToWriteable.Add(r);
-                    linkType._linksAsType.Add(r);
-                    to.LinksFromWriteable.Add(r);
-                }
-        }
-        else
-        {
-            lock (_linksTo)
-            lock (linkType._linksAsType)
-            {
-                LinksToWriteable.Add(r);
-                linkType._linksAsType.Add(r);
-            }
-        }
-        return r;
-    }
-
-    /// <summary>
-    /// Removes a link of the given type to the given target.
-    /// </summary>
-    /// <param name="linkType">Link type.</param>
-    /// <param name="to">Target thought.</param>
-    public Link RemoveLink(Thought linkType, Thought to)
-    {
-        Link r = new(Store) { From = this, LinkType = linkType, To = to };
-        RemoveLink(r);
-        return r;
-    }
-
-    /// <summary>
-    /// Removes all links of a given type originating from this thought.
-    /// </summary>
-    /// <param name="linkType">Link type to remove.</param>
-    public void RemoveLinks(Thought linkType)
-    {
-        for (int i = 0; i < _linksTo.Count; i++)
-        {
-            Link r = _linksTo[i];
-            if (r.From == this && r.LinkType == linkType)
-            {
-                RemoveLink(r);
-                i--;
-            }
-        }
-    }
-    /// <summary>
-    /// Removes a specific link instance.
-    /// </summary>
-    /// <param name="r">Link to remove.</param>
-    public void RemoveLink(Link r)
-    {
-        if (r is null) return;
-        if (r.LinkType is null) return;
-
-        Link? storedLink = r;
-        if (r.From is not null)
-        {
-            lock (r.From._linksTo)
-                storedLink = r.From._linksTo.Find(candidate =>
-                    ReferenceEquals(candidate, r) ||
-                    (ReferenceEquals(candidate.From, r.From) &&
-                     ReferenceEquals(candidate.LinkType, r.LinkType) &&
-                     ReferenceEquals(candidate.To, r.To)));
-        }
-        if (storedLink is null) return;
-
-        if (storedLink.From is not null)
-            lock (storedLink.From._linksTo)
-                storedLink.From._linksTo.Remove(storedLink);
-        lock (storedLink.LinkType!._linksAsType)
-            storedLink.LinkType._linksAsType.Remove(storedLink);
-        if (storedLink.To is not null)
-            lock (storedLink.To._linksFrom)
-                storedLink.To._linksFrom.Remove(storedLink);
-
-        storedLink.Delete();
-    }
-
-    public Thought? GetTargetOfFirstLinkOfType(Thought linkType)
-    {
-        return LinksTo.FindFirst(x => x.LinkType == linkType)?.To;
-    }
-
-    public Thought? GetTargetOfFirstLinkOfType(string linkTypeLabel)
-    {
-        return LinksTo.FindFirst(x =>
-            string.Equals(x.LinkType?.Label, linkTypeLabel, StringComparison.OrdinalIgnoreCase))?.To;
-    }
-    public Thought? GetSourceOfFirstLinkOfType(string linkTypeLabel)
-    {
-        return LinksFrom.FindFirst(x =>
-            string.Equals(x.LinkType?.Label, linkTypeLabel, StringComparison.OrdinalIgnoreCase))?.From;
-    }
-    public Thought? GetTargetOfHighestWeightLinkOfType(string linkTypeLabel)
-    {
-        return LinksTo.OrderByDescending(x => x.Weight).ToList().FindFirst(x =>
-            string.Equals(x.LinkType?.Label, linkTypeLabel, StringComparison.OrdinalIgnoreCase))?.To;
-    }
-    private static bool LinkTypesMatch(Thought? a, Thought? b)
-    {
-        if (ReferenceEquals(a, b)) return true;
-        if (a is null || b is null) return false;
-        if (!ReferenceEquals(a.Store, b.Store)) return false;
-        return string.Equals(a.Label, b.Label, StringComparison.OrdinalIgnoreCase);
-    }
-
-    public Link? HasLink(Thought linkType, Thought? to = null)
-    {
-        lock (_linksTo)
-        {
-            foreach (Link r in _linksTo)
-            {
-                if (r.From == this && (r.To == to || to is null) && LinkTypesMatch(r.LinkType, linkType))
-                    return r;
-            }
-        }
-        return null;
-    }
-    /// <summary>
-    /// Finds a link matching the optional source/type/target criteria.
-    /// </summary>
-    public Link? HasLink(Thought? from, Thought? linkType, Thought? to)
-    {
-        if (from is null && linkType is null && to is null) return null;
-        foreach (Link r in LinksTo)
-            if ((from is null || r.From == from) &&
-                (linkType is null || r.LinkType == linkType) &&
-                (to is null || r.To == to)) return r;
-        return null;
-    }
-
-    /// <summary>
-    /// Adds a parent link ("is-a") if not already present.
-    /// </summary>
-    /// <param name="newParent">Parent to add.</param>
-    public Link? AddParent(Thought newParent)
-    {
-        if (newParent is null) return null;
-        if (!Parents.Contains(newParent))
-            return AddLink("is-a", newParent);
-        return LinksTo.FindFirst(x => x.To == newParent && x.LinkType == Store.Labeled("is-a"));
-    }
-
-    /// <summary>
-    /// Remove a parent from a Thought.
-    /// </summary>
-    /// <param name="t">Parent thought to remove.</param>
-    public void RemoveParent(string parentLabel)
-    {
-        Thought? t = Store.Labeled(parentLabel);
-        if (t is not null) RemoveParent(t);
-    }
-
-    public void RemoveParent(Thought? t)
-    {
-        if (t is null) return;
-        Link r = new(Store) { From = this, LinkType = Store.Labeled("is-a"), To = t };
-        t.RemoveLink(r);
-    }
-
-    /// <summary>
-    /// Remove a child link ("is-a") from this Thought.
-    /// </summary>
-    /// <param name="t">Child thought to remove.</param>
-    public void RemoveChild(Thought t)
-    {
-        Link r = new(Store) { From = t, LinkType = Store.Labeled("is-a"), To = this };
-        RemoveLink(r);
-    }
-
-    /// <summary>
-    /// Gets attributes linked via "hasAttribute" or "is".
-    /// </summary>
-    public List<Thought> GetAttributes()
-    {
-        List<Thought> retVal = new();
-        foreach (Link r in LinksTo)
-        {
-            if (r.LinkType?.Label != "hasAttribute" && r.LinkType?.Label != "is") continue;
-            if (r.To is not null)
-                retVal.Add(r.To);
-        }
-        return retVal;
-    }
-
-    /// <summary>
-    /// Determines whether this thought has the specified property, considering inheritance.
-    /// </summary>
-    /// <param name="t">Property thought to test.</param>
-    public bool HasProperty(string label)
-    {
-        Thought? t = Store.Labeled(label);
-        return t is not null && HasProperty(t);
-    }
-    public Thought AddProperty(Thought t)
-    {
-        if (t is not null && !HasProperty(t))
-        {
-            AddLink("hasProperty", t);
-        }
-        return t;
-    }
-
-    public bool HasProperty(Thought? t)  //with inheritance
-    {
-        if (t is null) return false;
-        if (LinksTo.FindFirst(x => x.LinkType?.Label == "hasProperty" && x.To == t) is not null) return true;
-
-        foreach (Thought t1 in Ancestors)
-            if (t1.LinksTo.FindFirst(x => x.LinkType?.Label == "hasProperty" && x.To == t) is not null) return true;
-        return false;
-    }
-
-    /// <summary>
-    /// Enumerate the closure starting from this Thought (root) using BFS over links and is-a children.
-    /// </summary>
-    public IEnumerable<Thought> EnumerateSubThoughts()
-    {
+        Thought? isA = Store.IsAType;
         // This is graph traversal, so distinct objects must remain distinct even
         // when Thought.Equals considers them structurally equivalent. In
         // particular, anonymous sequence values may be equal links that still
@@ -862,7 +557,7 @@ public partial class Thought
         }
 
         EnqueueIfNew(this);
-        foreach (var isaLink in this.LinksTo.Where(x => x.LinkType?.Label == "is-a"))
+        foreach (var isaLink in this.LinksTo.Where(x => x.LinkType == isA))
             yield return isaLink;
 
         while (q.Count > 0)
@@ -879,14 +574,14 @@ public partial class Thought
 
             if (t is SeqElement s)
             {
-                do { EnqueueIfNew(s); s = s.NXT as SeqElement; } while (s is not null);
+                for (SeqElement? e = s; e is not null; e = e.NXT) EnqueueIfNew(e);
             }
-            foreach (var isaLink in t.LinksFrom.Where(x => x.LinkType?.Label == "is-a"))
+            foreach (var isaLink in t.LinksFrom.Where(x => x.LinkType == isA))
             {
                 EnqueueIfNew(isaLink);
                 EnqueueIfNew(isaLink.From);
             }
-            foreach (var link in t.LinksTo.Where(x => x.LinkType?.Label != "is-a"))
+            foreach (var link in t.LinksTo.Where(x => x.LinkType != isA))
             {
                 EnqueueIfNew(link);
                 EnqueueIfNew(link.To);

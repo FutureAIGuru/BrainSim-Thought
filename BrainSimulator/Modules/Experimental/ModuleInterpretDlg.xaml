@@ -1,0 +1,32 @@
+<modules:ModuleBaseDlg x:Class="BrainSimulator.Modules.ModuleInterpretDlg"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:modules="clr-namespace:BrainSimulator.Modules"
+    Title="Interpret English" Width="680" Height="490" MinWidth="440" MinHeight="320" Background="DarkGray" ShowInTaskbar="False">
+    <Grid Margin="12,12,12,40" >
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Label Content="_English input (press Enter)" Target="{Binding ElementName=EnglishInput}"/>
+        <TextBox x:Name="EnglishInput" Grid.Row="1" Margin="0,3,0,8"
+                 Text="the black dog is chasing the cat" FontSize="16" KeyDown="EnglishInputKeyDown"/>
+        <DockPanel Grid.Row="2" LastChildFill="True">
+            <Button x:Name="UndoButton" Content="_Undo" DockPanel.Dock="Right" Padding="8,2"
+                    VerticalAlignment="Center" Click="UndoClick"
+                    ToolTip="Undo the most recent change to the UKS (a statement, with the words it taught, or an edit in another dialog)"/>
+            <Label Content="_Answer" Target="{Binding ElementName=Answer}"/>
+        </DockPanel>
+        <TextBox x:Name="Answer" Grid.Row="3" Margin="0,3,0,8" IsReadOnly="True" TextWrapping="Wrap"
+                 FontSize="16" FontWeight="SemiBold" AcceptsReturn="True" MaxHeight="96"
+                 VerticalScrollBarVisibility="Auto"/>
+        <Label Content="_Details" Grid.Row="4" Target="{Binding ElementName=Output}"/>
+        <TextBox x:Name="Output" Grid.Row="5" Margin="0,3,0,0" IsReadOnly="True" TextWrapping="Wrap" FontSize="16"
+                 AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                 AutomationProperties.Name="Interpretation details"/>
+    </Grid>
+</modules:ModuleBaseDlg>

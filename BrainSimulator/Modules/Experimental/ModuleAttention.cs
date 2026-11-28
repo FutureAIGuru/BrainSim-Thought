@@ -127,7 +127,7 @@ public class ModuleAttention : ModuleBase
     private static Thought GetCellForThought(Thought t)
     {
         // Reverse of the "_mm:contains" link: object -> cell
-        return t?.LinksFrom.FindFirst(x => x.LinkType?.Label == "_mm:contains")?.From;
+        return t?.LinksFrom.FirstOrDefault(x => x.LinkType?.Label == "_mm:contains")?.From;
     }
 
     private void FireAttention()
@@ -163,12 +163,12 @@ public class ModuleAttention : ModuleBase
         ModuleMentalModel mm = GetMentalModel();
         if (mm is null) return null;
 
-        PruneAttentionQueue(DateTime.Now, mm);
+        PruneAttentionQueue(theUKS.Cycle, mm);
 
         var pool = new List<(Thought item, Thought target, double weight)>();
         foreach (var (item, target) in EnumerateQueueItems())
         {
-            float salience = ComputeSalience(target, mm, 0, item.LastFiredTime);
+            float salience = ComputeSalience(target, mm, 0, item.LastFiredCycle);
             item.Weight = salience;
             double adjusted = salience;
             if (_lastFocus == target) adjusted *= SameTargetPenalty;
@@ -206,23 +206,21 @@ public class ModuleAttention : ModuleBase
             item.AddLink(_ltQueued, t);
         }
 
-        item.LastFiredTime = DateTime.Now;
-        item.Weight = ComputeSalience(t, mm, surprise, item.LastFiredTime);
+        item.LastFiredCycle = theUKS.Cycle;
+        item.Weight = ComputeSalience(t, mm, surprise, item.LastFiredCycle);
         return item;
     }
 
-    private void PruneAttentionQueue(DateTime now, ModuleMentalModel mm)
+    private void PruneAttentionQueue(long now, ModuleMentalModel mm)
     {
         EnsureLinkTypes();
         foreach (var (item, target) in EnumerateQueueItems().ToList())
         {
-            bool expired =
-                target.TimeToLive != TimeSpan.MaxValue &&
-                target.LastFiredTime + target.TimeToLive < now;
+            bool expired = target.TimeToLive == 0; // its time ran out and the UKS deleted it
 
-            double sal = ComputeSalience(target, mm, 0, item.LastFiredTime);
+            double sal = ComputeSalience(target, mm, 0, item.LastFiredCycle);
             bool tooLow = sal < SalienceFloor;
-            bool stale = (now - item.LastFiredTime).TotalSeconds > AttentionStaleSeconds;
+            bool stale = now - item.LastFiredCycle > AttentionStaleSeconds * UKS.UKS.CyclesPerSecond;
 
             if (expired || tooLow || stale)
                 RemoveQueueItem(item);
@@ -240,7 +238,7 @@ public class ModuleAttention : ModuleBase
         foreach (var link in _queueRoot.LinksTo.Where(x => x.LinkType == _ltQueued))
         {
             Thought item = link.To;
-            Thought target = item?.LinksTo.FindFirst(x => x.LinkType == _ltQueued)?.To;
+            Thought target = item?.LinksTo.FirstOrDefault(x => x.LinkType == _ltQueued)?.To;
             if (item is null || target is null) continue;
             yield return (item, target);
         }
@@ -258,12 +256,12 @@ public class ModuleAttention : ModuleBase
     private void RemoveQueueItem(Thought item)
     {
         if (item is null) return;
-        foreach (var l in _queueRoot.LinksToWriteable.Where(x => x.To == item && x.LinkType == _ltQueued).ToList())
+        foreach (var l in _queueRoot.LinksTo.Where(x => x.To == item && x.LinkType == _ltQueued).ToList())
             _queueRoot.RemoveLink(l);
         item.Delete();
     }
 
-    private float ComputeSalience(Thought t, ModuleMentalModel mm, double surprise, DateTime lastSeen)
+    private float ComputeSalience(Thought t, ModuleMentalModel mm, double surprise, long lastSeenCycle)
     {
         return .5f;
     }
@@ -294,8 +292,8 @@ public class ModuleAttention : ModuleBase
         foreach (var link in _predRoot.LinksTo.Where(x => x.LinkType == _ltPredItem).ToList())
         {
             Thought pred = link.To;
-            Thought next = pred?.LinksTo.FindFirst(x => x.LinkType == _ltPredTo)?.To;
-            Thought src = pred?.LinksTo.FindFirst(x => x.LinkType == _ltPredFrom)?.To;
+            Thought next = pred?.LinksTo.FirstOrDefault(x => x.LinkType == _ltPredTo)?.To;
+            Thought src = pred?.LinksTo.FirstOrDefault(x => x.LinkType == _ltPredFrom)?.To;
             if (next == focus && src is SeqElement se)
                 yield return (se, next);
         }
@@ -307,7 +305,7 @@ public class ModuleAttention : ModuleBase
         foreach (var link in _predRoot.LinksTo.Where(x => x.LinkType == _ltPredItem))
         {
             Thought pred = link.To;
-            Thought next = pred?.LinksTo.FindFirst(x => x.LinkType == _ltPredTo)?.To;
+            Thought next = pred?.LinksTo.FirstOrDefault(x => x.LinkType == _ltPredTo)?.To;
             if (next is not null) yield return next;
         }
     }

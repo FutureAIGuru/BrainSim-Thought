@@ -15,6 +15,7 @@ using BrainSimulator.Modules;
 using System.IO;
 using UKS;
 using Xunit;
+using UKS.Helpers;
 
 namespace UKS.Tests;
 
@@ -25,10 +26,8 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
 
     public ModuleAlgorithmTests(AlgorithmXmlFixture fixture)
     {
-        uks = new UKS(clear: true);
+        uks = new UKS();
         uks.CreateInitialStructure();
-        UKS.theUKS = uks;
-        Thought.ClearRecentlyFiredQueue();
 
         module = new ModuleAlgorithm();
         module.theUKS = uks;
@@ -40,7 +39,7 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
             throw new FileNotFoundException($"Algorithm.xml not found at {xmlPath}");
         }
 
-        uks.LoadUKSfromXMLFile(xmlPath);
+        uks.LoadXml(xmlPath);
     }
 
     private static string FindRepositoryRoot()

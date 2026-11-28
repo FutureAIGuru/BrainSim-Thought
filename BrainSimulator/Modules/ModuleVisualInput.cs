@@ -14,6 +14,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using UKS;
+using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
 
@@ -81,11 +82,11 @@ public class ModuleVisualInput : ModuleBase
     public static string ImageLabel { get; set; } = "Image";
     public static string HasImageLabel { get; set; } = "hasImage";
 
-    public TimeSpan PresentationLifetime { get; set; } = TimeSpan.FromSeconds(10);
+    public long PresentationLifetime { get; set; } = 10 * UKS.UKS.CyclesPerSecond;
     public double LessonStepIntervalSeconds { get; set; } = 0.1;
 
     public string AnonymousObjectPrefix { get; set; } = "O";
-    public TimeSpan ImaginationLifetime { get; set; } = TimeSpan.FromSeconds(10);
+    public long ImaginationLifetime { get; set; } = 10 * UKS.UKS.CyclesPerSecond;
     public ISet<string> BlockedMeaningLabels => ModuleText.BlockedMeaningLabels;
     private static string SubjectHeader => "# subject:";
     private readonly List<LessonEvent> _lessonEvents = new();
@@ -1048,7 +1049,7 @@ public class ModuleVisualInput : ModuleBase
         if (objectRoot is null || observation.Attributes.Count == 0)
             return null;
 
-        Thought query = new();
+        Thought query = new(theUKS);
         foreach (ObservationAttribute attribute in observation.Attributes)
         {
             Thought linkType = GetOrCreateLinkType(attribute.LinkTypeLabel);
@@ -1064,7 +1065,7 @@ public class ModuleVisualInput : ModuleBase
                 .SearchByAttributes(query, objectRoot))
             {
                 if (!IsAnonymousObject(candidate)) continue;
-                List<Link> candidateAttributes = theUKS.GetAttributes(candidate);
+                List<Link> candidateAttributes = theUKS.GetAttributes(candidate).ToList();
                 bool allMatch = query.LinksTo.All(queryLink =>
                     candidateAttributes.Any(candidateLink =>
                         candidateLink.LinkType == queryLink.LinkType &&
@@ -1093,7 +1094,7 @@ public class ModuleVisualInput : ModuleBase
             if (imageLink is not null) imageLink.Weight = 1;
         }
 
-        List<Link> availableAttributes = theUKS.GetAttributes(subject);
+        List<Link> availableAttributes = theUKS.GetAttributes(subject).ToList();
         foreach (ObservationAttribute attribute in observation.Attributes)
         {
             Thought linkType = GetOrCreateLinkType(attribute.LinkTypeLabel);
@@ -1121,7 +1122,8 @@ public class ModuleVisualInput : ModuleBase
 
     private string GetNextAnonymousObjectLabel()
     {
-        int highest = theUKS.AtomicThoughts
+        // Anonymous objects are made under Object (and may later join its subclasses).
+        int highest = (theUKS.Labeled("Object")?.Descendants ?? Enumerable.Empty<Thought>())
             .Where(IsAnonymousObject)
             .Select(thought => int.TryParse(
                     thought.Label[AnonymousObjectPrefix.Length..],
@@ -1146,7 +1148,7 @@ public class ModuleVisualInput : ModuleBase
     private List<Thought> GetMeaningCandidates(ModuleMentalModel mentalModel)
     {
         return mentalModel.GetAttendedContents()
-            .SelectMany(thought => thought.AncestorsWithSelf)
+            .SelectMany(thought => thought.AncestorsWithSelf())
             .Where(thought => thought is not null &&
                 !BlockedMeaningLabels.Contains(thought.Label))
             .Distinct()
@@ -1222,9 +1224,9 @@ public class ModuleVisualInput : ModuleBase
 
                 meaning = word.AddLink(means, candidate);
                 if (meaning is null) continue;
-                meaning.isPlastic = true;
-                meaning.maxWeight = Math.Max(MeaningMaximumWeight, 0.01f);
-                meaning.Weight = Math.Clamp(MeaningInitialWeight, 0, meaning.maxWeight);
+                meaning.IsPlastic = true;
+                meaning.MaxWeight = Math.Max(MeaningMaximumWeight, 0.01f);
+                meaning.Weight = Math.Clamp(MeaningInitialWeight, 0, meaning.MaxWeight);
                 meaning.Fire();
                 newLinks.Add(meaning);
             }
@@ -1243,7 +1245,7 @@ public class ModuleVisualInput : ModuleBase
                     if (!siblings.Contains(t2)) siblings.Add(t2);
             }
         }
-        List<Link> plasticMeanings = siblings.SelectMany(thought => thought.LinksTo).Where(link => link.LinkType == means && link.isPlastic).ToList();
+        List<Link> plasticMeanings = siblings.SelectMany(thought => thought.LinksTo).Where(link => link.LinkType == means && link.IsPlastic).ToList();
 
         //Now update the weights.
         foreach (Link meaning in plasticMeanings)
@@ -1260,11 +1262,11 @@ public class ModuleVisualInput : ModuleBase
             {
                 if (!newLinks.Contains(meaning))
                 {
-                    meaning.maxWeight = Math.Max(MeaningMaximumWeight, 0.01f);
+                    meaning.MaxWeight = Math.Max(MeaningMaximumWeight, 0.01f);
                     meaning.Weight = Math.Clamp(
                         meaning.Weight + Math.Max(0, MeaningReinforcement),
                         0,
-                        meaning.maxWeight);
+                        meaning.MaxWeight);
                     meaning.Fire();
                     changesCount++;
                 }
