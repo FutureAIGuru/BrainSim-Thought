@@ -55,15 +55,14 @@ public static class GraphSnapshot
         var chains = new List<(List<Thought> Elements, Thought? CycleTo)>();
         foreach (var start in nodes.ToArray())
         {
-            if (ValueLink(start) is null) continue;
+            if (SequenceCell.ValueLink(start) is null) continue;
             var chain = new List<Thought>();
             var visited = new HashSet<Thought>(ReferenceEqualityComparer.Instance);
             Thought? current = start;
             while (current is not null && visited.Add(current))
             {
                 chain.Add(current); nodes.Add(current);
-                var next = current.LinksTo.FirstOrDefault(link => link.LinkType is not null && link.To is not null &&
-                    ReferenceEquals(link.LinkType, current.Store.Labeled("NXT")));
+                var next = SequenceCell.NextLink(current);
                 if (next is null) { current = null; break; }
                 links.Add(next); sequenceLinks.Add(next);
                 current = next.To;
@@ -80,7 +79,7 @@ public static class GraphSnapshot
         }).ToList();
         if (sequenceValues)
             foreach (var cell in chains.SelectMany(chain => chain.Elements))
-                foreach (var value in cell.LinksTo.Where(link => link.LinkType == cell.Store.Labeled("VLU") && link.To is not null))
+                foreach (var value in SequenceCell.ValueLinks(cell))
                 { links.Add(value); nodes.Add(value.To!); }
 
         // Links, then the structural edges from each link node to its source, type and target.
@@ -110,14 +109,14 @@ public static class GraphSnapshot
             ["roots"] = roots.Select(Id).ToArray(),
             ["nodes"] = nodes.Select(thought =>
             {
-                var value = ValueLink(thought)?.To;
+                var value = SequenceCell.Value(thought);
                 return new
                 {
                     id = Id(thought), label = LabelOf(thought), isRelationship = thought is Link,
                     isEvent = IsArchivedEvent(thought), isEventCell = IsArchivedEvent(value),
                     weight = thought is Link relationship && float.IsFinite(relationship.Weight) ? (float?)relationship.Weight : null,
                     showSequenceCellLabel = sequenceValues && value is not null,
-                    sequenceValues = thought.LinksTo.Where(link => link.LinkType == thought.Store.Labeled("VLU") && link.To is not null)
+                    sequenceValues = SequenceCell.ValueLinks(thought)
                         .Select(link => new { id = Id(link.To!), label = LabelOf(link.To!), metadata = link.To!.HasProperty("isSequenceMetadata") }).ToArray(),
                     sequenceValue = value is not null
                         ? new { id = Id(value), label = LabelOf(value), isRelationship = value is Link } : null
@@ -141,8 +140,4 @@ public static class GraphSnapshot
     private static string LabelOf(Thought thought) => thought is Link
         ? StatementInputParser.Format(thought)
         : !string.IsNullOrEmpty(thought.Label) ? thought.Label : "(unnamed Thought)";
-
-    /// <summary>A sequence cell's value link (VLU, excluding metadata such as a delay), or null if it isn't a cell.</summary>
-    private static Link? ValueLink(Thought thought) => thought.LinksTo.FirstOrDefault(link =>
-        link.LinkType is not null && link.To is not null && ReferenceEquals(link.LinkType, thought.Store.Labeled("VLU")) && !link.To.HasProperty("isSequenceMetadata"));
 }

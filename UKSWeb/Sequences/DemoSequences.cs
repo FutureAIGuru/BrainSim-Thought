@@ -43,11 +43,17 @@ public static class DemoSequences
     public static List<Thought> Cells(Thought first)
     {
         var cells = new List<Thought>(); var seen = new HashSet<Thought>(ReferenceEqualityComparer.Instance);
-        for (Thought? cell = first; cell is not null && seen.Add(cell) && cells.Count < 256;
-            cell = cell.LinksTo.FirstOrDefault(link => link.LinkType == cell.Store.Labeled("NXT"))?.To)
+        for (Thought? cell = first; cell is not null && seen.Add(cell) && cells.Count < 256; cell = SequenceCell.Next(cell))
             cells.Add(cell);
         return cells;
     }
+
+    /// <summary>The first cell of a remembered sequence of <paramref name="kind"/>, or null if <paramref name="owner"/> has none.</summary>
+    public static Thought? FirstCell(Thought owner, string kind) =>
+        owner.LinksTo.FirstOrDefault(link => link.LinkType == owner.Store.Labeled(SequenceVocabulary.LinkType(kind)))?.To;
+
+    /// <summary>The cells' values (labels), for comparing a stored sequence with a request.</summary>
+    public static IEnumerable<string?> Values(IEnumerable<Thought> cells) => cells.Select(cell => SequenceCell.Value(cell)?.Label);
 
     /// <summary>
     /// The browser's view of a stored sequence: owner, first cell, and each cell's value, delay
@@ -55,12 +61,11 @@ public static class DemoSequences
     /// </summary>
     public static object Describe(Thought owner, string kind)
     {
-        var first = owner.LinksTo.First(link => link.LinkType == owner.Store.Labeled(SequenceVocabulary.LinkType(kind))).To!;
+        var first = FirstCell(owner, kind)!;
         return new { id = GraphSnapshot.Id(owner), label = owner.Label, startId = GraphSnapshot.Id(first), kind,
             cells = Cells(first).Select(cell => new {
-                id = GraphSnapshot.Id(cell), label = cell.Label, value = cell.LinksTo.FirstOrDefault(link => link.LinkType == cell.Store.Labeled("VLU") && link.To?.HasProperty("isSequenceMetadata") != true)?.To?.Label,
-                delay = cell.LinksTo.FirstOrDefault(link => link.LinkType == cell.Store.Labeled("VLU") && link.To?.HasAncestor(cell.Store.Labeled("duration")) == true)?.To?.Value is int units ? units : 1,
-                nextId = cell.LinksTo.FirstOrDefault(link => link.LinkType == cell.Store.Labeled("NXT"))?.To?.Label
+                id = GraphSnapshot.Id(cell), label = cell.Label, value = SequenceCell.Value(cell)?.Label,
+                delay = SequenceCell.Delay(cell), nextId = SequenceCell.Next(cell)?.Label
             }).ToArray() };
     }
 }

@@ -1,6 +1,9 @@
 // Saving part of a sandbox as a UKS text file, and merging a text file into it.
 namespace UKSWeb;
 
+/// <summary>A text file to import: its whole content.</summary>
+public record TextImportInput(string? Content);
+
 public static class TextFileEndpoints
 {
     /// <summary>The text file for <paramref name="root"/> and what it contains, with a safe file name.</summary>
@@ -23,19 +26,15 @@ public static class TextFileEndpoints
     }
 
     /// <summary>
-    /// Merges <c>{"content": "..."}</c> into the sandbox. The file is checked first
-    /// (<see cref="TextFileCheck"/>). A file that fails partway is undone (<see cref="UKS.UKS.TryChange"/>).
+    /// Merges a text file into the sandbox. The file is checked first (<see cref="TextFileCheck"/>).
+    /// A file that fails partway is undone (<see cref="UKS.UKS.TryChange"/>). The request may be twice
+    /// the file limit, since JSON escaping can lengthen the text.
     /// </summary>
-    internal static async Task<IResult> Import(HttpContext context, Sandbox sandbox, SandboxSettings settings)
+    [Microsoft.AspNetCore.Mvc.RequestSizeLimit(2 * TextFileCheck.MaxBytes)]
+    internal static async Task<IResult> Import(TextImportInput input, Sandbox sandbox, SandboxSettings settings)
     {
-        var size = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
-        if (size is not null && !size.IsReadOnly) size.MaxRequestBodySize = 2 * TextFileCheck.MaxBytes;
-        JsonElement input;
-        try { input = await JsonSerializer.DeserializeAsync<JsonElement>(context.Request.Body); }
-        catch (JsonException) { return Results.BadRequest(new { error = "Choose a UKS text file." }); }
-        if (input.ValueKind != JsonValueKind.Object || !input.TryGetProperty("content", out var contentJson) || contentJson.ValueKind != JsonValueKind.String)
-            return Results.BadRequest(new { error = "Choose a UKS text file." });
-        var content = contentJson.GetString()!.TrimStart('﻿');
+        if (input.Content is null) return Results.BadRequest(new { error = "Choose a UKS text file." });
+        var content = input.Content.TrimStart('\uFEFF');
         if (TextFileCheck.Problem(content) is string problem) return Results.BadRequest(new { error = problem });
         var path = Path.GetTempFileName();
         try
