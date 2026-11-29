@@ -1,6 +1,19 @@
 // Storing and reading the sequence lab's remembered sequences.
 namespace UKSWeb;
 
+/// <summary>A remembered sequence as the sequence lab shows it.</summary>
+/// <param name="Id">The owner's ID: the Thought that names the sequence.</param>
+/// <param name="StartId">The first cell's ID.</param>
+/// <param name="Kind">word, colors or music.</param>
+/// <param name="Cells">The cells in order (at most 256; a cycle stops at the repeat).</param>
+public record SequenceDescription(string Id, string Label, string StartId, string Kind, SequenceCellInfo[] Cells);
+
+/// <summary>One cell of a remembered sequence.</summary>
+/// <param name="Value">The value's label (a character such as <c>c:A</c>, a color or a note).</param>
+/// <param name="Delay">How long it lasts, in quarter seconds (1 if not given).</param>
+/// <param name="NextId">The next cell's ID, or null at the end.</param>
+public record SequenceCellInfo(string Id, string Label, string? Value, int Delay, string? NextId);
+
 public static class DemoSequences
 {
     /// <summary>
@@ -59,13 +72,11 @@ public static class DemoSequences
     /// The browser's view of a stored sequence: owner, first cell, and each cell's value, delay
     /// (default 1) and next cell.
     /// </summary>
-    public static object Describe(Thought owner, string kind)
+    public static SequenceDescription Describe(Thought owner, string kind)
     {
         var first = FirstCell(owner, kind)!;
-        return new { id = GraphSnapshot.Id(owner), label = owner.Label, startId = GraphSnapshot.Id(first), kind,
-            cells = Cells(first).Select(cell => new {
-                id = GraphSnapshot.Id(cell), label = cell.Label, value = SequenceCell.Value(cell)?.Label,
-                delay = SequenceCell.Delay(cell), nextId = SequenceCell.Next(cell)?.Label
-            }).ToArray() };
+        return new SequenceDescription(GraphSnapshot.Id(owner), owner.Label, GraphSnapshot.Id(first), kind,
+            Cells(first).Select(cell => new SequenceCellInfo(GraphSnapshot.Id(cell), cell.Label, SequenceCell.Value(cell)?.Label,
+                SequenceCell.Delay(cell), SequenceCell.Next(cell)?.Label)).ToArray());
     }
 }

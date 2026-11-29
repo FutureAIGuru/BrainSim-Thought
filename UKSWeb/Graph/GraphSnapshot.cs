@@ -2,6 +2,45 @@
 // and sequences laid out as rows.
 namespace UKSWeb;
 
+/// <summary>What the 3D graph draws for some starting Thoughts.</summary>
+/// <param name="Root">The first starting Thought, or null if there are none.</param>
+/// <param name="Roots">The starting Thoughts.</param>
+/// <param name="Nodes">Every Thought shown.</param>
+/// <param name="Links">Every edge: stored links, and the structural edges from a link shown as a node to its parts.</param>
+/// <param name="Sequences">Sequences found among the nodes, drawn as rows.</param>
+public record GraphPacket(string? Root, string[] Roots, GraphNode[] Nodes, GraphLink[] Links, GraphSequence[] Sequences);
+
+/// <summary>A Thought in the graph.</summary>
+/// <param name="Id">Its label (<see cref="GraphSnapshot.Id"/>).</param>
+/// <param name="Label">Its caption: the label, or for a link what it says in bracket notation.</param>
+/// <param name="IsRelationship">It is a link.</param>
+/// <param name="IsEvent">It is a value displaced into a history.</param>
+/// <param name="IsEventCell">It is a cell of a history sequence.</param>
+/// <param name="Weight">A link's weight, if finite.</param>
+/// <param name="ShowSequenceCellLabel">Sequence values were requested and it is a sequence cell.</param>
+/// <param name="SequenceValues">All its VLU values, metadata (such as a delay) marked.</param>
+/// <param name="SequenceValue">Its value as a sequence cell (not metadata), or null.</param>
+public record GraphNode(string Id, string Label, bool IsRelationship, bool IsEvent, bool IsEventCell, float? Weight,
+    bool ShowSequenceCellLabel, GraphCellValue[] SequenceValues, GraphCellValueRef? SequenceValue);
+
+/// <summary>One VLU value of a sequence cell.</summary>
+public record GraphCellValue(string Id, string Label, bool Metadata);
+
+/// <summary>A sequence cell's value.</summary>
+public record GraphCellValueRef(string Id, string Label, bool IsRelationship);
+
+/// <summary>An edge in the graph. <c>source</c>/<c>target</c> are the names the 3D graph library expects.</summary>
+/// <param name="Id">The link's label, or for a structural edge a generated ID.</param>
+/// <param name="Type">The link type's label, or for a structural edge the part: source, relationship type, target.</param>
+/// <param name="Structural">An edge from a link shown as a node to one of its parts.</param>
+/// <param name="Sequence">An NXT link between cells of a sequence row.</param>
+public record GraphLink(string Id, string Source, string Target, string Type, bool Structural, bool Sequence, float? Weight);
+
+/// <summary>A sequence drawn as a row.</summary>
+/// <param name="Elements">The cells in order.</param>
+/// <param name="CycleTo">The cell the last one returns to, if the sequence is a cycle.</param>
+public record GraphSequence(string Id, string[] Elements, string? CycleTo);
+
 public static class GraphSnapshot
 {
     /// <summary>
@@ -16,8 +55,7 @@ public static class GraphSnapshot
     /// <param name="starts">The roots. Duplicates are ignored.</param>
     /// <param name="expand">Include each root's links in both directions (and a link root's parts).</param>
     /// <param name="sequenceValues">Include the values (VLU targets) of the sequence cells shown.</param>
-    /// <returns><c>root</c>, <c>roots</c>, <c>nodes</c>, <c>links</c>, <c>sequences</c>.</returns>
-    public static Dictionary<string, object?> Build(IReadOnlyList<Thought> starts, bool expand, bool sequenceValues)
+    public static GraphPacket Build(IReadOnlyList<Thought> starts, bool expand, bool sequenceValues)
     {
         var roots = starts.Distinct(ReferenceEqualityComparer.Instance).Cast<Thought>().ToArray();
         var nodes = new HashSet<Thought>(roots, ReferenceEqualityComparer.Instance);
@@ -83,12 +121,9 @@ public static class GraphSnapshot
                 { links.Add(value); nodes.Add(value.To!); }
 
         // Links, then the structural edges from each link node to its source, type and target.
-        var displayedLinks = links.Select(link => new
-        {
-            id = Id(link), source = Id(link.From!), target = Id(link.To!),
-            type = link.LinkType!.Label, structural = false, sequence = sequenceLinks.Contains(link),
-            weight = float.IsFinite(link.Weight) ? (float?)link.Weight : null
-        }).ToList();
+        var displayedLinks = links.Select(link => new GraphLink(Id(link), Id(link.From!), Id(link.To!),
+            link.LinkType!.Label, Structural: false, Sequence: sequenceLinks.Contains(link),
+            float.IsFinite(link.Weight) ? link.Weight : null)).ToList();
         foreach (var relationship in relationshipParts)
         {
             var relationshipId = Id(relationship);
@@ -97,38 +132,29 @@ public static class GraphSnapshot
             {
                 if (part.Thought is null) continue;
                 nodes.Add(part.Thought);
-                displayedLinks.Add(new { id = $"\0part:{relationshipId}:{part.Role}",
-                    source = part.Role == "target" ? relationshipId : Id(part.Thought),
-                    target = part.Role == "target" ? Id(part.Thought) : relationshipId,
-                    type = part.Role, structural = true, sequence = false, weight = (float?)null });
+                displayedLinks.Add(new GraphLink($"\0part:{relationshipId}:{part.Role}",
+                    part.Role == "target" ? relationshipId : Id(part.Thought),
+                    part.Role == "target" ? Id(part.Thought) : relationshipId,
+                    part.Role, Structural: true, Sequence: false, Weight: null));
             }
         }
-        return new Dictionary<string, object?>
-        {
-            ["root"] = roots.Length == 0 ? null : Id(roots[0]),
-            ["roots"] = roots.Select(Id).ToArray(),
-            ["nodes"] = nodes.Select(thought =>
+        return new GraphPacket(
+            roots.Length == 0 ? null : Id(roots[0]),
+            roots.Select(Id).ToArray(),
+            nodes.Select(thought =>
             {
                 var value = SequenceCell.Value(thought);
-                return new
-                {
-                    id = Id(thought), label = LabelOf(thought), isRelationship = thought is Link,
-                    isEvent = IsArchivedEvent(thought), isEventCell = IsArchivedEvent(value),
-                    weight = thought is Link relationship && float.IsFinite(relationship.Weight) ? (float?)relationship.Weight : null,
-                    showSequenceCellLabel = sequenceValues && value is not null,
-                    sequenceValues = SequenceCell.ValueLinks(thought)
-                        .Select(link => new { id = Id(link.To!), label = LabelOf(link.To!), metadata = link.To!.HasProperty("isSequenceMetadata") }).ToArray(),
-                    sequenceValue = value is not null
-                        ? new { id = Id(value), label = LabelOf(value), isRelationship = value is Link } : null
-                };
+                return new GraphNode(Id(thought), LabelOf(thought), thought is Link,
+                    IsArchivedEvent(thought), IsArchivedEvent(value),
+                    thought is Link relationship && float.IsFinite(relationship.Weight) ? relationship.Weight : null,
+                    sequenceValues && value is not null,
+                    SequenceCell.ValueLinks(thought)
+                        .Select(link => new GraphCellValue(Id(link.To!), LabelOf(link.To!), link.To!.HasProperty("isSequenceMetadata"))).ToArray(),
+                    value is not null ? new GraphCellValueRef(Id(value), LabelOf(value), value is Link) : null);
             }).ToArray(),
-            ["links"] = displayedLinks.ToArray(),
-            ["sequences"] = chains.Select(chain => new
-            {
-                id = Id(chain.Elements[0]), elements = chain.Elements.Select(Id).ToArray(),
-                cycleTo = chain.CycleTo is null ? null : Id(chain.CycleTo)
-            }).ToArray()
-        };
+            displayedLinks.ToArray(),
+            chains.Select(chain => new GraphSequence(Id(chain.Elements[0]), chain.Elements.Select(Id).ToArray(),
+                chain.CycleTo is null ? null : Id(chain.CycleTo))).ToArray());
     }
 
     /// <summary>A displaced value from a history: a link whose type is historical or that has an end time.</summary>

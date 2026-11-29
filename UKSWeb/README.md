@@ -227,6 +227,8 @@ The allowance is approximate: it is checked before each addition, so the additio
 
 ## Service interface
 
+The complete reference for every endpoint, its parameters, and its responses is generated from the code: open `/scalar` on a running server (for example `http://localhost:5000/scalar`). The OpenAPI description it reads is at `/openapi/v1.json`, for tools that generate clients. Both are available in production. The viewer's script is served by this host (no CDN), telemetry is off, and "Try it" requests go directly to this host, never through Scalar's proxy. The notes below explain the design.
+
 `POST /api/sandboxes?demo=dogs` creates an XML-loaded sandbox; omit `demo` for standard initialization. Returns `id`, `demo`, `thoughtLimit`, `idleTimeoutMinutes`, and `hasChanges`. Creation is explicit; reading pages or existing sandbox metadata never calls this operation when a session key is supplied.
 
 `GET /api/sandbox?session=<key>` returns `id`, `demo`, `thoughtLimit`, `idleTimeoutMinutes`, and `hasChanges`. Unknown or expired keys return HTTP 404 with `code: "sandbox_unavailable"`. `GET /api/demos` returns the public XML catalog.

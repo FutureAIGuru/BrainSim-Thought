@@ -6,7 +6,25 @@ public static class SandboxSessionMiddleware
     private sealed class RequiresSandbox;
 
     /// <summary>Marks the endpoints of <paramref name="group"/> as needing a session.</summary>
-    public static RouteGroupBuilder RequireSandbox(this RouteGroupBuilder group) => group.WithMetadata(new RequiresSandbox());
+    public static RouteGroupBuilder RequireSandbox(this RouteGroupBuilder group) =>
+        group.WithMetadata(new RequiresSandbox(), new ProducesResponseTypeMetadata(StatusCodes.Status404NotFound, typeof(ApiError), ["application/json"]));
+
+    /// <summary>Documents the <c>?session=</c> parameter on every endpoint that needs a session.</summary>
+    public static Microsoft.AspNetCore.OpenApi.OpenApiOptions DocumentSandboxSessions(this Microsoft.AspNetCore.OpenApi.OpenApiOptions options) =>
+        options.AddOperationTransformer((operation, context, _) =>
+        {
+            if (context.Description.ActionDescriptor.EndpointMetadata.OfType<RequiresSandbox>().Any())
+            {
+                operation.Parameters ??= new List<Microsoft.OpenApi.IOpenApiParameter>();
+                operation.Parameters.Insert(0, new Microsoft.OpenApi.OpenApiParameter
+                {
+                    Name = "session", In = Microsoft.OpenApi.ParameterLocation.Query, Required = true,
+                    Description = "The sandbox's session ID (the id from POST /api/sandboxes). Unknown or expired: 404 with code sandbox_unavailable.",
+                    Schema = new Microsoft.OpenApi.OpenApiSchema { Type = Microsoft.OpenApi.JsonSchemaType.String }
+                });
+            }
+            return Task.CompletedTask;
+        });
 
     /// <summary>
     /// A request to an endpoint marked with <see cref="RequireSandbox"/> must carry <c>?session=ID</c> of
@@ -28,7 +46,7 @@ public static class SandboxSessionMiddleware
         if (!sandboxes.TryGet(id, out var sandbox))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
-            await context.Response.WriteAsJsonAsync(new { error = "This demo has expired or is unavailable after a server restart. Choose an XML file to start again.", code = "sandbox_unavailable" });
+            await context.Response.WriteAsJsonAsync(new ApiError("This demo has expired or is unavailable after a server restart. Choose an XML file to start again.", Code: "sandbox_unavailable"));
             return;
         }
         var isActivity = (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)) ||
@@ -36,7 +54,7 @@ public static class SandboxSessionMiddleware
         if (!sandboxes.TryBeginRequest(sandbox, isActivity))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
-            await context.Response.WriteAsJsonAsync(new { error = "This demo has expired. Choose an XML file to start again.", code = "sandbox_unavailable" });
+            await context.Response.WriteAsJsonAsync(new ApiError("This demo has expired. Choose an XML file to start again.", Code: "sandbox_unavailable"));
             return;
         }
         context.Items[typeof(Sandbox)] = sandbox;

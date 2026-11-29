@@ -3,11 +3,16 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- The /// comments become the API documentation (OpenAPI). Not every member or parameter needs one. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.10" />
+    <PackageReference Include="Microsoft.OpenApi" Version="2.13.1" />
+    <PackageReference Include="Scalar.AspNetCore" Version="3.3.0" />
     <ProjectReference Include="..\UKS\UKS.csproj" />
     <PackageReference Include="Pluralize.NET" Version="1.0.2" />
-    <Content Include="..\BrainSimulator\UKSContent\*.xml" Link="Demos\%(Filename)%(Extension)"
-             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\BrainSimulator\UKSContent\*.xml" Link="Demos\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

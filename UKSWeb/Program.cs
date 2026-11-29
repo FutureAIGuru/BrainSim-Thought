@@ -3,7 +3,9 @@
 // A sandbox starts from an XML demo or the standard initial structure, may add at most
 // about ThoughtLimitPerUser Thoughts and links (checked before each change), and is discarded
 // after SandboxIdleMinutes without activity. The pages are static files in wwwroot; every /api
-// endpoint is listed below, and its handler is in Endpoints/.
+// endpoint is listed below, and its handler is in Endpoints/. The API's documentation, generated
+// from the handlers' /// comments, is at /scalar (the OpenAPI description at /openapi/v1.json).
+using Scalar.AspNetCore;
 using UKSWeb;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -11,6 +13,7 @@ builder.Services.AddSingleton(SandboxSettings.From(builder.Configuration));
 builder.Services.AddSingleton(DemoCatalog.Load(builder.Configuration, builder.Environment.ContentRootPath));
 builder.Services.AddSingleton<SandboxRegistry>();
 builder.Services.AddHostedService<SandboxCleanupService>();
+builder.Services.AddOpenApi(options => options.DocumentSandboxSessions());
 var app = builder.Build();
 
 // Pages and scripts are revalidated on every load, so a deployment takes effect at once.
@@ -26,6 +29,15 @@ app.UseStaticFiles(new StaticFileOptions
 });
 app.UseRouting();
 app.UseSandboxSessions();
+
+// The API's documentation.
+app.MapOpenApi();                 // /openapi/v1.json
+app.MapScalarApiReference(options =>   // /scalar; its script is served from here, not a CDN
+{
+    options.Title = "UKSWeb API";
+    options.Telemetry = false;        // no reports to Scalar
+    options.ProxyUrl = "";            // "Try it" requests go straight to this server, never through Scalar's proxy
+});
 
 // ---- The web API
 

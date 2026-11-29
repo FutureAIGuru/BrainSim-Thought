@@ -17,9 +17,7 @@ public static class Quota
         AddedSoFar(sandbox) >= settings.ThoughtLimit ? LimitReached(settings) : null;
 
     /// <summary>The response once the limit is reached.</summary>
-    private static IResult LimitReached(SandboxSettings settings) => Results.Json(new
-    {
-        error = $"This demo is limited to {settings.ThoughtLimit} added Thoughts, including relationships. Delete some content before adding more.",
-        limit = settings.ThoughtLimit
-    }, statusCode: StatusCodes.Status409Conflict);
+    private static IResult LimitReached(SandboxSettings settings) => Results.Json(new ApiError(
+        $"This demo is limited to {settings.ThoughtLimit} added Thoughts, including relationships. Delete some content before adding more.",
+        Limit: settings.ThoughtLimit), statusCode: StatusCodes.Status409Conflict);
 }
