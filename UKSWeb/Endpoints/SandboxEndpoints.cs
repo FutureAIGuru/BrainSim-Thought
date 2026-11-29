@@ -40,11 +40,9 @@ public static class SandboxEndpoints
     }
 
     /// <summary>The session's sandbox: its demo, limits, and whether it has been changed. Also the keepalive poll.</summary>
-    internal static IResult GetSandbox(HttpContext context, SandboxRegistry sandboxes, SandboxSettings settings)
+    internal static IResult GetSandbox(Sandbox sandbox, SandboxSettings settings)
     {
-        var id = (string)context.Items["session"]!;
-        var sandbox = sandboxes[id];
-        return Results.Ok(new { id, demo = sandbox.Demo, thoughtLimit = settings.ThoughtLimit,
+        return Results.Ok(new { id = sandbox.Id, demo = sandbox.Demo, thoughtLimit = settings.ThoughtLimit,
             idleTimeoutMinutes = settings.IdleMinutes, hasChanges = sandbox.HasChanges });
     }
 }

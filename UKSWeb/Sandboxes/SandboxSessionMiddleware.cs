@@ -3,16 +3,21 @@ namespace UKSWeb;
 
 public static class SandboxSessionMiddleware
 {
+    private sealed class RequiresSandbox;
+
+    /// <summary>Marks the endpoints of <paramref name="group"/> as needing a session.</summary>
+    public static RouteGroupBuilder RequireSandbox(this RouteGroupBuilder group) => group.WithMetadata(new RequiresSandbox());
+
     /// <summary>
-    /// Every /api request except the demo catalog and sandbox creation must carry <c>?session=ID</c> of a
-    /// live sandbox; otherwise it gets 404 with <c>code: "sandbox_unavailable"</c>. The ID is stored in
-    /// <c>HttpContext.Items["session"]</c>. Requests count as user activity unless they are GET/HEAD
-    /// polls marked <c>X-Sandbox-Poll: 1</c>. Every response reports <c>X-Demo-Changed: 0|1</c>.
+    /// A request to an endpoint marked with <see cref="RequireSandbox"/> must carry <c>?session=ID</c> of
+    /// a live sandbox; otherwise it gets 404 with <c>code: "sandbox_unavailable"</c>. The handler then
+    /// receives the sandbox as a <see cref="Sandbox"/> parameter. Requests count as user activity unless
+    /// they are GET/HEAD polls marked <c>X-Sandbox-Poll: 1</c>. Every response reports
+    /// <c>X-Demo-Changed: 0|1</c>. Must follow <c>UseRouting</c>, which finds the endpoint.
     /// </summary>
     public static IApplicationBuilder UseSandboxSessions(this IApplicationBuilder app) => app.Use(async (context, next) =>
     {
-        if (!context.Request.Path.StartsWithSegments("/api") ||
-            context.Request.Path == "/api/demos" || context.Request.Path == "/api/sandboxes")
+        if (context.GetEndpoint()?.Metadata.GetMetadata<RequiresSandbox>() is null)
         {
             await next(context);
             return;
@@ -34,7 +39,7 @@ public static class SandboxSessionMiddleware
             await context.Response.WriteAsJsonAsync(new { error = "This demo has expired. Choose an XML file to start again.", code = "sandbox_unavailable" });
             return;
         }
-        context.Items["session"] = id;
+        context.Items[typeof(Sandbox)] = sandbox;
         context.Response.OnStarting(() =>
         {
             context.Response.Headers["X-Demo-Changed"] = sandbox.HasChanges ? "1" : "0";

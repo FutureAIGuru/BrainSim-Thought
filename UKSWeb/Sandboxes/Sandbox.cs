@@ -41,4 +41,11 @@ public sealed class Sandbox(string id, UKS.UKS store, string? demo)
     /// <summary>No request is running and the user has been inactive for the timeout. Call under <see cref="Sync"/>.</summary>
     public bool IsIdle(TimeSpan idleTimeout) =>
         ActiveRequests == 0 && Environment.TickCount64 - LastActivity >= idleTimeout.TotalMilliseconds;
+
+    /// <summary>
+    /// Lets a handler take a <c>Sandbox</c> parameter: the request's sandbox, which
+    /// <see cref="SandboxSessionMiddleware"/> has already found and checked.
+    /// </summary>
+    public static ValueTask<Sandbox?> BindAsync(HttpContext context) =>
+        ValueTask.FromResult(context.Items[typeof(Sandbox)] as Sandbox);
 }

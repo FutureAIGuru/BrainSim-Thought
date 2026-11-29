@@ -145,7 +145,7 @@ Target:             [[Fido->is->outside] AND [weather->is->rainy]]
 
 The existing parser makes the conclusion and premises possible Relationships (`gets.?`, `is.?`) and retains IF/AND as structural Relationships with inherited capabilities. Entering the rule does not assert that Fido is outside, that the weather is rainy, or that Fido is wet. The Added message shows the complete nested expression. The content list continues to show stored direct Relationships; inference uses the existing UKS query API.
 
-The same parsing adapter runs first in the quota preview and then in the live UKS. Syntax errors and additions over the allowance are rejected before live parsing.
+A statement that can't be parsed is undone, so it leaves no partial additions.
 
 ## 3D graph explorer
 
@@ -223,7 +223,7 @@ $env:ThoughtLimitPerUser = '2000'
 dotnet run --project UKSWeb/UKSWeb.csproj
 ```
 
-The host previews writes in an isolated in-memory copy before applying them to the live sandbox. An addition exceeding the allowance returns HTTP 409 without changing existing content or leaving partial additions. Reads, deletion, and repeating an existing relationship remain available at the limit. Preview copies do not replace the live UKS or invalidate graph handles. Copying adds work to each write; the allowance is intended for small demonstration sandboxes.
+The allowance is approximate: it is checked before each addition, so the addition that crosses it is kept (a text import is at most 1 MB), and later additions return HTTP 409. Reads and deletion remain available at the limit; deleting content makes room again. Statements and text imports that fail partway are undone. The allowance is intended for small demonstration sandboxes.
 
 ## Service interface
 

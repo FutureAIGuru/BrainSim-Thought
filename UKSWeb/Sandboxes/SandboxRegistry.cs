@@ -13,8 +13,6 @@ public sealed class SandboxRegistry(SandboxSettings settings)
 
     private readonly ConcurrentDictionary<string, Sandbox> sandboxes = new(StringComparer.Ordinal);
 
-    public Sandbox this[string id] => sandboxes[id];
-
     /// <summary>Registers a new sandbox for the store under a fresh random ID.</summary>
     /// <returns>The sandbox, or null in the unlikely case that the ID was already taken.</returns>
     public Sandbox? Add(UKS.UKS store, string? demo)

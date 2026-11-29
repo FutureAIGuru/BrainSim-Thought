@@ -17,9 +17,8 @@ public static class AttributeEndpoints
     /// never used as graph IDs. The graph shows stored facts.
     /// </summary>
     internal static IResult GetAttributes(string? label, string? explainTarget, string? explainType, string? compareGroup,
-        HttpContext context, SandboxRegistry sandboxes)
+        Sandbox sandbox)
     {
-        var sandbox = sandboxes[(string)context.Items["session"]!];
         var uks = sandbox.Store;
         lock (sandbox.Sync)
         {
@@ -97,23 +96,20 @@ public static class AttributeEndpoints
     /// Thoughts under <paramref name="root"/> ranked by how well they match the attributes given as
     /// repeated <c>types</c>/<c>targets</c> pairs (1 to 16), at most 100.
     /// </summary>
-    internal static IResult FindCandidates(string? root, HttpContext context, SandboxRegistry sandboxes)
+    internal static IResult FindCandidates(string? root, string[] types, string[] targets, Sandbox sandbox)
     {
-        var sandbox = sandboxes[(string)context.Items["session"]!];
         var uks = sandbox.Store;
         lock (sandbox.Sync)
         {
-            var types = context.Request.Query["types"];
-            var targets = context.Request.Query["targets"];
-            if (types.Count == 0 || types.Count > 16 || types.Count != targets.Count)
+            if (types.Length == 0 || types.Length > 16 || types.Length != targets.Length)
                 return Results.BadRequest(new { error = "Choose between one and sixteen attributes." });
             var scope = string.IsNullOrWhiteSpace(root) ? null : uks.Labeled(root.Trim());
             if (scope is null) return Results.NotFound(new { error = "Choose an existing search root." });
             var pairs = new List<(Thought Type, Thought Target)>();
-            for (int index = 0; index < types.Count; index++)
+            for (int index = 0; index < types.Length; index++)
             {
-                var type = uks.Labeled(types[index] ?? "");
-                var target = uks.Labeled(targets[index] ?? "");
+                var type = uks.Labeled(types[index]);
+                var target = uks.Labeled(targets[index]);
                 // An offered attribute may not have been asserted yet (e.g. three legs
                 // before adding Tripper's exception). It contributes no matches or weight.
                 if (type is null || target is null) continue;
@@ -134,7 +130,7 @@ public static class AttributeEndpoints
                     // so the page shows "1/2 match" rather than hiding the unknown one.
                     return new { id = GraphSnapshot.Id(item.t), label = item.t.Label, weight = item.conf,
                         matched = pairs.Count(pair => effective.Any(link => link.LinkType?.HasAncestor(pair.Type) == true && link.To == pair.Target)),
-                        total = types.Count, attributes = effective.Where(link => pairs.Any(pair =>
+                        total = types.Length, attributes = effective.Where(link => pairs.Any(pair =>
                             link.LinkType?.HasAncestor(pair.Type) == true && link.To == pair.Target))
                             .Select(link => AttributeSnapshot(item.t, link)).ToArray() };
                 }).ToArray() });

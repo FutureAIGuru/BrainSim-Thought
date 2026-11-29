@@ -31,9 +31,9 @@ Tracker for restructuring `Program.cs` (917 lines of top-level endpoints and hel
 
 ## Phase 3 — Remove repetition
 
-- [ ] `app.MapGroup("/api")` + an endpoint filter that resolves the session once. Handlers take a `Sandbox` parameter, which replaces the 14 copies of `sandboxes[(string)context.Items["session"]!]`. Endpoints that need no session (demos, sandbox creation) sit outside the group, so path-string checks in the middleware go away.
-- [ ] `sandbox.Run(store => …)` in place of `lock (sandbox.Sync)` in each handler.
-- [ ] `Quota.TryApply(sandbox, change, out rejection)`: try the change on a copy, check the limit, then apply it. This is now written out 4 times, with 3 wordings of the error.
+- [x] Sessions (2026-11-29). In the route table, `MapGroup("/api").RequireSandbox()` marks the endpoints that need a session; demos and sandbox creation are in a plain group. The middleware checks that mark on the matched endpoint (after `UseRouting`) in place of path strings, and stores the `Sandbox` in `HttpContext.Items`. `Sandbox.BindAsync` hands it to any handler with a `Sandbox` parameter, which replaced the 14 copies of `sandboxes[(string)context.Items["session"]!]` and the registry's indexer. A middleware rather than an endpoint filter, because filters run after parameter binding. `/api/candidates` binds `types`/`targets` as `string[]`, like `/api/graph`. Only difference: an unknown `/api/...` path is now a plain 404 (no session check, no `X-Demo-Changed`).
+- [x] ~~`sandbox.Run(store => …)`~~ Dropped (2026-11-29): it would only rename `lock (sandbox.Sync)` and move every early `return` into a lambda; the plain `lock` is clearer.
+- [x] Thought limit (2026-11-29). The copy-first check is gone (user: "it only needs to be approximate"). `Quota.Reached` refuses a change once the sandbox is at or over the limit, so the change that crosses it is kept (a text import is at most 1 MB). Statements and text imports run in `UKS.TryChange`, which undoes them if they throw: the parser creates Thoughts as it reads, and the copy had also kept a bad statement from leaving partial additions. The live color input has no check (it replaces itself, at most 32 cells). One 409 response: "This demo is limited to N added Thoughts, including relationships. Delete some content before adding more." with `limit`.
 - [ ] Helpers for "a cell's non-metadata value", "a cell's delay" and "the next cell" (now spelled out about 7 times). Look up `VLU`/`NXT` once per request.
 - [ ] Request records in place of hand-parsed `JsonElement` (text import, sequences, sequence input).
 - [ ] Response records in place of anonymous objects (needed for Phase 5).
@@ -52,7 +52,7 @@ Candidates. Each needs a decision before it's done, and each changes `wwwroot/`.
 
 ## Phase 5 — Documentation
 
-- [ ] Header comment in `Program.cs`: sandboxes keyed by a URL session ID, idle expiry, the per-user limit, changes tried on a copy first.
+- [ ] Header comment in `Program.cs`: sandboxes keyed by a URL session ID, idle expiry, the per-user limit.
 - [ ] OpenAPI: `Microsoft.AspNetCore.OpenApi` (`AddOpenApi`, `MapOpenApi`), a viewer (`Scalar.AspNetCore`, `MapScalarApiReference`), `<GenerateDocumentationFile>true</GenerateDocumentationFile>`.
 - [ ] `.WithSummary`/`.WithDescription`/`.WithTags` or `///` comments on every handler; `///` comments on request and response records (the JSON the pages depend on: `isEventCell`, `structural`, `evidenceLinkIds`, …).
 - [ ] Declare the `session` parameter on the `/api` group so the docs show it.

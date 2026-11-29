@@ -13,9 +13,8 @@ public static class GraphEndpoints
     /// </list>
     /// </summary>
     internal static IResult GetGraph(string? label, string[] labels, string[] ids, bool? expand, bool? sequenceValues,
-        HttpContext context, SandboxRegistry sandboxes)
+        Sandbox sandbox)
     {
-        var sandbox = sandboxes[(string)context.Items["session"]!];
         var uks = sandbox.Store;
         lock (sandbox.Sync)
         {

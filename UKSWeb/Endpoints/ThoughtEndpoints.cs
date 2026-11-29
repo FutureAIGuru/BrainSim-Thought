@@ -7,34 +7,34 @@ public record StatementInput(string? Source, string? RelationshipType, string? T
 public static class ThoughtEndpoints
 {
     /// <summary>
-    /// Adds a statement. It is first added to a copy of the store, so a statement that would pass the
-    /// Thought limit leaves nothing behind (not even a weakened conflicting link).
+    /// Adds a statement. A statement that can't be parsed leaves nothing behind: the parser creates
+    /// Thoughts as it reads, so the change is undone (<see cref="UKS.UKS.TryChange"/>).
     /// </summary>
     /// <returns>The stored link: its ID, readable parts, and the IDs of its source and target.</returns>
-    internal static IResult AddStatement(StatementInput input, HttpContext context, SandboxRegistry sandboxes, SandboxSettings settings)
+    internal static IResult AddStatement(StatementInput input, Sandbox sandbox, SandboxSettings settings)
     {
         if (string.IsNullOrWhiteSpace(input.Source) ||
             string.IsNullOrWhiteSpace(input.RelationshipType) ||
             string.IsNullOrWhiteSpace(input.Target))
             return Results.BadRequest(new { error = "Enter a source, relationship type, and target." });
 
-        var sandbox = sandboxes[(string)context.Items["session"]!];
         var uks = sandbox.Store;
         lock (sandbox.Sync)
         {
-            var preview = uks.Copy(); int previewBefore = Quota.Size(preview);
+            if (Quota.Reached(sandbox, settings) is IResult full) return full;
+            Link relationship = null!;
             try
             {
-                StatementInputParser.Add(preview, input.Source, input.RelationshipType, input.Target);
-                if (Quota.AddedSoFar(sandbox) + Quota.Size(preview) - previewBefore > settings.ThoughtLimit)
-                    return Results.Json(new { error = $"This demo is limited to {settings.ThoughtLimit} added Thoughts, including relationships. Delete some content before adding more.", limit = settings.ThoughtLimit }, statusCode: 409);
+                uks.TryChange("add statement", () =>
+                {
+                    relationship = StatementInputParser.Add(uks, input.Source, input.RelationshipType, input.Target);
+                    return true;
+                });
             }
             catch (Exception error) when (error is FormatException or ArgumentException or JsonException)
             {
                 return Results.BadRequest(new { error = error.Message });
             }
-
-            var relationship = StatementInputParser.Add(uks, input.Source, input.RelationshipType, input.Target);
             sandbox.MarkChanged();
 
             return Results.Ok(new
@@ -54,12 +54,11 @@ public static class ThoughtEndpoints
     /// A Thought's direct children (by label) and its stored outgoing links (by type, then target).
     /// No inherited attributes and no query evaluation.
     /// </summary>
-    internal static IResult GetChildren(string? label, HttpContext context, SandboxRegistry sandboxes)
+    internal static IResult GetChildren(string? label, Sandbox sandbox)
     {
         if (string.IsNullOrWhiteSpace(label))
             return Results.BadRequest(new { error = "Enter a Thought label." });
 
-        var sandbox = sandboxes[(string)context.Items["session"]!];
         var uks = sandbox.Store;
         lock (sandbox.Sync)
         {
@@ -87,10 +86,9 @@ public static class ThoughtEndpoints
     /// A Thought's history: the displaced values in its <c>events</c> sequence, newest first, each with
     /// the time it stopped being true.
     /// </summary>
-    internal static IResult GetEvents(string? label, HttpContext context, SandboxRegistry sandboxes)
+    internal static IResult GetEvents(string? label, Sandbox sandbox)
     {
         if (string.IsNullOrWhiteSpace(label)) return Results.BadRequest(new { error = "Choose a Thought." });
-        var sandbox = sandboxes[(string)context.Items["session"]!];
         lock (sandbox.Sync)
         {
             var subject = sandbox.Store.Labeled(label.Trim());
@@ -117,12 +115,11 @@ public static class ThoughtEndpoints
     }
 
     /// <summary>Deletes a Thought, or a link given its ID (its label).</summary>
-    internal static IResult DeleteThought(string? label, HttpContext context, SandboxRegistry sandboxes)
+    internal static IResult DeleteThought(string? label, Sandbox sandbox)
     {
         if (string.IsNullOrWhiteSpace(label))
             return Results.BadRequest(new { error = "Enter a Thought label." });
 
-        var sandbox = sandboxes[(string)context.Items["session"]!];
         var uks = sandbox.Store;
         lock (sandbox.Sync)
         {

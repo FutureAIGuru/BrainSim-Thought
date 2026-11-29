@@ -4,10 +4,9 @@ namespace UKSWeb;
 public static class TextFileEndpoints
 {
     /// <summary>The text file for <paramref name="root"/> and what it contains, with a safe file name.</summary>
-    internal static IResult Export(string? root, HttpContext context, SandboxRegistry sandboxes)
+    internal static IResult Export(string? root, Sandbox sandbox)
     {
         if (string.IsNullOrWhiteSpace(root)) return Results.BadRequest(new { error = "Select a root Thought to save." });
-        var sandbox = sandboxes[(string)context.Items["session"]!];
         var path = Path.GetTempFileName();
         try
         {
@@ -25,9 +24,9 @@ public static class TextFileEndpoints
 
     /// <summary>
     /// Merges <c>{"content": "..."}</c> into the sandbox. The file is checked first
-    /// (<see cref="TextFileCheck"/>), then imported into a copy to check the Thought limit.
+    /// (<see cref="TextFileCheck"/>). A file that fails partway is undone (<see cref="UKS.UKS.TryChange"/>).
     /// </summary>
-    internal static async Task<IResult> Import(HttpContext context, SandboxRegistry sandboxes, SandboxSettings settings)
+    internal static async Task<IResult> Import(HttpContext context, Sandbox sandbox, SandboxSettings settings)
     {
         var size = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
         if (size is not null && !size.IsReadOnly) size.MaxRequestBodySize = 2 * TextFileCheck.MaxBytes;
@@ -42,18 +41,12 @@ public static class TextFileEndpoints
         try
         {
             await File.WriteAllTextAsync(path, content);
-            var sandbox = sandboxes[(string)context.Items["session"]!]; var uks = sandbox.Store;
+            var uks = sandbox.Store;
             lock (sandbox.Sync)
             {
+                if (Quota.Reached(sandbox, settings) is IResult full) return full;
                 int before = Quota.Size(uks);
-                try
-                {
-                    var preview = uks.Copy(); int previewBefore = Quota.Size(preview);
-                    preview.ImportTextFile(path);
-                    if (Quota.AddedSoFar(sandbox) + Quota.Size(preview) - previewBefore > settings.ThoughtLimit)
-                        return Results.Json(new { error = $"This import would exceed the limit of {settings.ThoughtLimit} added Thoughts, including relationships." }, statusCode: 409);
-                    uks.ImportTextFile(path);
-                }
+                try { uks.TryChange("import text file", () => { uks.ImportTextFile(path); return true; }); }
                 catch (Exception error) when (error is FormatException or ArgumentException or InvalidOperationException or IndexOutOfRangeException)
                 { return Results.BadRequest(new { error = "The text file could not be imported: " + error.Message }); }
                 sandbox.MarkChanged();

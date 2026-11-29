@@ -1,7 +1,7 @@
 // UKSWeb: the Universal Knowledge Store in a browser. Each visitor works in a sandbox, a private
 // in-memory UKS reached through a session ID in the URL (anyone with the URL has full access).
 // A sandbox starts from an XML demo or the standard initial structure, may add at most
-// ThoughtLimitPerUser Thoughts and links (each change is tried on a copy first), and is discarded
+// about ThoughtLimitPerUser Thoughts and links (checked before each change), and is discarded
 // after SandboxIdleMinutes without activity. The pages are static files in wwwroot; every /api
 // endpoint is listed below, and its handler is in Endpoints/.
 using UKSWeb;
@@ -24,32 +24,37 @@ app.UseStaticFiles(new StaticFileOptions
             context.Context.Response.Headers.CacheControl = "no-cache";
     }
 });
+app.UseRouting();
 app.UseSandboxSessions();
 
-// ---- The web API. Every call except the first two needs ?session=ID (see SandboxSessionMiddleware).
+// ---- The web API
 
-// Sandboxes
-app.MapGet   ("/api/demos",            SandboxEndpoints.ListDemos);       // the XML demos to start from
-app.MapPost  ("/api/sandboxes",        SandboxEndpoints.CreateSandbox);   // new sandbox (?demo=, else standard content)
-app.MapGet   ("/api/sandbox",          SandboxEndpoints.GetSandbox);      // status; also the keepalive poll
+// Sandboxes (no session needed)
+var open = app.MapGroup("/api");
+open.MapGet   ("/demos",            SandboxEndpoints.ListDemos);       // the XML demos to start from
+open.MapPost  ("/sandboxes",        SandboxEndpoints.CreateSandbox);   // new sandbox (?demo=, else standard content)
+
+// Everything else works in the caller's sandbox, named by ?session=ID (see SandboxSessionMiddleware).
+var api = app.MapGroup("/api").RequireSandbox();
+api.MapGet    ("/sandbox",          SandboxEndpoints.GetSandbox);      // status; also the keepalive poll
 
 // Knowledge
-app.MapPost  ("/api/statements",       ThoughtEndpoints.AddStatement);    // add [source->type->target]
-app.MapGet   ("/api/children",         ThoughtEndpoints.GetChildren);     // children and stored outgoing links
-app.MapGet   ("/api/events",           ThoughtEndpoints.GetEvents);       // history of displaced values
-app.MapDelete("/api/thoughts",         ThoughtEndpoints.DeleteThought);   // delete a Thought or link
-app.MapGet   ("/api/attributes",       AttributeEndpoints.GetAttributes); // effective attributes, evidence, rule conditions
-app.MapGet   ("/api/candidates",       AttributeEndpoints.FindCandidates); // search by attributes
-app.MapGet   ("/api/graph",            GraphEndpoints.GetGraph);          // graph packets for the 3D pages
+api.MapPost   ("/statements",       ThoughtEndpoints.AddStatement);    // add [source->type->target]
+api.MapGet    ("/children",         ThoughtEndpoints.GetChildren);     // children and stored outgoing links
+api.MapGet    ("/events",           ThoughtEndpoints.GetEvents);       // history of displaced values
+api.MapDelete ("/thoughts",         ThoughtEndpoints.DeleteThought);   // delete a Thought or link
+api.MapGet    ("/attributes",       AttributeEndpoints.GetAttributes); // effective attributes, evidence, rule conditions
+api.MapGet    ("/candidates",       AttributeEndpoints.FindCandidates); // search by attributes
+api.MapGet    ("/graph",            GraphEndpoints.GetGraph);          // graph packets for the 3D pages
 
 // Text files
-app.MapGet   ("/api/text-export",      TextFileEndpoints.Export);         // save a root and below as text
-app.MapPost  ("/api/text-import",      TextFileEndpoints.Import);         // merge a text file
+api.MapGet    ("/text-export",      TextFileEndpoints.Export);         // save a root and below as text
+api.MapPost   ("/text-import",      TextFileEndpoints.Import);         // merge a text file
 
 // Sequence lab
-app.MapGet   ("/api/sequences",        SequenceEndpoints.ListSequences);  // remembered sequences of a kind
-app.MapPost  ("/api/sequences",        SequenceEndpoints.Remember);       // remember a sequence
-app.MapPost  ("/api/sequence-input",   SequenceEndpoints.ReplaceInput);   // replace the live color input
-app.MapGet   ("/api/sequence-matches", SequenceEndpoints.FindMatches);    // match values against remembered sequences
+api.MapGet    ("/sequences",        SequenceEndpoints.ListSequences);  // remembered sequences of a kind
+api.MapPost   ("/sequences",        SequenceEndpoints.Remember);       // remember a sequence
+api.MapPost   ("/sequence-input",   SequenceEndpoints.ReplaceInput);   // replace the live color input
+api.MapGet    ("/sequence-matches", SequenceEndpoints.FindMatches);    // match values against remembered sequences
 
 await app.RunAsync();

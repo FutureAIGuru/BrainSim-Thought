@@ -8,7 +8,7 @@ public static class SequenceEndpoints
     /// private, unlabeled Thoughts with VLU/NXT links, not a remembered example, so it can't match
     /// itself. Replacing it deletes only those cells, never the shared colors or remembered sequences.
     /// </summary>
-    internal static IResult ReplaceInput(JsonElement input, HttpContext context, SandboxRegistry sandboxes, SandboxSettings settings)
+    internal static IResult ReplaceInput(JsonElement input, Sandbox sandbox)
     {
         if (input.ValueKind != JsonValueKind.Object ||
             !input.TryGetProperty("values", out var valuesJson) || valuesJson.ValueKind != JsonValueKind.Array ||
@@ -17,7 +17,7 @@ public static class SequenceEndpoints
         var values = valuesJson.EnumerateArray().Select(value => value.GetString()!).ToArray();
         if (values.Any(value => !SequenceVocabulary.Colors.Contains(value)))
             return Results.BadRequest(new { error = "Choose a color from the squares." });
-        var sandbox = sandboxes[(string)context.Items["session"]!]; var uks = sandbox.Store;
+        var uks = sandbox.Store;
         lock (sandbox.Sync)
         {
             var colors = values.Select(value => uks.Labeled(value)).ToArray();
@@ -35,12 +35,7 @@ public static class SequenceEndpoints
                 if (cells.Count > 0) cells[^1].AddLink(uks.Labeled("NXT")!, cell);
                 cells.Add(cell);
             }
-            // Count the replacement (the previous input will be removed).
-            if (Quota.AddedSoFar(sandbox) + cells.Count + cells.Sum(cell => cell.LinksTo.Count) > settings.ThoughtLimit)
-            {
-                foreach (var cell in cells) cell.Delete();
-                return Results.Json(new { error = $"This demo is limited to {settings.ThoughtLimit} added Thoughts, including relationships." }, statusCode: 409);
-            }
+            // No limit check: the input replaces the previous one and is at most 32 cells.
             foreach (var cell in previous) cell.Delete();
             previous.Clear(); previous.AddRange(cells);
             return Results.Ok(new { startId = cells.Count == 0 ? null : GraphSnapshot.Id(cells[0]) });
@@ -53,7 +48,7 @@ public static class SequenceEndpoints
     /// returns the existing sequence. Color sequences, and music labeled <c>t:new</c>, get the next
     /// free name <c>o:N</c> / <c>t:N</c>.
     /// </summary>
-    internal static IResult Remember(JsonElement input, HttpContext context, SandboxRegistry sandboxes, SandboxSettings settings)
+    internal static IResult Remember(JsonElement input, Sandbox sandbox, SandboxSettings settings)
     {
         if (input.ValueKind != JsonValueKind.Object) return Results.BadRequest(new { error = "Supply a sequence object." });
         string? kind = input.TryGetProperty("kind", out var kindJson) && kindJson.ValueKind == JsonValueKind.String ? kindJson.GetString() : null;
@@ -74,7 +69,7 @@ public static class SequenceEndpoints
                 return Results.BadRequest(new { error = "Supply one delay from 1 to 12 per element (each unit is 0.25 seconds)." });
             delays = delayJson.EnumerateArray().Select(value => value.GetInt32()).ToArray();
         }
-        var sandbox = sandboxes[(string)context.Items["session"]!]; var uks = sandbox.Store;
+        var uks = sandbox.Store;
         lock (sandbox.Sync)
         {
             // Remember is idempotent for a complete pattern, including timing facets.
@@ -104,10 +99,7 @@ public static class SequenceEndpoints
                     return Results.Ok(DemoSequences.Describe(existing, kind!));
                 return Results.Conflict(new { error = "That name already has different content. Choose another name." });
             }
-            var preview = uks.Copy(); int previewBefore = Quota.Size(preview);
-            DemoSequences.Store(preview, kind!, label, values, delays);
-            if (Quota.AddedSoFar(sandbox) + Quota.Size(preview) - previewBefore > settings.ThoughtLimit)
-                return Results.Json(new { error = $"This demo is limited to {settings.ThoughtLimit} added Thoughts, including relationships." }, statusCode: 409);
+            if (Quota.Reached(sandbox, settings) is IResult full) return full;
             var owner = DemoSequences.Store(uks, kind!, label, values, delays);
             sandbox.MarkChanged();
             return Results.Ok(DemoSequences.Describe(owner, kind!));
@@ -115,10 +107,10 @@ public static class SequenceEndpoints
     }
 
     /// <summary>The remembered sequences of a kind.</summary>
-    internal static IResult ListSequences(string? kind, HttpContext context, SandboxRegistry sandboxes)
+    internal static IResult ListSequences(string? kind, Sandbox sandbox)
     {
         if (!SequenceVocabulary.IsKind(kind)) return Results.BadRequest(new { error = "Choose word, colors, or music." });
-        var sandbox = sandboxes[(string)context.Items["session"]!]; var uks = sandbox.Store;
+        var uks = sandbox.Store;
         lock (sandbox.Sync)
         {
             // Make the category available for an initially empty lab graph.
@@ -134,7 +126,7 @@ public static class SequenceEndpoints
     /// the match is, its confidence, and what follows it. <paramref name="matchFirst"/> /
     /// <paramref name="matchLast"/> require the match to be at the sequence's start / end.
     /// </summary>
-    internal static IResult FindMatches(string? kind, string? values, bool? matchFirst, bool? matchLast, HttpContext context, SandboxRegistry sandboxes)
+    internal static IResult FindMatches(string? kind, string? values, bool? matchFirst, bool? matchLast, Sandbox sandbox)
     {
         if (!SequenceVocabulary.IsKind(kind)) return Results.BadRequest(new { error = "Choose word, colors, or music." });
         string[] pattern;
@@ -144,7 +136,7 @@ public static class SequenceEndpoints
             return Results.BadRequest(new { error = "Choose between one and 32 values." });
         if (pattern.Any(value => !SequenceVocabulary.IsValue(kind!, value)))
             return Results.BadRequest(new { error = "Use letters, common colors, or notes C4–C5." });
-        var sandbox = sandboxes[(string)context.Items["session"]!]; var uks = sandbox.Store;
+        var uks = sandbox.Store;
         lock (sandbox.Sync)
         {
             var thoughts = pattern.Select(value => uks.Labeled(kind == "word" ? UKS.UKS.GetCharacterLabel(value[0]) : value)).ToList();
