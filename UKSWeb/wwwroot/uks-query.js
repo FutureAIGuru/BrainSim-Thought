@@ -375,16 +375,16 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
       const label = storedSource || sourceField.value();
       if (!label) return;
       let data;
-      // === WEB SERVICE: GET /api/children — populate the Delete dropdown with the source’s stored direct Relationships. ===
-      try { data = await request('/api/children?' + new URLSearchParams({label})); }
-      catch (error) { if (error.status === 404 && error.code !== 'sandbox_unavailable') return; throw error; }
-      if (version !== directVersion) return;
-      existing.input.replaceChildren(...data.relationships.map(row => {
+      // === WEB SERVICE: GET /api/thoughts?include=linksTo — populate the Delete dropdown with the source’s stored direct Relationships. ===
+      data = await request('/api/thoughts?' + new URLSearchParams({labels: label, include: 'linksTo'}));
+      if (version !== directVersion || !data.thoughts.length) return;
+      const links = data.thoughts[0].linksTo;
+      existing.input.replaceChildren(...links.map(row => {
         const option = element('option', notation(row)); option.value = row.id; return option;
       }));
-      if (!data.relationships.length) existing.input.append(element('option','No direct attributes'));
-      if (!data.relationships.length) existing.input.options[0].value = '';
-      remove.dataset.unavailable = String(!data.relationships.length); remove.disabled = !data.relationships.length;
+      if (!links.length) existing.input.append(element('option','No direct attributes'));
+      if (!links.length) existing.input.options[0].value = '';
+      remove.dataset.unavailable = String(!links.length); remove.disabled = !links.length;
     }
     sourceField.changed = () => { storedSource = null; loadExisting().catch(error => { message.textContent = error.message; }); };
     sourceField.text.oninput = () => {

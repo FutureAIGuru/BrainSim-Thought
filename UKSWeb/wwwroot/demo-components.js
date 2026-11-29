@@ -94,9 +94,11 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,q
           return false;
         });
         const refresh = async ({ automatic = false } = {}) => {
-          const parameters = new URLSearchParams({ label: spec.subject });
-          // === WEB SERVICE: GET /api/events — read the stored event sequence in head-first order. ===
-          const { events } = await request(`/api/events?${parameters}`, { automatic });
+          const parameters = new URLSearchParams({ labels: spec.subject, include: 'history' });
+          // === WEB SERVICE: GET /api/thoughts?include=history — read the stored event sequence in head-first order. ===
+          const { thoughts } = await request(`/api/thoughts?${parameters}`, { automatic });
+          if (!thoughts.length) throw Object.assign(new Error('That Thought was not found.'), { status: 404 });
+          const events = thoughts[0].history;
           if (events.length && !seenEventSequences.has(spec.subject)) await openEventGraph();
           updateToggle();
           const heading = document.createElement('h3');

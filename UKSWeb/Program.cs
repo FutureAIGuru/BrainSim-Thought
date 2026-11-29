@@ -39,22 +39,19 @@ var api = app.MapGroup("/api").RequireSandbox();
 api.MapGet    ("/sandbox",          SandboxEndpoints.GetSandbox);      // status; also the keepalive poll
 
 // Knowledge
+api.MapGet    ("/thoughts",         ThoughtEndpoints.GetThoughts);     // read Thoughts: ?include=children,linksTo,history,graph
 api.MapPost   ("/statements",       ThoughtEndpoints.AddStatement);    // add [source->type->target]
-api.MapGet    ("/children",         ThoughtEndpoints.GetChildren);     // children and stored outgoing links
-api.MapGet    ("/events",           ThoughtEndpoints.GetEvents);       // history of displaced values
 api.MapDelete ("/thoughts",         ThoughtEndpoints.DeleteThought);   // delete a Thought or link
 api.MapGet    ("/attributes",       AttributeEndpoints.GetAttributes); // effective attributes, evidence, rule conditions
 api.MapGet    ("/candidates",       AttributeEndpoints.FindCandidates); // search by attributes
-api.MapGet    ("/graph",            GraphEndpoints.GetGraph);          // graph packets for the 3D pages
 
 // Text files
 api.MapGet    ("/text-export",      TextFileEndpoints.Export);         // save a root and below as text
 api.MapPost   ("/text-import",      TextFileEndpoints.Import);         // merge a text file
 
 // Sequence lab
-api.MapGet    ("/sequences",        SequenceEndpoints.ListSequences);  // remembered sequences of a kind
+api.MapGet    ("/sequences",        SequenceEndpoints.GetSequences);   // remembered sequences of a kind (?match= to search)
 api.MapPost   ("/sequences",        SequenceEndpoints.Remember);       // remember a sequence
 api.MapPost   ("/sequence-input",   SequenceEndpoints.ReplaceInput);   // replace the live color input
-api.MapGet    ("/sequence-matches", SequenceEndpoints.FindMatches);    // match values against remembered sequences
 
 await app.RunAsync();

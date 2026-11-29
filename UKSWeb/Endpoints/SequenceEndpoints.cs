@@ -102,10 +102,14 @@ public static class SequenceEndpoints
         }
     }
 
-    /// <summary>The remembered sequences of a kind.</summary>
-    internal static IResult ListSequences(string? kind, Sandbox sandbox)
+    /// <summary>
+    /// The remembered sequences of a kind, or with <paramref name="match"/> (a JSON array of values)
+    /// those containing it: see <see cref="FindMatches"/>.
+    /// </summary>
+    internal static IResult GetSequences(string? kind, string? match, bool? matchFirst, bool? matchLast, Sandbox sandbox)
     {
         if (!SequenceVocabulary.IsKind(kind)) return Results.BadRequest(new { error = "Choose word, colors, or music." });
+        if (match is not null) return FindMatches(kind!, match, matchFirst, matchLast, sandbox);
         var uks = sandbox.Store;
         lock (sandbox.Sync)
         {
@@ -118,15 +122,15 @@ public static class SequenceEndpoints
     }
 
     /// <summary>
-    /// Remembered sequences of a kind containing <paramref name="values"/> (a JSON array), with where
-    /// the match is, its confidence, and what follows it. <paramref name="matchFirst"/> /
-    /// <paramref name="matchLast"/> require the match to be at the sequence's start / end.
+    /// Remembered sequences of a kind containing <paramref name="values"/>, found by the UKS's
+    /// <c>FindSequencesByActivation</c>, each with where the match is, its confidence, and what follows
+    /// it. <paramref name="matchFirst"/> / <paramref name="matchLast"/> require the match to be at the
+    /// sequence's start / end.
     /// </summary>
-    internal static IResult FindMatches(string? kind, string? values, bool? matchFirst, bool? matchLast, Sandbox sandbox)
+    private static IResult FindMatches(string kind, string values, bool? matchFirst, bool? matchLast, Sandbox sandbox)
     {
-        if (!SequenceVocabulary.IsKind(kind)) return Results.BadRequest(new { error = "Choose word, colors, or music." });
         string[] pattern;
-        try { pattern = JsonSerializer.Deserialize<string[]>(values ?? "[]") ?? Array.Empty<string>(); }
+        try { pattern = JsonSerializer.Deserialize<string[]>(values) ?? Array.Empty<string>(); }
         catch (JsonException) { return Results.BadRequest(new { error = "Supply a list of sequence values." }); }
         if (pattern.Length is < 1 or > 32 || pattern.Any(value => string.IsNullOrEmpty(value) || value.Length > 16))
             return Results.BadRequest(new { error = "Choose between one and 32 values." });

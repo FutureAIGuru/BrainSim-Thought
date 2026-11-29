@@ -161,10 +161,12 @@
         setStatus(status, 'Loading…');
       }
       try {
-        // === WEB SERVICE: GET /api/children — retrieve the selected Thought’s children and direct Relationships for the table. ===
-        const data = await request('/api/children?label=' + encodeURIComponent(label), { signal: controller.signal, automatic });
+        // === WEB SERVICE: GET /api/thoughts?include=children,linksTo — the selected Thought’s children and direct Relationships for the table. ===
+        const response = await request('/api/thoughts?' + new URLSearchParams({ labels: label, include: 'children,linksTo' }), { signal: controller.signal, automatic });
         if (controller !== refreshController || selectedSandbox !== sandbox.id) return;
-        const summary = `${data.label}: ${data.children.length} children · ${data.relationships.length} direct relationships. Auto-refresh: 2s.`;
+        if (response.missing.length) throw Object.assign(new Error(`No Thought named '${label.trim()}' was found.`), { status: 404 });
+        const data = response.thoughts[0];
+        const summary = `${data.label}: ${data.children.length} children · ${data.linksTo.length} direct relationships. Auto-refresh: 2s.`;
         const content = JSON.stringify(data);
         if (content === renderedContent) {
           setStatus(status, summary);
@@ -208,7 +210,7 @@
           item.append(name, deleteButton(`Thought ${child.label}`, '/api/thoughts?label=' + encodeURIComponent(child.label)));
           return item;
         });
-        const relationships = data.relationships.map(relationship => {
+        const relationships = data.linksTo.map(relationship => {
           const item = document.createElement('li');
           item.className = 'relationship';
           const name = document.createElement('span');

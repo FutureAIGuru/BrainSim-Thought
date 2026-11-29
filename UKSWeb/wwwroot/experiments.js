@@ -324,7 +324,7 @@ export async function startExperiment({
     const actual = await request('/api/statements', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ source, relationshipType: fact.relationshipType, target: fact.target }) });
     resolvedFacts.set(index, {...actual, definition:JSON.stringify([fact.source,fact.sourceFact,fact.relationshipType,fact.target])});
-    const data = await graph.read({ label: actual.sourceId, expand: true });
+    const data = await graph.readThought(actual.sourceId, { expand: true });
     const link = findFact(index, data);
     if (!link) throw new Error(`The relationship ${notation(index)} was stored, but its connection could not be displayed.`);
     created.set(index, link.id);
@@ -344,7 +344,7 @@ export async function startExperiment({
         const query = { label, expand: true };
         const key = JSON.stringify(query);
         if (!cache.has(key)) {
-          try { cache.set(key, await graph.read(query, automatic)); }
+          try { cache.set(key, await graph.readThought(label, { expand: true }, automatic)); }
           catch (error) { if (error.status !== 404 || error.code === 'sandbox_unavailable') throw error; cache.set(key, null); }
         }
         const data = cache.get(key), link = data && findFact(index, data);
@@ -436,12 +436,12 @@ export async function startExperiment({
     if (query || sequence) await graph.loadThoughts([]);
     let seed = false;
     if (seedIfMissing) {
-      try { await graph.read({label:seedIfMissing}); }
+      try { await graph.readThought(seedIfMissing); }
       catch (error) { if (error.status !== 404 || error.code === 'sandbox_unavailable') throw error; seed = true; }
     }
     if (seed) for (const index of initialFacts) await addFact(index);
     for (const group of seedGroups) {
-      try { await graph.read({label:group.thought}); }
+      try { await graph.readThought(group.thought); }
       catch (error) {
         if (error.status !== 404 || error.code === 'sandbox_unavailable') throw error;
         for (const index of group.facts) await addFact(index);
