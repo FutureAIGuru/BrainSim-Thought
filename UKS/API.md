@@ -26,7 +26,9 @@ internal, what moves out, and the order of the work. Each member's fate is check
   Phase J freeze. The core never calls them.
 - **Agents:** processes that reorganize the store (abstract, consolidate, count, prune). They may use
   only the public API, are packaged as extension methods in their own file and namespace, and can be
-  run on demand or with `RunPeriodically`. The clock and TimeToLive expiry stay in the core.
+  run on demand or with `RunPeriodically`. The clock and TimeToLive expiry stay in the core. One agent
+  keeps state between runs: `AlgorithmRunner` (UKS.Agents.Algorithms.cs), which executes programs
+  stored as Thoughts one wave at a time (`RunOnce`, `RunToEnd`, `RunOnTimer`; see ALGORITHMS.md).
 
 ## ThoughtRef
 

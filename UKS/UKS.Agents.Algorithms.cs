@@ -28,7 +28,7 @@ namespace UKS.Agents;
 /// call (another Task), or a context block: a Thought whose children are cases, each with
 /// <c>has</c> links to tests (TYPE.? links) and a <c>response</c> to run when it is the best match.
 /// A <c>variable</c> holds its value through an exclusive <c>REF</c> link; a path such as
-/// <c>^a1 REF NXT</c> (a sequence with the <c>@</c> property) starts at its first value and follows
+/// <c>^a1 REF NXT</c> (a sequence marked <c>followPath</c>) starts at its first value and follows
 /// a link of each next value's type. A finished block returns to the Thought its <c>retVal</c>
 /// link names. <see cref="AlgorithmRunner"/> executes them.
 /// </remarks>

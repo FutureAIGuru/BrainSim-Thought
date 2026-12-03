@@ -11,15 +11,20 @@
  * See the LICENSE file in the project root for full license information.
  */
 
+// The desktop host of the algorithm agent: the dialog's task and parameters, the pacing (one wave
+// per 250 ms, or per Step in single-step mode) and status text. Execution is the UKS agent's
+// (AlgorithmRunner in UKS/UKS.Agents.Algorithms.cs; UKS/ALGORITHMS.md).
+
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using UKS;
 using UKS.Agents;
 using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
 
+/// <summary>
+/// Runs a task stored in the UKS with the dialog's parameters, through an <see cref="AlgorithmRunner"/>.
+/// </summary>
 public partial class ModuleAlgorithm : ModuleBase
 {
     // Execution belongs to the UKS agent (AlgorithmRunner, read through Runner); this module supplies

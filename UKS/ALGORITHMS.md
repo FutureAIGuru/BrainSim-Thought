@@ -107,4 +107,9 @@ during each wave, in `Tests/ModuleAlgorithm.Traces.txt` (13 runs, 615 lines; reg
       English still set as `LastAction`: the runner (TASK COMPLETE/ABORTED/FAILED, STEP n, STEP n
       CALL, CONTEXT ... JMP) and the module ("Loading knowledge..."); the dialog and iOS also have
       their own status strings. To investigate.
-- [ ] **5. Docs:** CLAUDE.md, API.md (agents), doc comments.
+- [x] **5. Docs:** CLAUDE.md (an Algorithms entry; the deleted context stub no longer mentioned), API.md
+      (Layers: the runner as the one agent keeping state), ModuleAlgorithm's file comment and class
+      summary; the agent's doc comments build in Doxygen without warnings. Also: the sequence editor's
+      save (desktop and iOS) holds the store while firing is suppressed, as `ImportTextFile` does.
+- [ ] **Open:** English set as `LastAction` (above). The runner keeps its own timer, beside the core's
+      `RunPeriodically` (the existing scheduler for agents).
