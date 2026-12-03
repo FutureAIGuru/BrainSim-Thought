@@ -1,5 +1,5 @@
-import { createQueryPanel } from './uks-query.js?v=20261111-location-weights';
-import { createSequencePanel } from './uks-sequences.js?v=20261107-compact-music';
+import { createQueryPanel } from './uks-query.js?v=20261203-panel2';
+import { createSequencePanel } from './uks-sequences.js?v=20261203-float';
 
 const queryNames=new Set(['thought-selector','attribute-editor','attribute-choices','attribute-search','attribute-results','candidate-results']);
 const sequenceNames=new Set(['word-input','color-pad','note-keyboard','sequence-input','sequence-actions','sequence-finder','sequence-match','remember-sequence','tune-selector','playback','sequence-library','sequence-results']);
@@ -8,7 +8,7 @@ const sequenceNames=new Set(['word-input','color-pad','note-keyboard','sequence-
 // A page lists component names in steps[].choices. createComponent() below routes
 // query/editor names to uks-query.js and sequence/music names to uks-sequences.js.
 // Labels and actual control markup are created in those two files, not here.
-export function createDemoComponents({request,graph,perform,feedback,onSubject,query,sequence,facts,steps}) {
+export function createDemoComponents({request,graph,perform,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps}) {
   const specs=steps.flatMap(step=>step.choices || []).filter(entry=>entry && typeof entry==='object');
   const queryNeeded=!!query || specs.some(spec=>queryNames.has(spec.component));
   const sequenceNeeded=!!sequence || specs.some(spec=>sequenceNames.has(spec.component));
@@ -49,7 +49,7 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,q
   }
   const eventGraphViews = new Map();
   const seenEventSequences = new Set();
-  const q=queryNeeded?createQueryPanel({request,graph,perform,feedback,onSubject,config:{...defaults,...query},controls:document.createElement('div'),results:queryResults,dialog}):null;
+  const q=queryNeeded?createQueryPanel({request,graph,perform,feedback,onSubject,onStoreChange,placeEditor:windows?.attributeEditor,config:{...defaults,...query},controls:document.createElement('div'),results:queryResults,dialog}):null;
   const s=sequenceNeeded?createSequencePanel({request,graph,perform,feedback,config:{words:[],fragments:[],notes:['C4','D4','E4','F4','G4','A4','B4','C5'],tunes:[],...sequence},controls:document.createElement('div'),results:sequenceResults}):null;
   for(const id of ['#query-controls','#query-results']) {const legacy=document.querySelector(id);if(legacy)legacy.style.display='none';}
   let mode='attributes',active=new Set(),mounted=[];

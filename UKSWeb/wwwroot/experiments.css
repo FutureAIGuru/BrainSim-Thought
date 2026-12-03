@@ -240,6 +240,12 @@ dialog li { margin: 10px 0; }
 #attribute-box .attribute-dialog-row > label { grid-column: span 2; }
 #attribute-box select, #attribute-box input { width: 100%; min-width: 0; min-height: 38px; padding: 7px 9px; font: inherit; border-radius: 5px; }
 #attribute-box .attribute-dialog-row > button { width: 76px; height: 38px; padding: 7px; margin: 0; }
+/* Source, type, target and Add share one line; a narrow window wraps it. */
+#attribute-box .attribute-add-row { grid-template-columns: repeat(3, minmax(0, 1fr)) 76px; }
+@media (max-width: 620px) {
+  #attribute-box .attribute-add-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #attribute-box .attribute-add-row > button { grid-column: 2; justify-self: end; }
+}
 #attribute-box hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
 #attribute-box .help-heading { align-items: center; }
 @media (max-width: 380px) {
@@ -251,15 +257,12 @@ dialog li { margin: 10px 0; }
 /* Components, including results, take their natural content height.
    The .action-zone owns scrolling for the whole ordered choices list, so a
    long candidate list can be scrolled past to reach later selectors/results. */
-#attribute-box .attribute-menu-toggle { display: flex; flex-direction: row; align-items: center; gap: 7px; margin: 12px 0; max-width: none; }
-#attribute-box .attribute-menu-toggle input { width: auto; min-height: 0; margin: 0; }
 #attribute-box .attribute-field [hidden] { display: none; }
 
 /* Manage Attributes introduction: prompt on the left, menu/text toggle on the right.
    Action messages appear at the bottom so they cannot stretch this row. */
 #attribute-box .attribute-intro { display: flex; align-items: center; gap: 10px; margin: 10px 0 14px; }
 #attribute-box .attribute-intro .query-note { flex: 1; min-width: 0; margin: 0; }
-#attribute-box .attribute-intro .attribute-menu-toggle { flex: 0 0 auto; margin: 0; white-space: nowrap; font-size: 11px; }
 #attribute-box .attribute-status { margin-top: 10px; font-size: 12px; overflow-wrap: anywhere; }
 #attribute-box .attribute-status:empty { display: none; }
 /* Help stays beside the editor close button; long formatting examples wrap. */
@@ -335,3 +338,110 @@ dialog li { margin: 10px 0; }
 .music-finder .finder-actions { gap: 4px; flex-wrap: wrap; }
 .music-finder button { font-size: 12px; padding: 5px 6px; }
 .music-finder .sequence-match-options { align-items: center; gap: 4px 8px; font-size: 12px; }
+
+/* Docked labs (lab-dock.js): a thin lab bar over Dockview panels. Dockview's
+   own stylesheet is injected by its script; these rules restyle it with the
+   lab palette and let each moved region fill its panel. Phones stay undocked. */
+.docked .labbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 7px 12px; border-bottom: 1px solid var(--border); background: #0e041e; }
+.docked .labbar .chapter { margin: 0; }
+.docked .labbar .progress { flex: 1 1 160px; max-width: 260px; }
+.docked .dock-tools { margin-left: auto; display: flex; gap: 7px; position: relative; }
+.docked .dock-tools > button { font-size: 12px; padding: 5px 10px; }
+.docked .panels-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 2000; display: grid; gap: 2px; min-width: 210px; padding: 6px; background: #180c2a; border: 1px solid #755092; border-radius: 8px; box-shadow: 0 10px 30px #0008; }
+.docked .panels-menu[hidden] { display: none; }
+.docked .panels-menu label { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 5px; font-size: 12px; cursor: pointer; }
+.docked .panels-menu label:hover { background: #33204b; }
+.docked .panels-menu input { accent-color: var(--blue); margin: 0; }
+.docked .panels-menu .hint { font-size: 11px; color: var(--muted); padding: 6px 8px 2px; border-top: 1px solid var(--border); margin-top: 4px; }
+/* Containment. Dockview sizes its panels in pixels from its last measurement.
+   Without clipping, a panel that briefly overflows by a few pixels brings up a
+   page scrollbar, which narrows the page, which re-lays out the panels, which
+   removes the scrollbar: the graph flickered between two sizes. Nothing inside
+   the dock may scroll the page, and a panel's contents can't size its panel. */
+body.docked { overflow: hidden; }
+#dock { flex: 1; min-height: 0; min-width: 0; overflow: hidden; position: relative; }
+.uks-dock .dv-groupview > .dv-content-container { position: relative; overflow: hidden; }
+.dock-panel-host { position: absolute; inset: 0; overflow: hidden; }
+.dock-pane { height: 100%; min-height: 0; }
+.dock-pane:not(.workspace) { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; overflow: hidden; background: var(--panel); }
+.docked .experiment-pane .prompt-content { flex: 1 1 auto; max-height: none; min-height: 2.5rem; }
+.docked .actions-pane .action-zone { flex: 1 1 auto; min-height: 0; }
+.docked .actions-pane #feedback { flex: 0 0 auto; height: calc(2lh + 7px); max-height: none; padding-top: 6px; border-top: 1px solid var(--border); }
+.docked .try-pane .invitation { flex: 1 1 auto; max-height: none; min-height: 0; margin: 0; }
+.docked .try-pane nav { margin-top: auto; }
+
+.uks-dock {
+  --dv-group-view-background-color: var(--panel);
+  --dv-tabs-and-actions-container-background-color: #0e041e;
+  --dv-tabs-and-actions-container-height: 30px;
+  --dv-tabs-and-actions-container-font-size: 10px;
+  --dv-activegroup-visiblepanel-tab-background-color: transparent;
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--blue);
+  --dv-activegroup-hiddenpanel-tab-color: #8d7fa0;
+  --dv-inactivegroup-visiblepanel-tab-color: var(--muted);
+  --dv-inactivegroup-hiddenpanel-tab-color: #7c6f8f;
+  --dv-tab-divider-color: transparent;
+  --dv-separator-border: transparent;
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--blue);
+  --dv-active-sash-transition-delay: 0s;
+  --dv-paneview-header-border-color: var(--border);
+  --dv-drag-over-background-color: rgba(88, 173, 254, .14);
+  --dv-drag-over-border-color: var(--blue);
+  --dv-drag-over-border: 2px solid var(--blue);
+  --dv-edge-dock-indicator-color: var(--blue);
+  --dv-icon-hover-background-color: #33204b;
+  --dv-floating-box-shadow: 0 14px 40px rgba(0, 0, 0, .55);
+  --dv-floating-border: 1px solid #755092;
+  --dv-floating-group-border: 1px solid #755092;
+  --dv-floating-titlebar-background-color: #180c2a;
+  --dv-scrollbar-background-color: #5a426f;
+  --dv-border-radius: 8px;
+  --dv-tab-font-size: 10px;
+  --dv-tab-close-icon-size: 10px;
+  --dv-tab-margin: 0;
+  background: #090018;
+  font-family: 'Open Sans', sans-serif;
+}
+/* Each group is a rounded card on the page ground. */
+.uks-dock .dv-groupview { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.uks-dock .dv-groupview.dv-active-group { border-color: #4d3866; }
+.uks-dock .dv-tabs-and-actions-container { border-bottom: 1px solid var(--border); }
+.uks-dock .dv-tab { padding: 0 4px 0 12px; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; }
+.uks-dock .dv-tab.dv-active-tab { box-shadow: inset 0 -2px 0 var(--blue); }
+.uks-dock .dv-inactive-group .dv-tab.dv-active-tab { box-shadow: inset 0 -2px 0 #4d3866; }
+.uks-dock .dv-default-tab-action { opacity: 0; transition: opacity .12s; border-radius: 4px; }
+.uks-dock .dv-tab:hover .dv-default-tab-action, .uks-dock .dv-tab:focus-within .dv-default-tab-action { opacity: .8; }
+/* Touch screens can't hover to reveal the close button. */
+@media (hover: none) { .uks-dock .dv-default-tab-action { opacity: .8; } }
+.uks-dock .dv-sash { transition: background-color .12s; }
+.uks-dock .dv-sash:hover { background-color: rgba(88, 173, 254, .5) !important; }
+.uks-dock .dv-resize-container { border-radius: 9px; }
+.uks-dock .dv-watermark { background: #090018; }
+.dock-header-actions { display: flex; align-items: center; height: 100%; padding-right: 6px; }
+.dock-maximize { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: transparent; color: var(--muted); border-radius: 4px; opacity: .55; }
+.dock-maximize:hover:not(:disabled) { opacity: 1; color: var(--blue); background: #33204b; border: 0; }
+.dock-maximize svg { width: 13px; height: 13px; }
+.dock-maximize[hidden] { display: none; }
+@media (hover: none) { .dock-maximize { opacity: .8; } }
+
+/* Floating windows (floating-window.js): Manage Attributes and help are
+   non-modal dialogs placed with left/top and dragged by their heading. */
+dialog.floating-window { position: fixed; margin: 0; right: auto; bottom: auto; box-shadow: 0 14px 40px rgba(0, 0, 0, .55); }
+dialog.floating-window .help-heading { cursor: move; touch-action: none; user-select: none; }
+
+/* Combo boxes (combo-box.js): a text field with a ▾ list of known values,
+   styled like the graph's Root picker. */
+.combo { position: relative; display: flex; min-width: 0; }
+.combo > input { flex: 1; width: 100%; min-width: 0; border-radius: 5px 0 0 5px !important; }
+.combo > button { flex: 0 0 26px; padding: 4px; border-left: 0; border-radius: 0 5px 5px 0; }
+.combo-choices { position: absolute; z-index: 10; top: calc(100% + 3px); left: 0; min-width: 100%; width: max-content; max-width: min(300px, 80vw); max-height: 240px; overflow-y: auto; background: #211331; border: 1px solid #76559a; border-radius: 5px; box-shadow: 0 5px 16px #0008; }
+.combo-choices[hidden] { display: none; }
+.combo-choices > button { display: block; width: 100%; border: 0; border-radius: 0; text-align: left; padding: 6px 10px; }
+.combo-choices > button[aria-selected="true"] { background: #44305f; }
+.combo-choices > span { display: block; padding: 8px; white-space: normal; font-size: 12px; }
+/* A dialog clips what overflows it; the list must be able to hang below. */
+#attribute-box { overflow: visible; }

@@ -1,4 +1,6 @@
 // Reusable query controls and result panes. Demo pages supply selectable content.
+import { showFloating, placeFrom } from './floating-window.js?v=20261203-panel2';
+import { createComboBox } from './combo-box.js?v=20261203-combo';
 // Navigation guide:
 //   render()                 builds Show Attributes / search controls.
 //   openAttributeDialog()    builds Manage Attributes; includes a visual row map.
@@ -6,7 +8,7 @@
 //   createComponent()        maps names in a page's choices list to these controls.
 // Visible wording is beside the element creation; dialog placement is in its
 // LAYOUT ASSEMBLY block. Corresponding CSS is grouped under #attribute-box.
-export function createQueryPanel({ request, graph, perform, config, feedback, onSubject = () => {}, controls:controlHost, results:resultHost, dialog:dialogHost }) {
+export function createQueryPanel({ request, graph, perform, config, feedback, onSubject = () => {}, onStoreChange = async () => {}, placeEditor, controls:controlHost, results:resultHost, dialog:dialogHost }) {
   const controls = controlHost || document.querySelector('#query-controls');
   const results = resultHost || document.querySelector('#query-results');
   const dialog = dialogHost || document.querySelector('#attribute-box');
@@ -20,7 +22,7 @@ export function createQueryPanel({ request, graph, perform, config, feedback, on
   const resultSources = new Map(), lastQueries = new Map();
   const selected = new Map();
   const attributes = [...config.attributes];
-  let mode = 'attributes', subject = '', lastQuery = null, useMenuFields = true, searchTimer;
+  let mode = 'attributes', subject = '', lastQuery = null, searchTimer;
   let fixedAttributeQuery = null;
   const key = attribute => JSON.stringify([attribute.relationshipType, attribute.target]);
   function element(tag, text, className) {
@@ -92,7 +94,9 @@ export function createQueryPanel({ request, graph, perform, config, feedback, on
     const paneStream = stream === 'attributes' && mode === 'candidates' && !resultSources.has('attributes') ? 'candidates' : stream;
     const results = resultPanes.get(paneStream), resultSource = resultSources.get(stream);
     let data;
-    const paused = () => automatic && (dialog.open || document.activeElement?.matches('select,input,textarea'));
+    // An open Manage Attributes window doesn't pause refreshes (it is not modal);
+    // a focused menu or field does, so a refresh can't close it under the user.
+    const paused = () => automatic && document.activeElement?.matches('select,input,textarea');
     if (paused()) return false;
     if (resultSource && query.source && resultSource!==query.source) return false;
     results.classList.remove('comparison-results');
@@ -230,43 +234,31 @@ export function createQueryPanel({ request, graph, perform, config, feedback, on
   // MANAGE ATTRIBUTES DIALOG
   // Visual order (assembled near the end of this function):
   //   Manage Attributes                              [?]  [close]
-  //   Add/delete prompt                          [Use dropdowns]
-  //   Source Thought
-  //   Relationship type          Target                       [Add]
+  //   Add/delete prompt
+  //   Source Thought   Relationship type   Target            [Add]
   //   Existing direct attribute                            [Delete]
   //   Operation status
   // Styles for these rows are grouped under #attribute-box in experiments.css.
   function openAttributeDialog() {
-    // FIELD CREATION: each field owns a menu and a textbox; only one is visible.
-    const menuToggle = element('label', undefined, 'attribute-menu-toggle');
-    const useMenus = element('input'); useMenus.type = 'checkbox'; useMenus.checked = useMenuFields;
-    menuToggle.append(useMenus, document.createTextNode('Use dropdowns'));
-    function editableField(values, label, value) {
-      const choice = select(values, label, value);
-      const text = element('input'); text.type = 'text'; text.hidden = useMenus.checked; choice.input.hidden = !useMenus.checked;
-      text.value = choice.input.value; text.setAttribute('aria-label', label);
-      text.placeholder = `Enter ${label.toLowerCase()}`;
+    // FIELD CREATION: each field is a combo box: type anything, or pick a known
+    // label from its ▾ list. A known source or target label is sent quoted (that
+    // exact Thought); other text goes to the server's parser (dog.big, [a->b->c]).
+    function comboField(values, label, value = '') {
       const field = element('div', undefined, 'attribute-field');
-      field.append(element('span', label), choice.input, text);
-      choice.field = field; choice.text = text;
-      choice.value = () => (useMenus.checked ? choice.input.value : text.value).trim();
-      choice.input.onchange = () => { text.value = choice.input.value; choice.changed?.(); };
-      text.onchange = () => choice.changed?.();
-      return choice;
+      const choice = { field };
+      const combo = createComboBox({ label, values, value, onPick: () => choice.changed?.() });
+      combo.input.addEventListener('change', () => choice.changed?.());
+      field.append(element('span', label), combo.element);
+      return Object.assign(choice, {
+        combo, input: combo.input,
+        value: () => combo.value,
+        // What the server receives for this field.
+        sent: () => combo.knows(combo.value) ? JSON.stringify(combo.value) : combo.value
+      });
     }
-    const sourceField = editableField(config.subjects, 'Source Thought', subject || config.subjects[0]);
-    const type = editableField(config.types, 'Relationship type');
-    const target = editableField(config.targets, 'Target');
-    // MODE SWITCH: preserve values and refresh the deletion list for the source.
-    useMenus.onchange = () => {
-      useMenuFields = useMenus.checked;
-      for (const choice of [sourceField,type,target]) {
-        if (useMenus.checked && [...choice.input.options].some(option => option.value === choice.text.value.trim())) choice.input.value = choice.text.value.trim();
-        choice.input.hidden = !useMenus.checked; choice.text.hidden = useMenus.checked;
-      }
-      sourceField.changed?.();
-      if (!useMenus.checked) sourceField.text.focus();
-    };
+    const sourceField = comboField(config.subjects, 'Source Thought', subject || config.subjects[0]);
+    const type = comboField(config.types, 'Relationship type');
+    const target = comboField(config.targets, 'Target');
     const title = element('div', undefined, 'help-heading');
     const close = element('button','×'); close.type = 'button'; close.setAttribute('aria-label','Close attribute window'); close.onclick = () => dialog.close();
     const help = element('button'); help.type = 'button';
@@ -287,8 +279,8 @@ export function createQueryPanel({ request, graph, perform, config, feedback, on
           <button type="button" aria-label="Close attribute help">&times;</button>
         </div>
         <p>
-          With <strong>Use dropdowns</strong> checked, select existing preset labels.
-          Uncheck it to type into Source Thought, Relationship type, and Target.
+          Type into Source Thought, Relationship type, and Target, or press &#9662; in a field
+          to choose a label you've used before. A chosen label means exactly that Thought.
           Press <strong>Add</strong> to parse the fields and create any new Thoughts needed.
         </p>
         <h3>Names and attributes</h3>
@@ -339,7 +331,11 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
         </p>
       `;
       helpDialog.querySelector('button').onclick = () => helpDialog.close();
-      helpDialog.showModal();
+      showFloating(helpDialog, window => {
+        const box = dialog.getBoundingClientRect();
+        const left = box.right + 12 + window.offsetWidth <= innerWidth ? box.right + 12 : Math.max(8, box.left - window.offsetWidth - 12);
+        window.style.left = left + 'px'; window.style.top = box.top + 'px';
+      });
     };
     const headingActions = element('div', undefined, 'attribute-heading-actions');
     headingActions.append(help,close);
@@ -347,7 +343,7 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
     // The introduction stays fixed; action feedback has its own line below the fields.
     const prompt = element('p','Add an attribute or delete a direct relationship.','query-note');
     const introduction = element('div', undefined, 'attribute-intro');
-    introduction.append(prompt,menuToggle);
+    introduction.append(prompt);
     const message = element('p','', 'attribute-status'); message.setAttribute('role','status');
     let storedSource = null; // Canonical source returned by the server for typed phrases.
     const existing = select([], 'Existing direct attribute');
@@ -355,6 +351,7 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
     // DELETE ACTION: remove only the selected stored relationship, then refresh in place.
     const remove = button('Delete', async () => {
       if (!existing.input.value) return false;
+      const removed = existing.input.selectedOptions[0]?.textContent || 'the relationship';
       // === WEB SERVICE: DELETE /api/thoughts — delete the selected Relationship by label. ===
       await request('/api/thoughts?' + new URLSearchParams({label:existing.input.value}), {method:'DELETE'});
       await loadExisting();
@@ -362,7 +359,9 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
       render();onSubject(subject);
       await refreshResults();
       await graph.refresh();
-      message.textContent = 'Deleted.';
+      await onStoreChange();
+      message.textContent = `Deleted ${removed}.`;
+      feedback(message.textContent);
     });
     remove.className = 'delete-attribute';
     // Populate the delete menu from UKS, not the demo's preset facts.
@@ -387,20 +386,21 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
       remove.dataset.unavailable = String(!links.length); remove.disabled = !links.length;
     }
     sourceField.changed = () => { storedSource = null; loadExisting().catch(error => { message.textContent = error.message; }); };
-    sourceField.text.oninput = () => {
+    sourceField.input.addEventListener('input', () => {
       storedSource = null;
       // Never allow deletion of a relationship belonging to the previous source.
       ++directVersion; existing.input.replaceChildren(element('option','No direct attributes'));
       existing.input.options[0].value = ''; remove.disabled = true; remove.dataset.unavailable = 'true';
-    };
+    });
     // ADD ACTION: use the common server parser; keep the dialog and entered values.
     const save = button('Add', async () => {
       const source = sourceField.value(), relationshipType = type.value(), destination = target.value();
       if (!source || !relationshipType || !destination) { message.textContent = 'Enter a source, relationship type, and target.'; return false; }
-      // Menu choices are exact identities; typed fields use the table page's parser.
+      // A known source or target label is sent quoted (that exact Thought); other text
+      // and the relationship type go to the table page's parser as typed.
       // === WEB SERVICE: POST /api/statements — send Source/Type/Target to the shared parser; store the parsed Relationship. ===
       const added = await request('/api/statements', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
-        source:useMenus.checked ? JSON.stringify(source) : source, relationshipType, target:useMenus.checked ? JSON.stringify(destination) : destination
+        source:sourceField.sent(), relationshipType:type.value(), target:target.sent()
       })});
       const sourceLabel = added.sourceLabel ?? (added.source.startsWith('[') ? '' : added.source);
       for (const [values,value] of [[config.subjects,sourceLabel],[config.types,added.relationshipType],[config.targets,added.target]]) {
@@ -409,23 +409,20 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
       if (sourceLabel && config.exceptionSubjects && !config.exceptionSubjects.includes(sourceLabel)) config.exceptionSubjects.push(sourceLabel);
       remember({relationshipType:added.relationshipType,target:added.target});
       storedSource = sourceLabel || null;
-      // Newly parsed identities become available in menu mode without rebuilding the dialog.
-      for (const [field,values] of [[sourceField,config.subjects],[type,config.types],[target,config.targets]]) {
-        for (const value of values) if (![...field.input.options].some(option => option.value === value)) {
-          const option = element('option',value); option.value = value; field.input.append(option);
-        }
-      }
+      // Newly parsed labels join the combo lists without rebuilding the dialog.
+      for (const [field,values] of [[sourceField,config.subjects],[type,config.types],[target,config.targets]]) field.combo.setValues(values);
       await loadExisting();
       // Preserve Attributes of and the graph root, even when another source is edited.
       render();onSubject(subject);
       await refreshResults();
       await graph.refresh();
+      await onStoreChange();
       message.textContent = `Added [${added.source} → ${added.relationshipType} → ${added.target}].`;
       feedback(message.textContent);
     });
     // Enter in the final typed field performs the same Add action as the button.
     // Menu Enter keeps its normal selection behavior; IME composition is untouched.
-    target.text.addEventListener('keydown',event=>{
+    target.input.addEventListener('keydown',event=>{
       if(event.key==='Enter' && !event.isComposing){event.preventDefault();if(!save.disabled)save.click();}
     });
     const use = button('Use in search', async () => {
@@ -437,26 +434,23 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
     use.hidden = mode !== 'candidates';
     // LAYOUT ASSEMBLY: changing this order changes the visible row order.
     const deleteRow = element('div',undefined,'attribute-dialog-row'); deleteRow.append(existing.field,remove);
-    const addRow = element('div',undefined,'attribute-dialog-row attribute-add-row'); addRow.append(type.field,target.field,save);
+    const addRow = element('div',undefined,'attribute-dialog-row attribute-add-row'); addRow.append(sourceField.field,type.field,target.field,save);
     dialog.replaceChildren(
       title,          // Heading and close button.
       introduction,   // Prompt and menu/text toggle on the same row.
-      sourceField.field,
-      addRow,         // Type, target, Add.
+      addRow,         // Source, type, target, Add on one line.
       element('hr'),
       deleteRow,      // Existing relationship, Delete.
       use,            // Candidate-search-only shortcut.
       message         // Add/delete feedback; does not move the introduction.
     );
-    // POSITIONING: anchor the popup near the graph’s left edge and keep it on screen.
-    const graphBounds = document.querySelector('#graph').getBoundingClientRect();
-    const width = Math.min(440,window.innerWidth - 24);
-    dialog.style.width = width + 'px';
-    dialog.style.margin = '0';
-    dialog.style.left = Math.max(12,Math.min(graphBounds.left + 12,window.innerWidth - width - 12)) + 'px';
-    dialog.style.top = Math.max(12,Math.min(graphBounds.top + 12,window.innerHeight - 160)) + 'px';
-    dialog.style.maxHeight = `calc(100dvh - ${parseFloat(dialog.style.top) + 12}px)`;
-    dialog.showModal();
+    // POSITIONING: a floating, non-modal window, first placed from a corner of
+    // the graph (the page's windows.attributeEditor; default top left, 600 wide);
+    // later it reopens where the reader left it.
+    const { width = 600, ...place } = { corner: 'top-left', x: 12, y: 12, ...placeEditor };
+    dialog.style.width = Math.min(width,window.innerWidth - 24) + 'px';
+    dialog.style.maxHeight = 'calc(100dvh - 24px)';
+    showFloating(dialog, placeFrom(document.querySelector('#graph'), place));
     perform(async () => { await loadExisting(); return false; });
   }
   function remember(attribute) {
@@ -503,7 +497,7 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
       if (fixedAttributeQuery) await execute(fixedAttributeQuery, { showGraph: false });
       return false; // Initial output does not count as a user experiment action.
     },
-    getState() { return {mode,subject,useMenuFields,selected:[...selected.values()],attributes,lastQuery,lastQueries:[...lastQueries.values()], vocabulary:{subjects:config.subjects,types:config.types,targets:config.targets,exceptionSubjects:config.exceptionSubjects}}; },
+    getState() { return {mode,subject,selected:[...selected.values()],attributes,lastQuery,lastQueries:[...lastQueries.values()], vocabulary:{subjects:config.subjects,types:config.types,targets:config.targets,exceptionSubjects:config.exceptionSubjects}}; },
     async restoreState(state) {
       if(!state || state.mode!==mode)return;
       for (const name of ['subjects','types','targets','exceptionSubjects']) {
@@ -511,7 +505,6 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
           if (typeof value === 'string' && value.trim() && config[name] && !config[name].includes(value)) config[name].push(value);
         }
       }
-      if (typeof state.useMenuFields === 'boolean') useMenuFields = state.useMenuFields;
       subject=typeof state.subject==='string' && config.subjects.includes(state.subject)?state.subject:'';
       const valid=row=>row && typeof row.relationshipType==='string' && typeof row.target==='string';
       for(const row of Array.isArray(state.attributes)?state.attributes:[])if(valid(row))remember(row);

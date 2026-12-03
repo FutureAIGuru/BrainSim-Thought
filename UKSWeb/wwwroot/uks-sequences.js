@@ -69,7 +69,7 @@ export function createSequencePanel({request,graph,perform,config,feedback,contr
     values=[...values];if(mode==='letters'&&values.length&&!/^[a-z]{1,32}$/.test(values.join(''))){feedback('Enter 1–32 letters.');return false;}if(!values.length){feedback('Select a sequence to match.');return false;}
     // === WEB SERVICE: GET /api/sequences?match= — match the entered values; return full/partial matches and continuations. ===
     const data=await request('/api/sequences?'+new URLSearchParams({kind:kind(),match:JSON.stringify(values),matchFirst:String(matchFirst),matchLast:String(matchLast)}),{automatic});
-    if(automatic&&(document.querySelector('dialog[open]')||document.activeElement?.matches('select,input,textarea')))return false;
+    if(automatic&&document.activeElement?.matches('select,input,textarea'))return false;
     results.replaceChildren(el('h3','Sequence matches'));
     if(!data.matches.length)results.append(el('p','No matching sequence. Try a shorter fragment, or store another sequence.'));
     const list=el('ul',undefined,'sequence-match-list');

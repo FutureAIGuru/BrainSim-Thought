@@ -1,6 +1,7 @@
 // Shared graph composition and presentation. Pages supply snapshots and actions;
 // this module knows nothing about chapters, choices, or particular DOM element IDs.
 // Repeated parameters preserve labels containing commas, spaces, and punctuation.
+import { showFloating, placeFrom } from './floating-window.js?v=20261203-panel2';
 const isLabel = value => typeof value === 'string' && value.length > 0;
 const graphBatchSize = 32;
 
@@ -245,7 +246,11 @@ function graphHelp(container, supplied = {}) {
       <li>Use Fit view to see everything, or select another root.</li>
     </ul>
   `;
-  button.onclick = () => dialog.showModal();
+  // A floating window, first placed from a corner of the graph (the page's
+  // windows.graphHelp; default top right); the graph stays usable.
+  const { width, ...place } = { corner: 'top-right', x: 12, y: 12, ...supplied.place };
+  if (width) dialog.style.width = `min(${width}px, calc(100vw - 24px))`;
+  button.onclick = () => showFloating(dialog, placeFrom(container, place));
   dialog.querySelector('button').onclick = () => dialog.close();
 }
 
@@ -263,7 +268,8 @@ async function createGraphView(container, {
   // labels may borrow the names of their VLU targets).
   const thoughtColors={red:'#db3838',orange:'#ed8b23',yellow:'#f3d840',green:'#339d55',blue:'#397ddd',purple:'#9750c6',brown:'#94603d',pink:'#ee9ebd',white:'#f5f5f5',black:'#202020',gray:'#888888'};
   const palette = { background: '#090018', text: '#f3eef9', root: '#efbd64', node: '#58adfe',
-    expanded: '#62d5be', relationship: '#ba8aef', edge: '#819ac2', connector: '#b28adc', ...colors };
+    expanded: '#62d5be', relationship: '#ba8aef', edge: '#819ac2', connector: '#b28adc',
+    clickableArrow: '#ffffff', linkLabel: '#ffffff', linkLabelBackground: '#2b1b44e6', ...colors };
   let showLabels = labels;
   let hoveredNode = null, hoveredLink = null;
   const sprites = new Map();
@@ -280,6 +286,28 @@ async function createGraphView(container, {
     sprites.set(node.id, sprite);
     return sprite;
   }
+  // Tablets and phones have no hover, so a Relationship's type is written at
+  // the middle of its line. NXT links between sequence cells stay unlabeled: there
+  // are many of them and the row layout already shows their order. The label
+  // is part of the link, so tapping it expands the Relationship like the line.
+  const labelsLink = link => !link.structural && !link.sequence && Boolean(link.type);
+  function makeLinkLabel(link) {
+    const sprite = new SpriteText(link.type);
+    sprite.color = palette.linkLabel; sprite.textHeight = 4.2;
+    // A lighter, rounded tag, so it reads as a label on the line, not a gap in it.
+    sprite.backgroundColor = palette.linkLabelBackground; sprite.padding = [1.4, .6]; sprite.borderRadius = 1.6;
+    sprite.renderOrder = 9;
+    sprite.material.depthWrite = false;
+    sprite.material.depthTest = false;
+    return sprite;
+  }
+  function placeLinkLabel(sprite, { start, end }, link) {
+    if (!sprite) return;  // unlabeled links come here too
+    const middle = link.__curve ? link.__curve.getPoint(.5)
+      : { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2, z: (start.z + end.z) / 2 };
+    sprite.position.set(middle.x, middle.y, middle.z);
+  }
+  const linkObject = link => showLabels && labelsLink(link) ? makeLinkLabel(link) : null;
   // The library's default controls handle the synthetic touch release emitted
   // after node dragging; orbit controls can treat it as a missing touch pointer.
   const graph = new ForceGraph3D(container, { controlType: 'trackball' })
@@ -295,7 +323,11 @@ async function createGraphView(container, {
       return 1 + 2 * Math.min(1, Math.max(0, link.weight));
     })
     .linkCurvature(link => link.curvature || 0).linkHoverPrecision(8)
-    .linkDirectionalArrowLength(9).linkDirectionalArrowRelPos(.78)
+    // A white, slightly larger arrow marks a line that expands when clicked.
+    // Component connectors don't expand and keep the line's own color.
+    .linkDirectionalArrowLength(link => link.structural ? 9 : 12).linkDirectionalArrowRelPos(.78)
+    .linkDirectionalArrowColor(link => link.structural ? null : palette.clickableArrow)
+    .linkThreeObject(linkObject).linkThreeObjectExtend(true).linkPositionUpdate(placeLinkLabel)
     .showPointerCursor(object => Boolean(object) && !object.structural && !object.isEvent)
     // Let the library finish its pointer/drag cleanup before a page changes
     // graph data or resizes the canvas in response to a click.
@@ -388,9 +420,17 @@ async function createGraphView(container, {
     }
     graph.cameraPosition({ x: center.x + direction.x * distance, y: center.y + direction.y * distance, z: center.z + direction.z * distance }, center, duration);
   }
+  // Resize at most once per frame, and only for a real change. A hidden panel
+  // (a tab behind another) measures 0; keep the last size.
+  let resizeFrame = 0;
   const observer = new ResizeObserver(() => {
-    graph.width(container.clientWidth).height(container.clientHeight);
-    if (graph.graphData().nodes.length === 1) fit(0);
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => {
+      const width = container.clientWidth, height = container.clientHeight;
+      if (!width || !height || width === graph.width() && height === graph.height()) return;
+      graph.width(width).height(height);
+      if (graph.graphData().nodes.length === 1) fit(0);
+    });
   });
   observer.observe(container);
   return {
@@ -437,6 +477,7 @@ async function createGraphView(container, {
       showLabels = visible;
       sprites.clear();
       graph.nodeThreeObject(node => showLabels && !node.sequenceValue ? makeLabel(node) : null);
+      graph.linkThreeObject(linkObject);
       if (graph.graphData().nodes.length === 1) fit();
     }
   };

@@ -1,6 +1,7 @@
 import { sandbox, request } from './sandbox.js?v=20261105-resume';
-import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261113-link-weights';
-import { createDemoComponents } from './demo-components.js?v=20261115-lab4';
+import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261203-panel2';
+import { dockLab } from './lab-dock.js?v=20261203-panel2';
+import { createDemoComponents } from './demo-components.js?v=20261203-panel2';
 
 // Common guided-demo engine. A page supplies facts, steps, and its HTML layout.
 // No chapter-specific content, graph rendering, or expansion state lives here.
@@ -13,10 +14,14 @@ export async function startExperiment({
   query,
   sequence,
   initialFacts = [],
+  layout,
+  windows,
   seedIfMissing,
   seedGroups = []
 }) {
   const $ = selector => document.querySelector(selector);
+  // Panels first, so the graph is created in its final container.
+  dockLab(layout);
   const created = new Map();
   const completed = new Set();
   const resolvedFacts = new Map();
@@ -278,7 +283,7 @@ export async function startExperiment({
         created.clear();
         resolvedFacts.clear();
         for (const finished of completed) if (finished >= index) completed.delete(finished);
-        queryPanel = createDemoComponents({request,graph,perform:run,feedback,onSubject,query,sequence,facts,steps});
+        queryPanel = createDemoComponents({request,graph,perform:run,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps});
       }
       ($('.action-zone') || $('#choices')).scrollTop = 0;
       showStep();
@@ -294,6 +299,9 @@ export async function startExperiment({
     });
   }
   const onSubject = () => { inspect(); feedback(''); showStep(); };
+  // Manage Attributes changed the UKS: preset buttons show it at once
+  // (Add becomes Delete), not at the next automatic refresh.
+  const onStoreChange = async () => { await synchronize(); showStep(); };
   async function run(action) {
     if (refreshTask) await refreshTask;
     if (busy || !graph) return false;
@@ -426,7 +434,7 @@ export async function startExperiment({
     } catch { /* Ignore unavailable storage and outdated/invalid state. */ }
     showStep();
     graph = await createUKSGraph($('#graph'), {
-      request, root: rootInput.value, colors, alwaysShowSequenceValues:!!sequence, help: {button: $('#help'), dialog: $('#help-box')}, perform: run, onInspect: inspect,
+      request, root: rootInput.value, colors, alwaysShowSequenceValues:!!sequence, help: {button: $('#help'), dialog: $('#help-box'), place: windows?.graphHelp}, perform: run, onInspect: inspect,
       onRoot: label => { setRootLabel(label); sandbox.updateRoot(label); },
       onChange: updateGraphControls, onError: error => feedback(error.message, true),
       onDrag: () => { completed.add(step); controls(); scheduleSave(); }
@@ -447,7 +455,7 @@ export async function startExperiment({
         for (const index of group.facts) await addFact(index);
       }
     }
-    queryPanel = createDemoComponents({request,graph,perform:run,feedback,onSubject,query,sequence,facts,steps});
+    queryPanel = createDemoComponents({request,graph,perform:run,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps});
     await synchronize({ fit: true });
     // Query demos show their graph root immediately; attribute results still wait
     // for a selection. Sequence demos wait until the user chooses a sequence.
@@ -479,7 +487,8 @@ export async function startExperiment({
   window.addEventListener('pagehide',saveState);
   // Native select menus close when their controls are disabled/recreated.
   // Poll quietly and defer updates while the user is choosing or editing.
-  const interacting = () => document.querySelector('dialog[open]') || document.activeElement?.matches('select,input,textarea');
+  // Floating windows (Manage Attributes, help) are not modal and don't pause it.
+  const interacting = () => document.activeElement?.matches('select,input,textarea');
   let needsStepRender = false;
   const timer = setInterval(async () => {
     if (busy || !graph || !sandbox.available || document.hidden || interacting()) return;

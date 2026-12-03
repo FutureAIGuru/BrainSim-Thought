@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="experiments.css?v=20261107-compact-music">
+    <link rel="stylesheet" href="experiments.css?v=20261203-windows">
 </head>
 <body class="guided-demo relationship-demo">
     <main>
@@ -37,8 +37,9 @@
     <!-- Existing session management is shared with the editor; XML selection is not part of this guided demo. -->
     <select id="demo-select" hidden><option value="__choose">Choose</option><option value="">Standard UKS</option></select>
     <script src="external/3d-force-graph-1.80.1.min.js"></script>
+    <script src="external/dockview-core-8.9.0.min.js"></script>
     <script type="module">
-        import { startExperiment } from './experiments.js?v=20261113-link-weights';
+        import { startExperiment } from './experiments.js?v=20261203-panel2';
 
         const steps = [
             {
@@ -50,17 +51,21 @@
                           <p><strong>Click "Fido is a dog" to begin.</strong></p>
                         `,
                 choices: [8, 0, 1, 9, 10, 11],
+                removeChoices: ['attribute-editor'],
                 try: `
                           <ol>
-                            <li>Add a few more facts about Fido. Watch the graph grow.</li>
+                            <li>Add a few more facts about Fido by clicking the buttons above. Watch the graph grow.</li>
                             <li>Drag the background to rotate the graph in 3D.</li>
                             <li>Use the mouse wheel to zoom in and out.</li>
                             <li>Drag individual Thoughts to rearrange them.</li>
                             <li>Hover over a connecting line to read its Relationship.</li>
-                            <li>Click a Thought to expand or collapse its connections.</li>
+                            <li>After adding Fido is Brown, click the "brown" to expand addition knowlede
+                            that brown is a color. You can expand the "color" thought to see the other
+                            colors which were initialized in the system.</li>
+                            <li>Click "color" again to collapse the color subgraph.</li>
                           </ol>
                           Don't worry about memorizing the controls.
-                          The Help button is always available.
+                          The ? (help) button is always available.
                         `
             },
             {
@@ -76,6 +81,7 @@
                         `,
                 inheritChoices: false,
                 choices: [8, 2, 3, 4, 12, 13],
+                removeChoices: ['attribute-editor'],
                 try: `
                           <ol>
                             <li>Add several different Relationships about Fido.</li>
@@ -101,13 +107,14 @@
                         `,
                 inheritChoices: false,
                 choices: [1, 5],
+                removeChoices: ['attribute-editor'],
                 try: `
                           <ol>
                             <li>Find the line connecting Fido and fetch.</li>
                             <li>Click the line to reveal the purple Relationship Thought.</li>
                             <li>Find the three components:
                                 Source (Fido), Type (plays), and Target (fetch).</li>
-                            <li>Click the purple Thought again to collapse it back into a line.</li>
+                            <li>You can click the purple Thought again to collapse it back into a line.</li>
                             <li>Rotate the graph to see how these Thoughts connect.</li>
                           </ol>
                           The purple Thought represents the entire Relationship
@@ -127,6 +134,7 @@
                         `,
                 inheritChoices: false,
                 choices: [5, 6, 7],
+                removeChoices: ['attribute-editor'],
                 try: `
                           <ol>
                             <li>Make sure "Fido plays fetch" is present.</li>
@@ -158,10 +166,14 @@
                           <ol>
               <li>Add Fido is brown and Rover is black.</li>
                   <li>Expand brown and black. What do they have in common?</li>
-                  <li>Expand color to discover other colors.</li>
-                  <li>Try "Manage Attributes" to edit your own facts.</li>
+                  <li>The single "color" Thought represents the abstract concept of color
+                  which can be used anywhere a color exists in the system.</li>
+                  <li>Now try "Manage Attributes" to edit your own facts.</li>
                   <li>Explore freely. There's no right answer!</li>              </ol>
-              `
+                  You can see there is a lot of flexibility in how Thoughts can be related..
+                  In further labs we'll explore how these can represent meaningful knowledge. For now, just enjoy exploring the knowledge you have created.
+                        `
+              
             }
         ];
 
@@ -171,7 +183,7 @@
             { source: 'Fido', relationshipType: 'is', target: 'brown', caption: 'Fido is brown' },
             { source: 'Fido', relationshipType: 'has', target: 'tail', caption: 'Fido has a tail' },
             { source: 'Fido', relationshipType: 'can', target: 'bark', caption: 'Fido can bark' },
-            { source: 'Fido', relationshipType: 'is-in', target: 'yard', caption: 'Fido is in the yard' },
+            { source: 'Fido', relationshipType: 'located', target: 'yard', caption: 'Fido is in the yard' },
             { source: 'Fido', relationshipType: 'chases', target: 'ball', caption: 'Fido chases a ball' },
             { source: 'Fido', relationshipType: 'plays', target: 'fetch', caption: 'Fido plays fetch' },
             { sourceFact: 5, relationshipType: 'using', target: 'frisbee', caption: 'Fido plays fetch using a frisbee' },
@@ -185,7 +197,27 @@
             { source: 'Rover', relationshipType: 'is-a', target: 'dog', caption: 'Rover is a dog' },
             { source: 'Rover', relationshipType: 'is', target: 'black', caption: 'Rover is black' }
         ];
-        await startExperiment({ facts, steps });
+        await startExperiment({
+            facts, steps,
+            // Starting panel layout (lab-dock.js). These are the defaults, stated so they can be changed.
+            // Panels: experiment, actions, tryThis, graph. Each row is [panel, share of the column's height];
+            // the last row takes the rest. [['experiment', 'tryThis'], 0.5] stacks panels as tabs.
+            // A panel left out starts closed (the Panels menu reopens it).
+            layout: {
+                leftWidth: 0.30,   // the left column's share of the page width
+                left: [['experiment', 0.20], ['actions', 0.50], ['tryThis']],
+                right: [['graph']]
+            },
+            // First position of the floating windows, measured from a corner of an area.
+            // panel: 'graph' (its drawing area) | 'experiment' | 'actions' | 'tryThis' | 'page' (the browser window);
+            //   a closed or hidden panel falls back to the graph.
+            // corner: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'; x, y: pixels in from that corner.
+            // Readers can drag them; Reset layout puts them back here.
+            windows: {
+                attributeEditor: { panel: 'actions', corner: 'top-left', x: 120, y: 12, width: 600 },
+                graphHelp:       { panel: 'graph', corner: 'top-right', x: 12, y: 12 }
+            }
+        });
     </script>
 </body>
 </html>

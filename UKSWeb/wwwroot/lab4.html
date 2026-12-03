@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="experiments.css?v=20261115-attribute-details">
+    <link rel="stylesheet" href="experiments.css?v=20261203-windows">
 </head>
 <body class="guided-demo relationship-demo">
     <main>
@@ -53,12 +53,13 @@
     <p id="sandbox-status" role="status"></p>
     <select id="demo-select" hidden><option value="__choose">Choose</option><option value="">Standard UKS</option></select>
     <script src="external/3d-force-graph-1.80.1.min.js"></script>
+    <script src="external/dockview-core-8.9.0.min.js"></script>
 
 
 
 
     <script type="module">
-        import { startExperiment } from './experiments.js?v=20261115-lab4';
+        import { startExperiment } from './experiments.js?v=20261203-panel2';
 
         const facts = [
             // 0–2. Competing locations used in experiments 1, 3, and 4.
@@ -222,7 +223,25 @@
 
         await startExperiment({
             facts, steps, seedIfMissing: 'Fido', initialFacts: [3, 4, 5, 6, 0],
-            seedGroups: [{ thought: 'location', facts: [3, 4, 5] }]
+            seedGroups: [{ thought: 'location', facts: [3, 4, 5] }],
+            // Starting panel layout (lab-dock.js). These are the defaults, stated so they can be changed.
+            // Panels: experiment, actions, tryThis, graph. Each row is [panel, share of the column's height];
+            // the last row takes the rest. [['experiment', 'tryThis'], 0.5] stacks panels as tabs.
+            // A panel left out starts closed (the Panels menu reopens it).
+            layout: {
+                leftWidth: 0.30,   // the left column's share of the page width
+                left: [['experiment', 0.36], ['actions', 0.40], ['tryThis']],
+                right: [['graph']]
+            },
+            // First position of the floating windows, measured from a corner of an area.
+            // panel: 'graph' (its drawing area) | 'experiment' | 'actions' | 'tryThis' | 'page' (the browser window);
+            //   a closed or hidden panel falls back to the graph.
+            // corner: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'; x, y: pixels in from that corner.
+            // Readers can drag them; Reset layout puts them back here.
+            windows: {
+                attributeEditor: { panel: 'graph', corner: 'top-left', x: 12, y: 12, width: 600 },
+                graphHelp:       { panel: 'graph', corner: 'top-right', x: 12, y: 12 }
+            }
         });
     </script>
 
