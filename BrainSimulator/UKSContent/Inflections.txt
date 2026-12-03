@@ -287,3 +287,38 @@
 [lyAfterIC->is-a->lyDefault]
 [lyAfterIC->baseEnding->^i c]
 [lyAfterIC->formEnding->^i c a l l y]
+
+# Contractions: a form that stands for its word and a word after it (isn't: is not). The inflection
+# addsWord the second word. Unlike an inflection, a contraction attaches to the form as spelled, not
+# to the base word (is: isn't, are: aren't, was: wasn't), so its rules are applied to a form's own
+# spelling (ModuleInflect.Contraction). Exceptions are stored with the words (BasicWords.txt:
+# can't, cannot, won't).
+[addsWord->is-a->LinkType]
+[contraction->is-a->inflection]
+[negativeContraction->is-a->contraction]
+[negativeContraction->addsWord->w:not]
+[negativeContraction->inflects->auxiliary]
+[hasNegativeContraction->is-a->hasInflection]
+[hasNegativeContraction->marksInflection->negativeContraction]
+
+# -n't
+[ntDefault->is-a->inflectionRule]
+[ntDefault->formsInflection->negativeContraction]
+[ntDefault->formEnding->^n ' t]
+# Possessives: 's (Fido's, dog's) and, after a plural's s, ' alone (dogs'). A possessive is a
+# clitic like a contraction: it attaches to the form as spelled ("dogs'" is of "dogs") and adds a
+# word, the possessive marker w:'s, which the possessive phrase reads ("Fido's collar": the collar
+# owned by Fido). A spelling that also ends in s takes only the apostrophe (James'), by the rule.
+[clitic->is-a->inflection]
+[contraction->is-a->clitic]
+[possessive->is-a->clitic]
+[possessive->addsWord->w:'s]
+[possessive->inflects->noun]
+# A pronoun has its own possessives (his, its), stored; "it's" is it is.
+[pronoun->lacksInflection->possessive]
+[possessiveDefault->is-a->inflectionRule]
+[possessiveDefault->formsInflection->possessive]
+[possessiveDefault->formEnding->^' s]
+[possessiveAfterS->is-a->possessiveDefault]
+[possessiveAfterS->baseEnding->^s]
+[possessiveAfterS->formEnding->^s ']

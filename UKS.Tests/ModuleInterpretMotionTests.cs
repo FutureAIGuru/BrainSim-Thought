@@ -4,7 +4,7 @@ using Xunit;
 namespace UKS.Tests;
 
 /// <summary>
-/// Motion and auxiliaries: "Fido went outside." is [fido→goes.past→outside]. In "Where did Fido go?"
+/// Motion and auxiliaries: "Fido went outside." is [fido→was.goes→outside]. In "Where did Fido go?"
 /// the do auxiliary lends its tense to the verb (did go = went); "has gone" (the perfect) is read as
 /// the past for now.
 /// </summary>
@@ -26,10 +26,10 @@ public class ModuleInterpretMotionTests
         string report = module.Input("Fido went outside.", rememberUnknownWords: true);
 
         Assert.Equal("OK.", module.Answer);
-        Assert.Contains("[fido→goes.past.!→outside]", report);
-        Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("goes.past"), store.Labeled("outside")));
+        Assert.Contains("[fido→was.goes.!→outside]", report);
+        Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("was.goes"), store.Labeled("outside")));
 
-        Assert.Contains("[fido→goes.past.?→??]", module.Input("Where did Fido go?", rememberUnknownWords: true));
+        Assert.Contains("[fido→was.goes.?→??]", module.Input("Where did Fido go?", rememberUnknownWords: true));
         Assert.Equal("Fido went outside.", module.Answer);
         module.Input("Where has Fido gone?", rememberUnknownWords: true);
         Assert.Equal("Fido went outside.", module.Answer);

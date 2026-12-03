@@ -66,4 +66,11 @@ api.MapGet    ("/sequences",        SequenceEndpoints.GetSequences);   // rememb
 api.MapPost   ("/sequences",        SequenceEndpoints.Remember);       // remember a sequence
 api.MapPost   ("/sequence-input",   SequenceEndpoints.ReplaceInput);   // replace the live color input
 
+// Programs in the graph (Lab 6): the sandbox's AlgorithmRunner
+api.MapGet    ("/runner",           RunnerEndpoints.GetState);         // what the run is doing
+api.MapPost   ("/runner/start",     RunnerEndpoints.Start);            // start a task (?task=)
+api.MapPost   ("/runner/run-once",  RunnerEndpoints.RunOnce);          // one wave
+api.MapPost   ("/runner/run-on-timer", RunnerEndpoints.RunOnTimer);    // one wave per ?intervalMs= until the end
+api.MapPost   ("/runner/stop",      RunnerEndpoints.Stop);             // end the run
+
 await app.RunAsync();

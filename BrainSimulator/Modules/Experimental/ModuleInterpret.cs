@@ -47,6 +47,8 @@ public sealed partial class ModuleInterpret : ModuleBase
     private Thought? followsWord;
     private Thought? closedClass;
     private Thought? joinsClauses;
+    // The inflection rules, for contractions (Contracted).
+    private ModuleInflect? inflector;
     private Thought? clause;
     private Thought? matchRoot;
     private Thought? matchOf;
@@ -73,6 +75,19 @@ public sealed partial class ModuleInterpret : ModuleBase
     // The last sentence that was not understood, while the system waits for it to be explained.
     private string? pendingSentence;
 
+    // The last sentence read, and whether what it stated was kept: relationships typed next correct
+    // how it was understood (ExplainWithRelationships).
+    private string? lastSentence;
+    private bool lastSentenceKept;
+
+    // Off while teaching reads the sentence it is taught: a guess made then would outlive the reading
+    // that made it, and beat the template being learned when the sentence is read again (Guesses).
+    private bool classifyUnknownWords = true;
+
+    // The unknown words the last sentence's reading gave a class (ClassifyUnknownWords), for the
+    // record of what was guessed (RecordReading).
+    private readonly List<Thought> guessedWords = [];
+
     /// <summary>
     /// Undoes the most recent change to the UKS (a statement here, or an edit in another dialog):
     /// what it stated, the words it taught, and any history it recorded. Earlier ones in turn.
@@ -80,7 +95,9 @@ public sealed partial class ModuleInterpret : ModuleBase
     /// <returns>The reply, also in Answer.</returns>
     public string UndoLastInput()
     {
-        return Answer = theUKS.UndoLast() is string undone ? $"Undone: {undone}" : "Nothing to undo.";
+        string? undone = theUKS.UndoLast();
+        if (undone is not null && undone == lastSentence) lastSentenceKept = false;  // it can be corrected now
+        return Answer = undone is not null ? $"Undone: {undone}" : "Nothing to undo.";
     }
 
     /// <summary>
@@ -131,11 +148,13 @@ public sealed partial class ModuleInterpret : ModuleBase
     private string Interpret(string sentence, bool rememberUnknownWords)
     {
         string report = "";
+        bool kept = false;
         theUKS.TryChange(sentence, () =>
         {
             report = InterpretOnce(sentence, rememberUnknownWords, out bool keep);
-            return keep;
+            return kept = keep;
         });
+        (lastSentence, lastSentenceKept) = (sentence, kept);
         return report;
     }
 
@@ -174,6 +193,7 @@ public sealed partial class ModuleInterpret : ModuleBase
             bool isQuery = said.Any(IsQuery);
             evidence.Clear();
             assumption = null;
+            refutation = null;
             List<Link> executed = isQuery
                 ? Execute(said.Where(IsQuery).ToList())
                 : [.. Execute(said), .. Introduced(winner)];
@@ -182,16 +202,21 @@ public sealed partial class ModuleInterpret : ModuleBase
             // 5. Learning: a winning template whose reading succeeded is strengthened.
             bool stillLearning = false;
             if (executed.Count > 0) report += Reinforce(TemplateOf(winner), executed, isQuery, out stillLearning);
+            if (keep) RecordReading(sentenceThought, TemplateOf(winner), executed);
 
             // 6. Reply.
             if (isQuery)
             {
-                // No match is not proof of falsity, so an empty result is not answered "no". Rules
-                // that bear on the question explain the answer (Explanation).
-                Answer = executed.Count == 0 ? ("I don't know. " + WhyNotKnown()).TrimEnd() : string.Join("\n",
+                // No match is not proof of falsity, so an empty result is answered "no" only when a
+                // known fact rules it out (exclusive with it, or its negation). Rules that bear on the
+                // question explain the answer (Explanation).
+                Answer = executed.Count == 0 && refutation is not null ? string.Format(NoFrame, Clause(refutation)) :
+                    executed.Count == 0 ? ("I don't know. " + WhyNotKnown()).TrimEnd() : string.Join("\n",
                     executed.Select(result => Answered(result, sentenceThought)).Distinct());
                 return report + QueryReport(executed, Answer);
             }
+            // A statement that stated nothing was not understood after all: the next input may explain it.
+            if (executed.Count == 0) pendingSentence = sentence;
             Answer = executed.Count == 0 ? "I don't understand." : "OK." + (stillLearning ? StillLearningNote : "");
             return report + StatementReport(executed);
         }
@@ -231,6 +256,22 @@ public sealed partial class ModuleInterpret : ModuleBase
     }
 
     /// <summary>
+    /// The record a kept statement leaves, for weighing evidence and forgetting later: each fact links
+    /// to the sentence it was read from (readFrom; a fact read again gets another), the sentence to
+    /// the template that read it (readBy) and to each word whose class was guessed in reading it
+    /// (guessedWord: "Fido is very happy" guessed "very"). A fact is only as good as those guesses.
+    /// Only kept statements are recorded: anything else is undone with its transaction (Interpret).
+    /// </summary>
+    private void RecordReading(Thought sentenceThought, Thought template, List<Link> facts)
+    {
+        sentenceThought.AddLink(theUKS.GetOrAddThought("readBy", "LinkType"), template);
+        Thought guessedWord = theUKS.GetOrAddThought("guessedWord", "LinkType");
+        foreach (Thought word in guessedWords) sentenceThought.AddLink(guessedWord, word);
+        Thought readFrom = theUKS.GetOrAddThought("readFrom", "LinkType");
+        foreach (Link fact in facts) fact.AddLink(readFrom, sentenceThought);
+    }
+
+    /// <summary>
     /// A sentence is understood when one recognized template covers it, from its first word to its
     /// last, and that template has a meaning.
     /// </summary>
@@ -238,14 +279,18 @@ public sealed partial class ModuleInterpret : ModuleBase
     private Thought? Covering(Thought sentenceThought) => CoveringMatches(sentenceThought).FirstOrDefault();
 
     // Every reading of the whole sentence: the matches with a meaning that start at its first word and
-    // end at its last, best first (Preferred).
+    // end at its last, best first: those that guess no more than another (GuessesMoreThanAnother),
+    // then a sentence template's before a phrase's (a phrase spanning the input only introduces a
+    // referent: "Fido and Rover are dogs" is not one conjoined noun phrase), then Preferred.
     private List<Thought> CoveringMatches(Thought sentenceThought)
     {
         if (sentenceThought.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement first) return new();
         SeqElement end = first;
         while (end.NXT is SeqElement next) end = next;
-        return Preferred(MatchesAt(first)
-            .Where(match => ReferenceEquals(EndOf(match), end) && match.LinksTo.Any(link => link.LinkType == means))).ToList();
+        List<Thought> readings = MatchesAt(first)
+            .Where(match => ReferenceEquals(EndOf(match), end) && match.LinksTo.Any(link => link.LinkType == means)).ToList();
+        return Preferred(readings.OrderBy(reading => GuessesMoreThanAnother(reading, readings))
+            .ThenBy(reading => !TemplateOf(reading).Parents.Contains(templateRoot))).ToList();
     }
 
     #region GetSequenceFromText
@@ -253,7 +298,8 @@ public sealed partial class ModuleInterpret : ModuleBase
     // Each successful input is retained under a new SentenceIn Thought for inspection.
     public Thought? GetSequenceFromText(string sentence, bool rememberUnknownWords = false)
     {
-        IEnumerable<string> words = Tokens(sentence);
+        IEnumerable<string> words = Tokens(sentence).SelectMany(Contracted);
+        HashSet<string> names = CapitalizedWithin(sentence);
         var wordThoughts = new List<Thought>();
         var inflections = new List<Thought?>(); // The inflection each word was read with, in sentence order.
         var unknown = new List<string>();
@@ -275,6 +321,15 @@ public sealed partial class ModuleInterpret : ModuleBase
                 word.AddParent(unknownWordType!);
                 word.RemoveParent(wordRoot!);
                 word.RemoveParent(wordType!);
+            }
+            // A name: capitalized away from the start of the sentence ("Is Rover outside?"), and not
+            // known as anything but a guessed noun. The vocabulary's own words keep their classes.
+            if (word is not null && names.Contains(spelling) && theUKS.Labeled("properNoun") is Thought properNoun &&
+                word.Parents.All(parent => parent == unknownWordType || parent == noun))
+            {
+                word.AddParent(properNoun);
+                word.RemoveParent(unknownWordType!);
+                word.RemoveParent(noun!);
             }
 
             if (word is null) unknown.Add(spelling);
@@ -323,11 +378,36 @@ public sealed partial class ModuleInterpret : ModuleBase
     {
         foreach (string token in (sentence ?? "").Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
-            string word = token.Trim('.', ',', ';', ':', '!', '?', '"', '\'', '(', ')', '[', ']', '{', '}').ToLowerInvariant();
+            // An apostrophe ending a word that ends in s is a possessive (the dogs'), not a quote mark.
+            string word = token.Trim('.', ',', ';', ':', '!', '?', '"', '(', ')', '[', ']', '{', '}').TrimStart('\'');
+            if (!word.EndsWith("s'")) word = word.TrimEnd('\'');
+            word = word.ToLowerInvariant();
             if (word.Length > 0) yield return word;
             if (token.TrimEnd('"', '\'', ')', ']', '}').EndsWith(',')) yield return ",";
         }
     }
+
+    // The words written with a capital letter anywhere but at the start of the sentence, lowercased
+    // as Tokens gives them (a contraction or possessive by its first word: "Rover's" gives rover).
+    private HashSet<string> CapitalizedWithin(string? sentence)
+    {
+        var names = new HashSet<string>();
+        bool first = true;
+        foreach (string token in (sentence ?? "").Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            string word = token.Trim('.', ',', ';', ':', '!', '?', '"', '\'', '(', ')', '[', ']', '{', '}');
+            if (word.Length == 0) continue;
+            if (!first && char.IsUpper(word[0]) && Contracted(word.ToLowerInvariant()).FirstOrDefault() is string spelling)
+                names.Add(spelling);
+            first = false;
+        }
+        return names;
+    }
+
+    // A contraction is read as the words it stands for ("isn't": is not; "can't": can not), by the
+    // contraction rules and stored contractions of the inflection knowledge (ModuleInflect).
+    private IEnumerable<string> Contracted(string spelling) =>
+        inflector?.Contraction(spelling) is var (host, added) ? [host, Spelling(added)] : [spelling];
 
     #endregion
 
@@ -352,7 +432,7 @@ public sealed partial class ModuleInterpret : ModuleBase
     private IEnumerable<Thought> FormsOf(Thought word, Thought? inflection = null) => word.LinksTo
         .Where(link => link.LinkType?.HasAncestor(hasInflection) == true && link.To is not null)
         .Where(link => link.LinkType.GetTargetOfFirstLinkOfType(marksInflection) is Thought marked &&
-            (inflection is null ? AddedMeaning(marked) is null : ReferenceEquals(marked, inflection)))
+            (inflection is null ? AddedMeaning(marked) is null && !marked.HasAncestor("clitic") && !marked.HasAncestor("contraction") : ReferenceEquals(marked, inflection)))
         .Select(link => link.To);
 
     /// <summary>
@@ -379,9 +459,11 @@ public sealed partial class ModuleInterpret : ModuleBase
         templateValue.Parents.FirstOrDefault(parent => parent.HasAncestor(inflectionRoot));
 
     // A sentence word carries the inflection its template element requires; an element requiring
-    // none accepts any ("ate" fills ??.actionVerb, and means eats.past.!).
+    // none accepts any ("ate" fills ??.actionVerb, and means was.eats.!).
+    // An element requiring inflection itself takes a word with any ("does chase", "is chasing",
+    // "has gone", but not "is chases").
     private bool HasRequiredInflection(SeqElement input, Thought templateValue) =>
-        RequiredInflection(templateValue) is not Thought required || ReferenceEquals(InflectionOf(input), required);
+        RequiredInflection(templateValue) is not Thought required || InflectionOf(input)?.HasAncestor(required) == true;
 
     // The classes constraining a template element: its parents other than wildcards, roles and inflections.
     private IEnumerable<Thought> ElementClasses(Thought element) =>
@@ -389,15 +471,26 @@ public sealed partial class ModuleInterpret : ModuleBase
 
     /// <summary>
     /// A base word's meaning as modified by an inflection, composed as a dotted label like every
-    /// modified relationship type: chases.! read in the past tense is chases.past.!. A meaning is
+    /// modified relationship type: chases.! read in the past tense is was.chases.!. A meaning is
     /// returned unchanged by an inflection that adds none (the plural).
     /// </summary>
     private Thought? WithInflection(Thought? meaning, Thought? inflection)
     {
         if (meaning is null || AddedMeaning(inflection) is not Thought added) return meaning;
         if (meaning.HasProperty(setRelationship) && theUKS.GetPlainLinkType(meaning) is Thought type)
-            return theUKS.GetOrAddThought($"{type.Label}.{added.Label}.!");
-        return theUKS.GetOrAddThought($"{meaning.Label}.{added.Label}");
+            return Composed(type, added, "!");
+        return Composed(meaning, added, "");
+    }
+
+    /// <summary>
+    /// A type with one addition, as a dotted label: chases + not = chases.not. An addition that
+    /// isHistorical (was) goes first, as UKS.History labels a displaced value (was.located), so a told
+    /// past and a remembered one are the same type. mood is "!", "?" or "" for an ordinary type.
+    /// </summary>
+    private Thought? Composed(Thought type, Thought addition, string mood)
+    {
+        string label = addition.HasProperty("isHistorical") ? $"{addition.Label}.{type.Label}" : $"{type.Label}.{addition.Label}";
+        return theUKS.GetOrAddThought(mood == "" ? label : $"{label}.{mood}");
     }
 
     #endregion
@@ -406,7 +499,9 @@ public sealed partial class ModuleInterpret : ModuleBase
     /// Applies each Link meaning: .! writes, .? queries. A relationship nested as an operand (an event
     /// placed somewhere) is resolved first: stated when the meaning is a statement, looked up when it
     /// is a question. A present-tense question does not ask about history, so historical results
-    /// (was.located) are left out unless the question itself asks about the past.
+    /// (was.located) are left out unless the question itself asks about the past; a question about
+    /// the past also asks what is remembered (Remembered), and "before" only the latest of that.
+    /// A query variable of a class ("What color", ??.color) keeps only answers of that class.
     /// </summary>
     public List<Link> Execute(List<Thought> meanings)
     {
@@ -444,16 +539,72 @@ public sealed partial class ModuleInterpret : ModuleBase
             if (!question)
                 results.AddRange(new[] { (action.From, from), (action.To, to) }
                     .Where(pair => IsNestedWrite(pair.Item1) && pair.Item2 is Link).Select(pair => (Link)pair.Item2));
-            Link executed = ReferenceEquals(from, action.From) && ReferenceEquals(to, action.To) ? action : new Link(from, action.LinkType, to);
+            // "Where was Fido before?" asks the past (was.located.before.?) for the latest place only.
+            Thought type = action.LinkType;
+            Thought? sooner = question ? Without(type, theUKS.Labeled("before")) : null;
+            if (sooner is not null) type = sooner;
+            Link executed = ReferenceEquals(from, action.From) && ReferenceEquals(to, action.To) && ReferenceEquals(type, action.LinkType)
+                ? action : new Link(from, type, to);
+            // "What color is Fido?": the UKS's filterBy keeps only answers of the class asked about.
+            if (question && AskedClass(to) is Thought answerClass)
+            {
+                executed = new Link(from, type, to);
+                executed.AddLink(theUKS.GetOrAddThought("filterBy", "Property")!, answerClass);
+            }
             IEnumerable<Link> applied = theUKS.ApplyTestOrSetAction(executed).ToList();
             // A yes/no question: keep what the UKS evaluated to answer it, before anything else queries.
-            if (question && !IsOpen(executed.From) && !IsOpen(executed.To)) RecordEvidence(executed);
-            if (question && !action.LinkType.HasProperty("isHistorical"))
+            if (question && !IsOpen(executed.From) && !IsOpen(executed.To))
+            {
+                RecordEvidence(executed);
+                // "Is Fido in the doghouse?" while Fido is in the yard: a known fact rules it out. A
+                // question about the past is not ruled out by the present (Fido was in many places).
+                if (!applied.Any() && !type.HasProperty("isHistorical")) refutation = Contradiction(executed);
+            }
+            if (question && !type.HasProperty("isHistorical"))
                 applied = applied.Where(result => result.LinkType?.HasProperty("isHistorical") != true);
+            if (question && type.HasProperty("isHistorical"))
+            {
+                List<Link> remembered = Remembered(executed);
+                // The latest remembered value is where it was just before now; a told past has no
+                // place in that order, so it answers "before" only when nothing is remembered.
+                applied = sooner is not null && remembered.FirstOrDefault() is Link latest ? [latest]
+                    : remembered.Concat(applied.Where(told => !remembered.Any(value => value.LinkType == told.LinkType && value.To == told.To))).ToList();
+            }
             results.AddRange(applied);
         }
         return results;
     }
+
+    /// <summary>
+    /// What is remembered of the past relationship a query asks about: the values displaced from the
+    /// subject, which UKS.History keeps only in its events sequence (newest first, each a was.TYPE
+    /// link), where queries don't look. Only the sequence's order is used, not its validUntil times.
+    /// </summary>
+    private List<Link> Remembered(Link query)
+    {
+        var found = new List<Link>();
+        if (query.From is null || IsOpen(query.From) || theUKS.GetPlainLinkType(query.LinkType) is not Thought type) return found;
+        var visited = new HashSet<SeqElement>(ReferenceEqualityComparer.Instance);
+        for (var cell = query.From.GetTargetOfFirstLinkOfType("events") as SeqElement; cell is not null && visited.Add(cell); cell = cell.NXT)
+            if (cell.VLU is Link { LinkType: { } archivedType } archived && archivedType.HasAncestor(type) &&
+                (IsOpen(query.To) || ReferenceEquals(archived.To, query.To)) && !found.Contains(archived))
+                found.Add(archived);
+        return found;
+    }
+
+    // A type without one of its additions (was.located.before.? without before: was.located.?), or
+    // null if it hasn't that addition.
+    private Thought? Without(Thought type, Thought? addition)
+    {
+        if (addition is null || !type.Parents.Contains(addition)) return null;
+        string[] parts = type.Label.Split('.');
+        return parts.Length < 2 ? null :
+            theUKS.GetOrAddThought(string.Join(".", parts.Where(part => !part.Equals(addition.Label, StringComparison.OrdinalIgnoreCase))));
+    }
+
+    // The class a query variable is of (??.color: color), if it is one; the bare ?? is of none.
+    private Thought? AskedClass(Thought? operand) =>
+        IsOpen(operand) && operand!.Parents.Contains(theUKS.Labeled("??")) ? operand.Parents.FirstOrDefault(parent => !parent.HasProperty(isWildcard)) : null;
 
     // An operand as executed: a described referent is found (or made); a nested write is stated (or,
     // in a question, the stored relationship it describes is looked up); anything else is used as it

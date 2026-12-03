@@ -167,7 +167,7 @@ Is Fido brown?                        Fido is brown.
 Is Fido a dog?                        Fido is a dog.
 Are cats animals?                     Cats are animals.
 What is Fido?                         Fido is a dog.
-What does Fido have?                  Fido has a tail. / Fido has 4 legs.
+What does Fido have?                  Fido has a tail. / Fido has 4 legs. / Fido has 4 feet.
 Do dogs have tails?                   Dogs have tails.
 Does a dog have a tail?               A dog has a tail.
 Does the dog have a tail?             The dog has a tail.
@@ -187,9 +187,9 @@ the base word marked with the form's inflection; Word attachments shows it, e.g.
 participle adds "ongoing" to the verb's meaning. The stored relationship can be said again.
 
 Sentence                              Expected stored relationship / regenerated sentence
-Fido chased the cat.                  [fido->chases.past->cat]       Fido chased a cat.
-Dogs chased cats.                     [dog->chases.past->cat]        A dog chased a cat.
-Fido ate dinner.                      [fido->eats.past->dinner]      Fido ate dinner.
+Fido chased the cat.                  [fido->was.chases->cat]       Fido chased a cat.
+Dogs chased cats.                     [dog->was.chases->cat]        A dog chased a cat.
+Fido ate dinner.                      [fido->was.eats->dinner]      Fido ate dinner.
 Fido eats dinner.                     [fido->eats->dinner]           Fido eats dinner.
 Dogs eat dinner.                      [dog->eats->dinner]            A dog eats dinner.
 The dogs are chasing the cats.        [dog->chases.ongoing->cat]     A dog is chasing a cat.
@@ -235,9 +235,9 @@ doghouse, kitchen, inside, outside) and a thing is located at it: "Fido is in th
 and "Fido is outside." both store [fido->located->...], and "Where is Fido?" asks located.?.
 Questions follow inheritance (Fido is a dog) and rules whose conditions are met, as GetAttributes
 does, so "Does Fido chase cats?" is answered from "Dogs chase cats." A yes/no question needs the
-relationship type it asks about: is.past does not answer "Is Fido black?".
+relationship type it asks about: was.is does not answer "Is Fido black?".
 A question template that asksQuestion uses the relationship its own words supply, as a query:
-the copula supplies is.! or, in the past tense, is.past.!, so one template asks both "Is Fido
+the copula supplies is.! or, in the past tense, was.is.!, so one template asks both "Is Fido
 brown?" and "Was Fido brown?". The present and the past are different relationships.
 A past-tense word must fill an element whose meaning the template uses: the classification
 templates say is-a whatever their copula, so "Fido was a dog." is not understood.
@@ -256,9 +256,9 @@ The cat is under the table.           [cat->located.under->table]
 The ball is near the bed.             [ball->located.near->bed]
 Fido is behind the house.             [fido->located.behind->house]
 Fido plays fetch outside.             [[fido->plays->fetch]->located->outside]
-Fido chased the cat in the yard.      [[fido->chases.past->cat]->located->yard]
+Fido chased the cat in the yard.      [[fido->was.chases->cat]->located->yard]
 The dog in the kitchen is brown.      [dog0->located->kitchen], [dog0->is->brown]
-The cat in the kitchen chased the ball.  [cat0->located->kitchen], [cat0->chases.past->ball]
+The cat in the kitchen chased the ball.  [cat0->located->kitchen], [cat0->was.chases->ball]
 
 A location is exclusive and records history (BasicWords), so a new location displaces the
 old one, which is kept as was.located at the head of the thing's events sequence, newest first.
@@ -293,12 +293,12 @@ When a sentence is not understood, the system asks "Can you say it another way?"
 input is taken as the answer unless it says otherwise (it is a question, it is not understood
 itself, or it shares nothing with the sentence; then it is read as new). On a fresh UKS:
 
-The cat chased Fido and Rover.        I don't understand. Can you say it another way?
+The cat chased Fido then Rover.       I don't understand. Can you say it another way?
 The cat chased Fido. The cat chased Rover.
                                       Thanks, I understand now. (I'm still learning ...)
 
 The explanation's meanings are lined up with the sentence by reference: each Thought they
-mention (cat, chases.past, fido, rover) is the meaning of a phrase or word of the sentence,
+mention (cat, was.chases, fido, rover) is the meaning of a phrase or word of the sentence,
 which becomes an element with a new role; "and" is left as a literal word. Details shows the
 learned template, as text like the definitions in LoadLanguageKnowledge. Statements made in
 one sentence are related, probably happening together, so each chase is conjoinedWith the

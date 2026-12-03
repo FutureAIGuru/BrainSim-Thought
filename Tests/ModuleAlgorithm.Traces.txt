@@ -1,0 +1,615 @@
+=== invertBool(TRUE, FALSE)
+    fires: boolNOT-seq0(GetInputParameters)
+  wave 1: boolNOT-seq0(GetInputParameters)
+    fires: GetInputParameters
+  wave 2: GetInputParameters
+    fires: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+  wave 3: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+    fires: [p1→REF.!→^param1 REF] | GetInputParameters-seq1([p2→REF.!→^param2 REF])
+  wave 4: GetInputParameters-seq1([p2→REF.!→^param2 REF]) | [p1→REF.!→^param1 REF]
+    fires: [p2→REF.!→^param2 REF] | boolNOT-seq1(ContextNot) | p1 | REF | TRUE | [p1→REF→TRUE]
+  wave 5: boolNOT-seq1(ContextNot) | [p2→REF.!→^param2 REF]
+    fires: ContextNot | p2 | REF | FALSE | [p2→REF→FALSE]
+  wave 6: ContextNot
+    fires: writeFalse
+  wave 7: writeFalse
+    fires: writeFalse-seq0([p1→REF.!→FALSE])
+  wave 8: writeFalse-seq0([p1→REF.!→FALSE])
+    fires: [p1→REF.!→FALSE]
+  wave 9: [p1→REF.!→FALSE]
+    fires: p1 | REF | FALSE | [p1→REF→FALSE]
+  result: ok, TASK COMPLETE (11 cycles): [p1→REF→FALSE]
+=== invertBool(FALSE, TRUE)
+    fires: boolNOT-seq0(GetInputParameters)
+  wave 1: boolNOT-seq0(GetInputParameters)
+    fires: GetInputParameters
+  wave 2: GetInputParameters
+    fires: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+  wave 3: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+    fires: [p1→REF.!→^param1 REF] | GetInputParameters-seq1([p2→REF.!→^param2 REF])
+  wave 4: GetInputParameters-seq1([p2→REF.!→^param2 REF]) | [p1→REF.!→^param1 REF]
+    fires: [p2→REF.!→^param2 REF] | boolNOT-seq1(ContextNot) | p1 | REF | FALSE | [p1→REF→FALSE]
+  wave 5: boolNOT-seq1(ContextNot) | [p2→REF.!→^param2 REF]
+    fires: ContextNot | p2 | REF | TRUE | [p2→REF→TRUE]
+  wave 6: ContextNot
+    fires: writeTrue
+  wave 7: writeTrue
+    fires: writeTrue-seq0([p1→REF.!→TRUE])
+  wave 8: writeTrue-seq0([p1→REF.!→TRUE])
+    fires: [p1→REF.!→TRUE]
+  wave 9: [p1→REF.!→TRUE]
+    fires: p1 | REF | TRUE | [p1→REF→TRUE]
+  result: ok, TASK COMPLETE (11 cycles): [p1→REF→TRUE]
+=== SeqLength(dog, cat)
+    fires: SeqLength_main-seq0(GetInputParameters)
+  wave 1: SeqLength_main-seq0(GetInputParameters)
+    fires: GetInputParameters
+  wave 2: GetInputParameters
+    fires: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+  wave 3: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+    fires: [p1→REF.!→^param1 REF] | GetInputParameters-seq1([p2→REF.!→^param2 REF])
+  wave 4: GetInputParameters-seq1([p2→REF.!→^param2 REF]) | [p1→REF.!→^param1 REF]
+    fires: [p2→REF.!→^param2 REF] | SeqLength_main-seq1([p1→REF.!→^p1 REF spelled]) | p1 | REF | dog | [p1→REF→dog]
+  wave 5: SeqLength_main-seq1([p1→REF.!→^p1 REF spelled]) | [p2→REF.!→^param2 REF]
+    fires: [p1→REF.!→^p1 REF spelled] | SeqLength_main-seq2([p2→REF.!→^p2 REF spelled]) | p2 | REF | cat | [p2→REF→cat]
+  wave 6: SeqLength_main-seq2([p2→REF.!→^p2 REF spelled]) | [p1→REF.!→^p1 REF spelled]
+    fires: [p2→REF.!→^p2 REF spelled] | SeqLength_main-seq3(ContextLength) | p1 | REF | dog-seq0(c:D) | [p1→REF→^c:D c:O c:G]
+  wave 7: SeqLength_main-seq3(ContextLength) | [p2→REF.!→^p2 REF spelled]
+    fires: ContextLength | p2 | REF | cat-seq0(c:C) | [p2→REF→^c:C c:A c:T]
+  wave 8: ContextLength
+    fires: continue
+  wave 9: continue
+    fires: continue-seq0([p1→REF.!→^p1 REF NXT])
+  wave 10: continue-seq0([p1→REF.!→^p1 REF NXT])
+    fires: [p1→REF.!→^p1 REF NXT] | continue-seq1([p2→REF.!→^p2 REF NXT])
+  wave 11: continue-seq1([p2→REF.!→^p2 REF NXT]) | [p1→REF.!→^p1 REF NXT]
+    fires: [p2→REF.!→^p2 REF NXT] | continue-seq2(ContextLength) | p1 | REF | dog-seq1(c:O) | [p1→REF→^c:O c:G]
+  wave 12: continue-seq2(ContextLength) | [p2→REF.!→^p2 REF NXT]
+    fires: ContextLength | p2 | REF | cat-seq1(c:A) | [p2→REF→^c:A c:T]
+  wave 13: ContextLength
+    fires: continue
+  wave 14: continue
+    fires: continue-seq0([p1→REF.!→^p1 REF NXT])
+  wave 15: continue-seq0([p1→REF.!→^p1 REF NXT])
+    fires: [p1→REF.!→^p1 REF NXT] | continue-seq1([p2→REF.!→^p2 REF NXT])
+  wave 16: continue-seq1([p2→REF.!→^p2 REF NXT]) | [p1→REF.!→^p1 REF NXT]
+    fires: [p2→REF.!→^p2 REF NXT] | continue-seq2(ContextLength) | p1 | REF | dog-seq2(c:G) | [p1→REF→^c:G]
+  wave 17: continue-seq2(ContextLength) | [p2→REF.!→^p2 REF NXT]
+    fires: ContextLength | p2 | REF | cat-seq2(c:T) | [p2→REF→^c:T]
+  wave 18: ContextLength
+    fires: equal
+  wave 19: equal
+    fires: equal-seq0([^param1 REF→EQ.!→^param2 REF])
+  wave 20: equal-seq0([^param1 REF→EQ.!→^param2 REF])
+    fires: [^param1 REF→EQ.!→^param2 REF]
+  wave 21: [^param1 REF→EQ.!→^param2 REF]
+    fires: dog | EQ | cat | [dog→EQ→cat]
+  result: ok, TASK COMPLETE (29 cycles): [dog→EQ→cat]
+=== SeqLength(dog, puppy)
+    fires: SeqLength_main-seq0(GetInputParameters)
+  wave 1: SeqLength_main-seq0(GetInputParameters)
+    fires: GetInputParameters
+  wave 2: GetInputParameters
+    fires: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+  wave 3: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+    fires: [p1→REF.!→^param1 REF] | GetInputParameters-seq1([p2→REF.!→^param2 REF])
+  wave 4: GetInputParameters-seq1([p2→REF.!→^param2 REF]) | [p1→REF.!→^param1 REF]
+    fires: [p2→REF.!→^param2 REF] | SeqLength_main-seq1([p1→REF.!→^p1 REF spelled]) | p1 | REF | dog | [p1→REF→dog]
+  wave 5: SeqLength_main-seq1([p1→REF.!→^p1 REF spelled]) | [p2→REF.!→^param2 REF]
+    fires: [p1→REF.!→^p1 REF spelled] | SeqLength_main-seq2([p2→REF.!→^p2 REF spelled]) | p2 | REF | puppy | [p2→REF→puppy]
+  wave 6: SeqLength_main-seq2([p2→REF.!→^p2 REF spelled]) | [p1→REF.!→^p1 REF spelled]
+    fires: [p2→REF.!→^p2 REF spelled] | SeqLength_main-seq3(ContextLength) | p1 | REF | dog-seq0(c:D) | [p1→REF→^c:D c:O c:G]
+  wave 7: SeqLength_main-seq3(ContextLength) | [p2→REF.!→^p2 REF spelled]
+    fires: ContextLength | p2 | REF | puppy-seq0(c:P) | [p2→REF→^c:P c:U c:P c:P c:Y]
+  wave 8: ContextLength
+    fires: continue
+  wave 9: continue
+    fires: continue-seq0([p1→REF.!→^p1 REF NXT])
+  wave 10: continue-seq0([p1→REF.!→^p1 REF NXT])
+    fires: [p1→REF.!→^p1 REF NXT] | continue-seq1([p2→REF.!→^p2 REF NXT])
+  wave 11: continue-seq1([p2→REF.!→^p2 REF NXT]) | [p1→REF.!→^p1 REF NXT]
+    fires: [p2→REF.!→^p2 REF NXT] | continue-seq2(ContextLength) | p1 | REF | dog-seq1(c:O) | [p1→REF→^c:O c:G]
+  wave 12: continue-seq2(ContextLength) | [p2→REF.!→^p2 REF NXT]
+    fires: ContextLength | p2 | REF | puppy-seq1(c:U) | [p2→REF→^c:U c:P c:P c:Y]
+  wave 13: ContextLength
+    fires: continue
+  wave 14: continue
+    fires: continue-seq0([p1→REF.!→^p1 REF NXT])
+  wave 15: continue-seq0([p1→REF.!→^p1 REF NXT])
+    fires: [p1→REF.!→^p1 REF NXT] | continue-seq1([p2→REF.!→^p2 REF NXT])
+  wave 16: continue-seq1([p2→REF.!→^p2 REF NXT]) | [p1→REF.!→^p1 REF NXT]
+    fires: [p2→REF.!→^p2 REF NXT] | continue-seq2(ContextLength) | p1 | REF | dog-seq2(c:G) | [p1→REF→^c:G]
+  wave 17: continue-seq2(ContextLength) | [p2→REF.!→^p2 REF NXT]
+    fires: ContextLength | p2 | REF | puppy-seq2(c:P) | [p2→REF→^c:P c:P c:Y]
+  wave 18: ContextLength
+    fires: p2Longer
+  wave 19: p2Longer
+    fires: p2Longer-seq0([^param2 REF→GT.!→^param1 REF])
+  wave 20: p2Longer-seq0([^param2 REF→GT.!→^param1 REF])
+    fires: [^param2 REF→GT.!→^param1 REF]
+  wave 21: [^param2 REF→GT.!→^param1 REF]
+    fires: puppy | GT | dog | [puppy→GT→dog]
+  result: ok, TASK COMPLETE (29 cycles): [puppy→GT→dog]
+=== SeqLength(puppy, dog)
+    fires: SeqLength_main-seq0(GetInputParameters)
+  wave 1: SeqLength_main-seq0(GetInputParameters)
+    fires: GetInputParameters
+  wave 2: GetInputParameters
+    fires: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+  wave 3: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+    fires: [p1→REF.!→^param1 REF] | GetInputParameters-seq1([p2→REF.!→^param2 REF])
+  wave 4: GetInputParameters-seq1([p2→REF.!→^param2 REF]) | [p1→REF.!→^param1 REF]
+    fires: [p2→REF.!→^param2 REF] | SeqLength_main-seq1([p1→REF.!→^p1 REF spelled]) | p1 | REF | puppy | [p1→REF→puppy]
+  wave 5: SeqLength_main-seq1([p1→REF.!→^p1 REF spelled]) | [p2→REF.!→^param2 REF]
+    fires: [p1→REF.!→^p1 REF spelled] | SeqLength_main-seq2([p2→REF.!→^p2 REF spelled]) | p2 | REF | dog | [p2→REF→dog]
+  wave 6: SeqLength_main-seq2([p2→REF.!→^p2 REF spelled]) | [p1→REF.!→^p1 REF spelled]
+    fires: [p2→REF.!→^p2 REF spelled] | SeqLength_main-seq3(ContextLength) | p1 | REF | puppy-seq0(c:P) | [p1→REF→^c:P c:U c:P c:P c:Y]
+  wave 7: SeqLength_main-seq3(ContextLength) | [p2→REF.!→^p2 REF spelled]
+    fires: ContextLength | p2 | REF | dog-seq0(c:D) | [p2→REF→^c:D c:O c:G]
+  wave 8: ContextLength
+    fires: continue
+  wave 9: continue
+    fires: continue-seq0([p1→REF.!→^p1 REF NXT])
+  wave 10: continue-seq0([p1→REF.!→^p1 REF NXT])
+    fires: [p1→REF.!→^p1 REF NXT] | continue-seq1([p2→REF.!→^p2 REF NXT])
+  wave 11: continue-seq1([p2→REF.!→^p2 REF NXT]) | [p1→REF.!→^p1 REF NXT]
+    fires: [p2→REF.!→^p2 REF NXT] | continue-seq2(ContextLength) | p1 | REF | puppy-seq1(c:U) | [p1→REF→^c:U c:P c:P c:Y]
+  wave 12: continue-seq2(ContextLength) | [p2→REF.!→^p2 REF NXT]
+    fires: ContextLength | p2 | REF | dog-seq1(c:O) | [p2→REF→^c:O c:G]
+  wave 13: ContextLength
+    fires: continue
+  wave 14: continue
+    fires: continue-seq0([p1→REF.!→^p1 REF NXT])
+  wave 15: continue-seq0([p1→REF.!→^p1 REF NXT])
+    fires: [p1→REF.!→^p1 REF NXT] | continue-seq1([p2→REF.!→^p2 REF NXT])
+  wave 16: continue-seq1([p2→REF.!→^p2 REF NXT]) | [p1→REF.!→^p1 REF NXT]
+    fires: [p2→REF.!→^p2 REF NXT] | continue-seq2(ContextLength) | p1 | REF | puppy-seq2(c:P) | [p1→REF→^c:P c:P c:Y]
+  wave 17: continue-seq2(ContextLength) | [p2→REF.!→^p2 REF NXT]
+    fires: ContextLength | p2 | REF | dog-seq2(c:G) | [p2→REF→^c:G]
+  wave 18: ContextLength
+    fires: p1Longer
+  wave 19: p1Longer
+    fires: p1Longer-seq0([^param1 REF→GT.!→^param2 REF])
+  wave 20: p1Longer-seq0([^param1 REF→GT.!→^param2 REF])
+    fires: [^param1 REF→GT.!→^param2 REF]
+  wave 21: [^param1 REF→GT.!→^param2 REF]
+    fires: puppy | GT | dog | [puppy→GT→dog]
+  result: ok, TASK COMPLETE (29 cycles): [puppy→GT→dog]
+=== CompareLetters(A, A)
+    fires: character | CompareLetters_main-seq0(GetInputParameters)
+  wave 1: CompareLetters_main-seq0(GetInputParameters)
+    fires: GetInputParameters
+  wave 2: GetInputParameters
+    fires: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+  wave 3: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+    fires: [p1→REF.!→^param1 REF] | GetInputParameters-seq1([p2→REF.!→^param2 REF])
+  wave 4: GetInputParameters-seq1([p2→REF.!→^param2 REF]) | [p1→REF.!→^param1 REF]
+    fires: [p2→REF.!→^param2 REF] | CompareLetters_main-seq1([a1→REF.!→^alphabet order]) | p1 | REF | c:A | [p1→REF→c:A]
+  wave 5: CompareLetters_main-seq1([a1→REF.!→^alphabet order]) | [p2→REF.!→^param2 REF]
+    fires: [a1→REF.!→^alphabet order] | CompareLetters_main-seq2(ContextAlpha) | p2 | REF | c:A | [p2→REF→c:A]
+  wave 6: CompareLetters_main-seq2(ContextAlpha) | [a1→REF.!→^alphabet order]
+    fires: ContextAlpha | a1 | REF | alphabet-seq0(c:A) | [a1→REF→^c:A c:B c:C c:D c:E c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 7: ContextAlpha
+    fires: lettersequal
+  wave 8: lettersequal
+    fires: lettersequal-seq0([^param1 REF→EQ.!→^param2 REF])
+  wave 9: lettersequal-seq0([^param1 REF→EQ.!→^param2 REF])
+    fires: [^param1 REF→EQ.!→^param2 REF]
+  wave 10: [^param1 REF→EQ.!→^param2 REF]
+    fires: c:A | EQ | c:A | [c:A→EQ→c:A]
+  result: ok, TASK COMPLETE (13 cycles): [c:A→EQ→c:A]
+=== CompareLetters(B, A)
+    fires: character | CompareLetters_main-seq0(GetInputParameters)
+  wave 1: CompareLetters_main-seq0(GetInputParameters)
+    fires: GetInputParameters
+  wave 2: GetInputParameters
+    fires: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+  wave 3: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+    fires: [p1→REF.!→^param1 REF] | GetInputParameters-seq1([p2→REF.!→^param2 REF])
+  wave 4: GetInputParameters-seq1([p2→REF.!→^param2 REF]) | [p1→REF.!→^param1 REF]
+    fires: [p2→REF.!→^param2 REF] | CompareLetters_main-seq1([a1→REF.!→^alphabet order]) | p1 | REF | c:B | [p1→REF→c:B]
+  wave 5: CompareLetters_main-seq1([a1→REF.!→^alphabet order]) | [p2→REF.!→^param2 REF]
+    fires: [a1→REF.!→^alphabet order] | CompareLetters_main-seq2(ContextAlpha) | p2 | REF | c:A | [p2→REF→c:A]
+  wave 6: CompareLetters_main-seq2(ContextAlpha) | [a1→REF.!→^alphabet order]
+    fires: ContextAlpha | a1 | REF | alphabet-seq0(c:A) | [a1→REF→^c:A c:B c:C c:D c:E c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 7: ContextAlpha
+    fires: p2First
+  wave 8: p2First
+    fires: p2First-seq0([^param1 REF→GT.!→^param2 REF])
+  wave 9: p2First-seq0([^param1 REF→GT.!→^param2 REF])
+    fires: [^param1 REF→GT.!→^param2 REF]
+  wave 10: [^param1 REF→GT.!→^param2 REF]
+    fires: c:B | GT | c:A | [c:B→GT→c:A]
+  result: ok, TASK COMPLETE (13 cycles): [c:B→GT→c:A]
+=== CompareLetters(A, B)
+    fires: character | CompareLetters_main-seq0(GetInputParameters)
+  wave 1: CompareLetters_main-seq0(GetInputParameters)
+    fires: GetInputParameters
+  wave 2: GetInputParameters
+    fires: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+  wave 3: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+    fires: [p1→REF.!→^param1 REF] | GetInputParameters-seq1([p2→REF.!→^param2 REF])
+  wave 4: GetInputParameters-seq1([p2→REF.!→^param2 REF]) | [p1→REF.!→^param1 REF]
+    fires: [p2→REF.!→^param2 REF] | CompareLetters_main-seq1([a1→REF.!→^alphabet order]) | p1 | REF | c:A | [p1→REF→c:A]
+  wave 5: CompareLetters_main-seq1([a1→REF.!→^alphabet order]) | [p2→REF.!→^param2 REF]
+    fires: [a1→REF.!→^alphabet order] | CompareLetters_main-seq2(ContextAlpha) | p2 | REF | c:B | [p2→REF→c:B]
+  wave 6: CompareLetters_main-seq2(ContextAlpha) | [a1→REF.!→^alphabet order]
+    fires: ContextAlpha | a1 | REF | alphabet-seq0(c:A) | [a1→REF→^c:A c:B c:C c:D c:E c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 7: ContextAlpha
+    fires: p1First
+  wave 8: p1First
+    fires: p1First-seq0([^param2 REF→GT.!→^param1 REF])
+  wave 9: p1First-seq0([^param2 REF→GT.!→^param1 REF])
+    fires: [^param2 REF→GT.!→^param1 REF]
+  wave 10: [^param2 REF→GT.!→^param1 REF]
+    fires: c:B | GT | c:A | [c:B→GT→c:A]
+  result: ok, TASK COMPLETE (13 cycles): [c:B→GT→c:A]
+=== alphabetize(cat, cat)
+    fires: Alphabetize_main-seq0(GetInputParameters)
+  wave 1: Alphabetize_main-seq0(GetInputParameters)
+    fires: GetInputParameters
+  wave 2: GetInputParameters
+    fires: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+  wave 3: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+    fires: [p1→REF.!→^param1 REF] | GetInputParameters-seq1([p2→REF.!→^param2 REF])
+  wave 4: GetInputParameters-seq1([p2→REF.!→^param2 REF]) | [p1→REF.!→^param1 REF]
+    fires: [p2→REF.!→^param2 REF] | Alphabetize_main-seq1([p1→REF.!→^p1 REF spelled]) | p1 | REF | cat | [p1→REF→cat]
+  wave 5: Alphabetize_main-seq1([p1→REF.!→^p1 REF spelled]) | [p2→REF.!→^param2 REF]
+    fires: [p1→REF.!→^p1 REF spelled] | Alphabetize_main-seq2([p2→REF.!→^p2 REF spelled]) | p2 | REF | cat | [p2→REF→cat]
+  wave 6: Alphabetize_main-seq2([p2→REF.!→^p2 REF spelled]) | [p1→REF.!→^p1 REF spelled]
+    fires: [p2→REF.!→^p2 REF spelled] | Alphabetize_main-seq3(cWords) | p1 | REF | cat-seq0(c:C) | [p1→REF→^c:C c:A c:T]
+  wave 7: Alphabetize_main-seq3(cWords) | [p2→REF.!→^p2 REF spelled]
+    fires: cWords | p2 | REF | cat-seq0(c:C) | [p2→REF→^c:C c:A c:T]
+  wave 8: cWords
+    fires: advanceWordLetters
+  wave 9: advanceWordLetters
+    fires: advanceWordLetters-seq0([p1→REF.!→^p1 REF NXT])
+  wave 10: advanceWordLetters-seq0([p1→REF.!→^p1 REF NXT])
+    fires: [p1→REF.!→^p1 REF NXT] | advanceWordLetters-seq1([p2→REF.!→^p2 REF NXT])
+  wave 11: advanceWordLetters-seq1([p2→REF.!→^p2 REF NXT]) | [p1→REF.!→^p1 REF NXT]
+    fires: [p2→REF.!→^p2 REF NXT] | advanceWordLetters-seq2(cWords) | p1 | REF | cat-seq1(c:A) | [p1→REF→^c:A c:T]
+  wave 12: advanceWordLetters-seq2(cWords) | [p2→REF.!→^p2 REF NXT]
+    fires: cWords | p2 | REF | cat-seq1(c:A) | [p2→REF→^c:A c:T]
+  wave 13: cWords
+    fires: advanceWordLetters
+  wave 14: advanceWordLetters
+    fires: advanceWordLetters-seq0([p1→REF.!→^p1 REF NXT])
+  wave 15: advanceWordLetters-seq0([p1→REF.!→^p1 REF NXT])
+    fires: [p1→REF.!→^p1 REF NXT] | advanceWordLetters-seq1([p2→REF.!→^p2 REF NXT])
+  wave 16: advanceWordLetters-seq1([p2→REF.!→^p2 REF NXT]) | [p1→REF.!→^p1 REF NXT]
+    fires: [p2→REF.!→^p2 REF NXT] | advanceWordLetters-seq2(cWords) | p1 | REF | cat-seq2(c:T) | [p1→REF→^c:T]
+  wave 17: advanceWordLetters-seq2(cWords) | [p2→REF.!→^p2 REF NXT]
+    fires: cWords | p2 | REF | cat-seq2(c:T) | [p2→REF→^c:T]
+  wave 18: cWords
+    fires: wordsEqual
+  wave 19: wordsEqual
+    fires: wordsEqual-seq0([^param1 REF→EQ.!→^param2 REF])
+  wave 20: wordsEqual-seq0([^param1 REF→EQ.!→^param2 REF])
+    fires: [^param1 REF→EQ.!→^param2 REF]
+  wave 21: [^param1 REF→EQ.!→^param2 REF]
+    fires: cat | EQ | cat | [cat→EQ→cat]
+  result: ok, TASK COMPLETE (29 cycles): [cat→EQ→cat]
+=== alphabetize(zebra, apple)
+    fires: zebra | character | apple | Alphabetize_main-seq0(GetInputParameters)
+  wave 1: Alphabetize_main-seq0(GetInputParameters)
+    fires: GetInputParameters
+  wave 2: GetInputParameters
+    fires: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+  wave 3: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+    fires: [p1→REF.!→^param1 REF] | GetInputParameters-seq1([p2→REF.!→^param2 REF])
+  wave 4: GetInputParameters-seq1([p2→REF.!→^param2 REF]) | [p1→REF.!→^param1 REF]
+    fires: [p2→REF.!→^param2 REF] | Alphabetize_main-seq1([p1→REF.!→^p1 REF spelled]) | p1 | REF | zebra | [p1→REF→zebra]
+  wave 5: Alphabetize_main-seq1([p1→REF.!→^p1 REF spelled]) | [p2→REF.!→^param2 REF]
+    fires: [p1→REF.!→^p1 REF spelled] | Alphabetize_main-seq2([p2→REF.!→^p2 REF spelled]) | p2 | REF | apple | [p2→REF→apple]
+  wave 6: Alphabetize_main-seq2([p2→REF.!→^p2 REF spelled]) | [p1→REF.!→^p1 REF spelled]
+    fires: [p2→REF.!→^p2 REF spelled] | Alphabetize_main-seq3(cWords) | p1 | REF | zebra-seq0(c:Z) | [p1→REF→^c:Z c:E c:B c:R c:A]
+  wave 7: Alphabetize_main-seq3(cWords) | [p2→REF.!→^p2 REF spelled]
+    fires: cWords | p2 | REF | apple-seq0(c:A) | [p2→REF→^c:A c:P c:P c:L c:E]
+  wave 8: cWords
+    fires: compare2Letters
+  wave 9: compare2Letters
+    fires: Compare2Letters-seq0([a1→REF.!→^alphabet order])
+  wave 10: Compare2Letters-seq0([a1→REF.!→^alphabet order])
+    fires: [a1→REF.!→^alphabet order] | Compare2Letters-seq1(cLetters)
+  wave 11: Compare2Letters-seq1(cLetters) | [a1→REF.!→^alphabet order]
+    fires: cLetters | a1 | REF | alphabet-seq0(c:A) | [a1→REF→^c:A c:B c:C c:D c:E c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 12: cLetters
+    fires: w2First
+  wave 13: w2First
+    fires: w2First-seq0([^param1 REF→GT.!→^param2 REF])
+  wave 14: w2First-seq0([^param1 REF→GT.!→^param2 REF])
+    fires: [^param1 REF→GT.!→^param2 REF]
+  wave 15: [^param1 REF→GT.!→^param2 REF]
+    fires: zebra | GT | apple | [zebra→GT→apple]
+  result: ok, TASK COMPLETE (20 cycles): [zebra→GT→apple]
+=== alphabetize(apple, zebra)
+    fires: apple | character | zebra | Alphabetize_main-seq0(GetInputParameters)
+  wave 1: Alphabetize_main-seq0(GetInputParameters)
+    fires: GetInputParameters
+  wave 2: GetInputParameters
+    fires: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+  wave 3: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+    fires: [p1→REF.!→^param1 REF] | GetInputParameters-seq1([p2→REF.!→^param2 REF])
+  wave 4: GetInputParameters-seq1([p2→REF.!→^param2 REF]) | [p1→REF.!→^param1 REF]
+    fires: [p2→REF.!→^param2 REF] | Alphabetize_main-seq1([p1→REF.!→^p1 REF spelled]) | p1 | REF | apple | [p1→REF→apple]
+  wave 5: Alphabetize_main-seq1([p1→REF.!→^p1 REF spelled]) | [p2→REF.!→^param2 REF]
+    fires: [p1→REF.!→^p1 REF spelled] | Alphabetize_main-seq2([p2→REF.!→^p2 REF spelled]) | p2 | REF | zebra | [p2→REF→zebra]
+  wave 6: Alphabetize_main-seq2([p2→REF.!→^p2 REF spelled]) | [p1→REF.!→^p1 REF spelled]
+    fires: [p2→REF.!→^p2 REF spelled] | Alphabetize_main-seq3(cWords) | p1 | REF | apple-seq0(c:A) | [p1→REF→^c:A c:P c:P c:L c:E]
+  wave 7: Alphabetize_main-seq3(cWords) | [p2→REF.!→^p2 REF spelled]
+    fires: cWords | p2 | REF | zebra-seq0(c:Z) | [p2→REF→^c:Z c:E c:B c:R c:A]
+  wave 8: cWords
+    fires: compare2Letters
+  wave 9: compare2Letters
+    fires: Compare2Letters-seq0([a1→REF.!→^alphabet order])
+  wave 10: Compare2Letters-seq0([a1→REF.!→^alphabet order])
+    fires: [a1→REF.!→^alphabet order] | Compare2Letters-seq1(cLetters)
+  wave 11: Compare2Letters-seq1(cLetters) | [a1→REF.!→^alphabet order]
+    fires: cLetters | a1 | REF | alphabet-seq0(c:A) | [a1→REF→^c:A c:B c:C c:D c:E c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 12: cLetters
+    fires: w1First
+  wave 13: w1First
+    fires: w1First-seq0([^param2 REF→GT.!→^param1 REF])
+  wave 14: w1First-seq0([^param2 REF→GT.!→^param1 REF])
+    fires: [^param2 REF→GT.!→^param1 REF]
+  wave 15: [^param2 REF→GT.!→^param1 REF]
+    fires: zebra | GT | apple | [zebra→GT→apple]
+  result: ok, TASK COMPLETE (20 cycles): [zebra→GT→apple]
+=== alphabetize(car, cart)
+    fires: car | character | cart | Alphabetize_main-seq0(GetInputParameters)
+  wave 1: Alphabetize_main-seq0(GetInputParameters)
+    fires: GetInputParameters
+  wave 2: GetInputParameters
+    fires: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+  wave 3: GetInputParameters-seq0([p1→REF.!→^param1 REF])
+    fires: [p1→REF.!→^param1 REF] | GetInputParameters-seq1([p2→REF.!→^param2 REF])
+  wave 4: GetInputParameters-seq1([p2→REF.!→^param2 REF]) | [p1→REF.!→^param1 REF]
+    fires: [p2→REF.!→^param2 REF] | Alphabetize_main-seq1([p1→REF.!→^p1 REF spelled]) | p1 | REF | car | [p1→REF→car]
+  wave 5: Alphabetize_main-seq1([p1→REF.!→^p1 REF spelled]) | [p2→REF.!→^param2 REF]
+    fires: [p1→REF.!→^p1 REF spelled] | Alphabetize_main-seq2([p2→REF.!→^p2 REF spelled]) | p2 | REF | cart | [p2→REF→cart]
+  wave 6: Alphabetize_main-seq2([p2→REF.!→^p2 REF spelled]) | [p1→REF.!→^p1 REF spelled]
+    fires: [p2→REF.!→^p2 REF spelled] | Alphabetize_main-seq3(cWords) | p1 | REF | car-seq0(c:C) | [p1→REF→^c:C c:A c:R]
+  wave 7: Alphabetize_main-seq3(cWords) | [p2→REF.!→^p2 REF spelled]
+    fires: cWords | p2 | REF | cart-seq0(car-seq0(c:C)) | [p2→REF→^c:C c:A c:R c:T]
+  wave 8: cWords
+    fires: compare2Letters
+  wave 9: compare2Letters
+    fires: Compare2Letters-seq0([a1→REF.!→^alphabet order])
+  wave 10: Compare2Letters-seq0([a1→REF.!→^alphabet order])
+    fires: [a1→REF.!→^alphabet order] | Compare2Letters-seq1(cLetters)
+  wave 11: Compare2Letters-seq1(cLetters) | [a1→REF.!→^alphabet order]
+    fires: cLetters | a1 | REF | alphabet-seq0(c:A) | [a1→REF→^c:A c:B c:C c:D c:E c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 12: cLetters
+    fires: advanceLetter
+  wave 13: advanceLetter
+    fires: advanceLetter-seq0([a1→REF.!→^a1 REF NXT])
+  wave 14: advanceLetter-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | advanceLetter-seq1(cLetters)
+  wave 15: advanceLetter-seq1(cLetters) | [a1→REF.!→^a1 REF NXT]
+    fires: cLetters | a1 | REF | alphabet-seq1(c:B) | [a1→REF→^c:B c:C c:D c:E c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 16: cLetters
+    fires: advanceLetter
+  wave 17: advanceLetter
+    fires: advanceLetter-seq0([a1→REF.!→^a1 REF NXT])
+  wave 18: advanceLetter-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | advanceLetter-seq1(cLetters)
+  wave 19: advanceLetter-seq1(cLetters) | [a1→REF.!→^a1 REF NXT]
+    fires: cLetters | a1 | REF | alphabet-seq2(c:C) | [a1→REF→^c:C c:D c:E c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 20: cLetters
+    fires: w1First
+  wave 21: w1First
+    fires: w1First-seq0([^param2 REF→GT.!→^param1 REF])
+  wave 22: w1First-seq0([^param2 REF→GT.!→^param1 REF])
+    fires: [^param2 REF→GT.!→^param1 REF]
+  wave 23: [^param2 REF→GT.!→^param1 REF]
+    fires: cart | GT | car | [cart→GT→car]
+  result: ok, TASK COMPLETE (30 cycles): [cart→GT→car]
+=== FollowSequence(dog, )
+    fires: FollowSequence_main-seq0([a1→REF.!→^alphabet order])
+  wave 1: FollowSequence_main-seq0([a1→REF.!→^alphabet order])
+    fires: [a1→REF.!→^alphabet order] | FollowSequence_main-seq1(FollowSequence_Responses1)
+  wave 2: FollowSequence_main-seq1(FollowSequence_Responses1) | [a1→REF.!→^alphabet order]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq0(c:A) | [a1→REF→^c:A c:B c:C c:D c:E c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 3: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 4: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 5: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 6: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq1(c:B) | [a1→REF→^c:B c:C c:D c:E c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 7: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 8: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 9: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 10: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq2(c:C) | [a1→REF→^c:C c:D c:E c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 11: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 12: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 13: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 14: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq3(c:D) | [a1→REF→^c:D c:E c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 15: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 16: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 17: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 18: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq4(c:E) | [a1→REF→^c:E c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 19: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 20: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 21: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 22: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq5(c:F) | [a1→REF→^c:F c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 23: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 24: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 25: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 26: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq6(c:G) | [a1→REF→^c:G c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 27: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 28: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 29: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 30: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq7(c:H) | [a1→REF→^c:H c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 31: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 32: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 33: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 34: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq8(c:I) | [a1→REF→^c:I c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 35: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 36: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 37: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 38: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq9(c:J) | [a1→REF→^c:J c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 39: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 40: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 41: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 42: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq10(c:K) | [a1→REF→^c:K c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 43: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 44: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 45: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 46: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq11(c:L) | [a1→REF→^c:L c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 47: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 48: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 49: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 50: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq12(c:M) | [a1→REF→^c:M c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 51: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 52: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 53: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 54: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq13(c:N) | [a1→REF→^c:N c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 55: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 56: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 57: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 58: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq14(c:O) | [a1→REF→^c:O c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 59: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 60: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 61: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 62: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq15(c:P) | [a1→REF→^c:P c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 63: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 64: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 65: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 66: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq16(c:Q) | [a1→REF→^c:Q c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 67: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 68: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 69: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 70: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq17(c:R) | [a1→REF→^c:R c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 71: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 72: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 73: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 74: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq18(c:S) | [a1→REF→^c:S c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 75: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 76: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 77: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 78: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq19(c:T) | [a1→REF→^c:T c:U c:V c:W c:X c:Y c:Z]
+  wave 79: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 80: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 81: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 82: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq20(c:U) | [a1→REF→^c:U c:V c:W c:X c:Y c:Z]
+  wave 83: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 84: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 85: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 86: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq21(c:V) | [a1→REF→^c:V c:W c:X c:Y c:Z]
+  wave 87: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 88: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 89: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 90: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq22(c:W) | [a1→REF→^c:W c:X c:Y c:Z]
+  wave 91: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 92: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 93: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 94: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq23(c:X) | [a1→REF→^c:X c:Y c:Z]
+  wave 95: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 96: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 97: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 98: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq24(c:Y) | [a1→REF→^c:Y c:Z]
+  wave 99: FollowSequence_Responses1
+    fires: FollowSequence_Continue
+  wave 100: FollowSequence_Continue
+    fires: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+  wave 101: FollowSequence_Continue-seq0([a1→REF.!→^a1 REF NXT])
+    fires: [a1→REF.!→^a1 REF NXT] | FollowSequence_Continue-seq1(FollowSequence_Responses1)
+  wave 102: FollowSequence_Continue-seq1(FollowSequence_Responses1) | [a1→REF.!→^a1 REF NXT]
+    fires: FollowSequence_Responses1 | a1 | REF | alphabet-seq25(c:Z) | [a1→REF→^c:Z]
+  wave 103: FollowSequence_Responses1
+    fires: FollowSequence_Done
+  result: ok, TASK COMPLETE (129 cycles): [a1→REF→^c:Z]

@@ -41,7 +41,8 @@ public class ModuleInterpretTests
 
         module.GetTemplates(sentence);
         Assert.Same(store.Labeled("w:the"), store.GetElementValue(first, store.Labeled("word")));
-        Assert.Same(store.Labeled("copulaAttributeTemplate"), store.GetElementValue(first, patterns));
+        // The phrase facet is the phrase, never the sentence template around it (teaching names phrases).
+        Assert.Same(nounPhrase, store.GetElementValue(first, patterns));
         // "the black dog" means the dog it describes, not dogs: its meaning is a descriptor.
         Assert.Contains(module.GetMeanings(sentence), meaning => meaning is Link link &&
             Describes(store, link.From, "dog", "black") && link.LinkType == store.Labeled("is.!") && link.To == store.Labeled("brown"));
@@ -253,8 +254,9 @@ public class ModuleInterpretTests
         Assert.Null(store.Labeled("w:chasing").GetTargetOfFirstLinkOfType("means"));
         Assert.Same(store.Labeled("w:chasing"), store.Labeled("w:chases").GetTargetOfFirstLinkOfType("hasPresentParticiple"));
         Assert.Same(store.Labeled("ongoing"), store.Labeled("presentParticiple").GetTargetOfFirstLinkOfType("addsMeaning"));
-        // nounPhrase1-3, nounPhrase4 with a prepositional phrase, and nounPhrase5 (adjective and noun).
-        Assert.Equal(5, store.Labeled("nounPhrase").Children.Count(child => !child.HasProperty("isWildcard")));
+        // nounPhrase1-3, nounPhrase4 with a prepositional phrase, nounPhrase5 (adjective and noun),
+        // conjoinedNounPhrase, noNounPhrase and possessivePhrase.
+        Assert.Equal(8,store.Labeled("nounPhrase").Children.Count(child => !child.HasProperty("isWildcard")));
         Assert.Single(store.Labeled("verbPhrase").Children.Where(child => !child.HasProperty("isWildcard")));
         foreach (string name in new[] { "nounPhrase1", "nounPhrase2", "nounPhrase3", "verbPhrase1",
             "sentenceTemplate", "classificationTemplate", "copulaClassificationTemplate", "copulaAttributeTemplate" })
@@ -274,8 +276,9 @@ public class ModuleInterpretTests
     [Theory]
     // Every reading is kept, so the shorter phrases inside the longer ones are listed too, except
     // the bare "dog" and "black dog": a singular count noun needs its article (lacksDeterminer).
-    [InlineData("the black dog is chasing the cat", "nounPhrase2", 4)]
-    [InlineData("the black dog is chasing the brown cat", "nounPhrase1", 3)]
+    // "is chasing" is also an auxiliaryVerb standing for the verb, so actionTemplate reads it too.
+    [InlineData("the black dog is chasing the cat", "nounPhrase2", 6)]
+    [InlineData("the black dog is chasing the brown cat", "nounPhrase1", 5)]
     public void GetTemplatesCombinesThePhraseMatchesIntoASentence(string input, string objectPhrase, int templateCount)
     {
         var store = new UKS();
@@ -331,11 +334,14 @@ public class ModuleInterpretTests
 
         string output = module.Input(input);
         Assert.Contains("Word attachments\nw:the (article, isDefinite)    nounPhrase1, sentenceTemplate", output);
-        Assert.Contains("w:chases (actionVerb, presentParticiple)    verbPhrase1, sentenceTemplate", output);
+        // "chasing" is also read inside auxiliaryVerb (and so actionTemplate).
+        string verbLine = output.Split('\n').Single(line => line.StartsWith("w:chases (actionVerb, presentParticiple)    "));
+        Assert.Contains("verbPhrase1", verbLine);
+        Assert.Contains("sentenceTemplate", verbLine);
         // Every reading is kept, so the line also lists the shorter phrases inside the object phrase.
         string catLine = output.Split('\n').Single(line => line.StartsWith("w:cat (countNoun)    "));
         Assert.Contains(objectPhrase, catLine);
-        Assert.EndsWith("sentenceTemplate", catLine);
+        Assert.Contains("sentenceTemplate", catLine);
         // The black dog is a dog that is black (dog0, introduced here); it is the one chasing.
         Assert.Contains("[[dog→oneDescribedAs→[dog→is.!→black]]→chases.ongoing.!→", output);
         Assert.Contains("[dog0→chases.ongoing→", output);

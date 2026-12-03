@@ -313,13 +313,13 @@ public class ModuleInterpretTrialTests
     {
         var (store, module) = FreshInterpreter();
 
-        module.Input("The cat chased Fido and Rover.", rememberUnknownWords: true);
+        module.Input("The cat chased Fido then Rover.", rememberUnknownWords: true);
         Assert.Equal("I don't understand. Can you say it another way?", module.Answer);
         module.Input("The cat chased Fido. The cat chased Rover.", rememberUnknownWords: true);
 
         Assert.StartsWith("Thanks, I understand now.", module.Answer);
-        Assert.NotNull(Find(store, "[cat->chases.past->fido]"));
-        Assert.NotNull(Find(store, "[cat->chases.past->rover]"));
+        Assert.NotNull(Find(store, "[cat->was.chases->fido]"));
+        Assert.NotNull(Find(store, "[cat->was.chases->rover]"));
     }
 
     [Fact]
@@ -372,7 +372,7 @@ public class ModuleInterpretTrialTests
     [InlineData("Is Fido brown?", "Fido is brown.")]
     [InlineData("Is Fido a dog?", "Fido is a dog.")]
     [InlineData("What is Fido?", "Fido is a dog.")]
-    [InlineData("What does Fido have?", "Fido has a tail.", "Fido has 4 legs.")]
+    [InlineData("What does Fido have?", "Fido has a tail.", "Fido has 4 legs.", "Fido has 4 feet.")]
     [InlineData("Are cats animals?", "Cats are animals.")]
     [InlineData("What is a dog?", "A dog is an animal.")]
     [InlineData("Do dogs have tails?", "Dogs have tails.")]
@@ -429,9 +429,9 @@ public class ModuleInterpretTrialTests
     // the present participle add to the verb's meaning. The stored relationship is said again with
     // the form whose inflection adds the same meaning.
     [Theory]
-    [InlineData("Fido chased the cat.", "[fido->chases.past->cat]", "Fido chased a cat.")]
-    [InlineData("Dogs chased cats.", "[dog->chases.past->cat]", "A dog chased a cat.")]
-    [InlineData("Fido ate dinner.", "[fido->eats.past->dinner]", "Fido ate dinner.")]
+    [InlineData("Fido chased the cat.", "[fido->was.chases->cat]", "Fido chased a cat.")]
+    [InlineData("Dogs chased cats.", "[dog->was.chases->cat]", "A dog chased a cat.")]
+    [InlineData("Fido ate dinner.", "[fido->was.eats->dinner]", "Fido ate dinner.")]
     [InlineData("Fido eats dinner.", "[fido->eats->dinner]", "Fido eats dinner.")]
     [InlineData("Dogs eat dinner.", "[dog->eats->dinner]", "A dog eats dinner.")]
     [InlineData("The dogs are chasing the cats.", "[dog->chases.ongoing->cat]", "A dog is chasing a cat.")]
@@ -460,13 +460,13 @@ public class ModuleInterpretTrialTests
     [InlineData("Where is Fido?", "Fido is in a yard.")]
     [InlineData("Where are cats?", "Cats are in a kitchen.")]
     [InlineData("Is Fido in the yard?", "Fido is in the yard.")]
-    [InlineData("Is Fido in the house?", "I don't know.")]
+    [InlineData("Is Fido in the house?", "No, Fido is in a yard.")]
     [InlineData("Is Fido brown?", "Fido is brown.")]
     [InlineData("Was Fido black?", "Fido was black.")]
     [InlineData("Is Fido black?", "I don't know.")]
     [InlineData("Was Fido brown?", "I don't know.")]
     [InlineData("Is Fido chasing the cat?", "Fido is chasing the cat.")]
-    [InlineData("Fido was a dog.", "I don't understand. Can you say it another way?")]
+    [InlineData("Fido was a dog.", "OK.")]
     public void Section9_QuestionsAskWhatTheirWordsSupply(string question, params string[] expected)
     {
         var (_, module) = FreshInterpreter();
@@ -498,9 +498,9 @@ public class ModuleInterpretTrialTests
     [InlineData("The ball is near the bed.", "A ball is near a bed.", "[ball->located.near->bed]")]
     [InlineData("Fido is behind the house.", "Fido is behind a house.", "[fido->located.behind->house]")]
     [InlineData("Fido plays fetch outside.", "Fido plays fetch outside.", "[[fido->plays->fetch]->located->outside]", "[fido->plays->fetch]")]
-    [InlineData("Fido chased the cat in the yard.", "Fido chased a cat in a yard.", "[[fido->chases.past->cat]->located->yard]", "[fido->chases.past->cat]")]
+    [InlineData("Fido chased the cat in the yard.", "Fido chased a cat in a yard.", "[[fido->was.chases->cat]->located->yard]", "[fido->was.chases->cat]")]
     [InlineData("The dog in the kitchen is brown.", null, "[dog0->located->kitchen]", "[dog0->is->brown]")]
-    [InlineData("The cat in the kitchen chased the ball.", null, "[cat0->located->kitchen]", "[cat0->chases.past->ball]")]
+    [InlineData("The cat in the kitchen chased the ball.", null, "[cat0->located->kitchen]", "[cat0->was.chases->ball]")]
     public void Section10_PrepositionalPhrasesPlaceThingsAndEvents(string sentence, string regenerated, params string[] expected)
     {
         var (store, module) = FreshInterpreter();
@@ -516,7 +516,7 @@ public class ModuleInterpretTrialTests
     [Theory]
     [InlineData("Where is Fido?", "Fido is in a kitchen.")]
     [InlineData("Is Fido in the kitchen?", "Fido is in the kitchen.")]
-    [InlineData("Is Fido in the yard?", "I don't know.")]
+    [InlineData("Is Fido in the yard?", "No, Fido is in a kitchen.")]
     [InlineData("Where is the cat?", "The cat is under a table.")]
     [InlineData("Is the cat on the table?", "I don't know.")]
     [InlineData("Where does Fido play fetch?", "Fido plays fetch outside.")]
@@ -598,8 +598,8 @@ public class ModuleInterpretTrialTests
     [InlineData("Cats are not large.", "[cat->is.not->large]")]
     [InlineData("Dogs are not cats.", "[dog->is-a.not->cat]")]
     [InlineData("Fido is not a cat.", "[fido->is-a.not->cat]")]
-    [InlineData("Fido chased the cat.", "[fido->chases.past->cat]")]
-    [InlineData("Fido ate dinner.", "[fido->eats.past->dinner]")]
+    [InlineData("Fido chased the cat.", "[fido->was.chases->cat]")]
+    [InlineData("Fido ate dinner.", "[fido->was.eats->dinner]")]
     [InlineData("The dog is eating dinner.", "[dog->eats.ongoing->dinner]")]
     public void GeneratedSentencesRoundTripToTheSameRelationship(string sentence, string expected)
     {

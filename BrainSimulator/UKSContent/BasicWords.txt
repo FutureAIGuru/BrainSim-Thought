@@ -7,6 +7,9 @@
 
 [wordType->is-a->word] 1.00
 [unknownWordType->is-a->wordType]
+# A word known only as a fixed word of the phrases it was taught in ("live" in "where does ?? live"):
+# no wildcard takes it, so it is no longer guessed into other classes.
+[phraseWord->is-a->wordType]
 [noun->is-a->wordType] 1.00
 # Kinds of noun, for articles: a count noun takes "a"/"an" when singular; a mass noun (fur)
 # or a name (Fido) takes none. A newly learned noun is just a noun, and gets no article.
@@ -45,11 +48,16 @@
 [hasPlural->is-a->hasInflection]
 [hasPlural->marksInflection->plural]
 # Tenses and participles. An inflection that addsMeaning modifies its base word's meaning:
-# w:chases means chases.!, so w:chased (its past tense) means chases.past.!. The plural adds none.
+# w:chases means chases.!, so w:chased (its past tense) means was.chases.!. The plural adds none.
+# The past is the UKS's history marker was (isHistorical, as UKS.History archives a displaced value
+# as was.located), so a told past and a remembered one are the same relationship type, and a
+# present-tense question leaves both out.
 # A template element may require an inflection: ??.actionVerb.presentParticiple ("is chasing").
 [addsMeaning->is-a->LinkType]
 [pastTense->is-a->inflection]
-[pastTense->addsMeaning->past]
+[was->is-a->LinkType]
+[was->hasProperty->isHistorical]
+[pastTense->addsMeaning->was]
 [presentParticiple->is-a->inflection]
 [presentParticiple->addsMeaning->ongoing]
 [hasPastTense->is-a->hasInflection]
@@ -198,13 +206,16 @@
 [p:is_an->hasWords->^w:is w:an]
 
 
-# Copula tenses. w:is means is.!, so its past tense w:was means is.past.! ("Fido was brown").
+# Copula tenses. w:is means is.!, so its past tense w:was means was.is.! ("Fido was brown").
 [w:was->is-a->wordForm]
 [w:were->is-a->wordForm]
 [w:is->hasPastTense->w:was]
 [w:is->hasPastTense->w:were]
 [w:was->spelled->^w a s]
 [w:were->spelled->^w e r e]
+# The past tense agrees in number too: "the dog was", "the dogs were".
+[w:was->hasProperty->agreesWithSingular]
+[w:were->hasProperty->agreesWithPlural]
 
 # Kinds of relationship, so a question can ask for any relationship of a kind:
 # "What do dogs do?" asks for any action.
@@ -306,7 +317,7 @@
 [w:going->spelled->^g o i n g]
 [w:gone->spelled->^g o n e]
 # "Where did Fido go?" The do auxiliary carries the tense; it lends it to the verb, which is in
-# its plain form (did go = went, goes.past).
+# its plain form (did go = went, was.goes).
 [lendsInflection->is-a->Property]
 [doAuxiliary->hasProperty->lendsInflection]
 [w:did->is-a->wordForm]
@@ -316,7 +327,7 @@
 [perfectAuxiliary->is-a->auxiliary]
 [w:has->is-a->perfectAuxiliary]
 [pastParticiple->is-a->inflection]
-[pastParticiple->addsMeaning->past]
+[pastParticiple->addsMeaning->was]
 [hasPastParticiple->is-a->hasInflection]
 [hasPastParticiple->marksInflection->pastParticiple]
 [pastParticiple->followsWord->perfectAuxiliary]
@@ -356,6 +367,14 @@
 [conjunction->hasProperty->closedClass]
 [w:and->is-a->conjunction]
 [w:and->spelled->^a n d]
+# "then" joins things in order; no template reads it yet (teaching examples use it).
+[w:then->is-a->conjunction]
+[w:then->spelled->^t h e n]
+# "bigger than the cat": no template reads comparisons yet; a known word, so not taken for "then".
+[comparisonWord->is-a->wordType]
+[comparisonWord->hasProperty->closedClass]
+[w:than->is-a->comparisonWord]
+[w:than->spelled->^t h a n]
 # Words that join clauses. When nothing else reads a sentence, a sentence template may also end
 # just before one or start just after one: "Fido is a dog and Fido is hungry" holds two clauses.
 [joinsClauses->is-a->Property]
@@ -556,3 +575,81 @@
 [auxiliary->hasProperty->closedClass]
 [negationWord->hasProperty->closedClass]
 [questionWord->hasProperty->closedClass]
+
+# Words that modify the relationship of the reading they are in rather than fill a part of it:
+# "not" (is.not.!, chases.not.!), "no" before a noun ("No dogs chase cats" = "Dogs don't chase
+# cats"), and the modal auxiliaries ("Fido should play fetch": plays.should.!). ModuleInterpret
+# (Lent) adds each to the type of the relationship the reading means, negation last.
+[modifiesRelationship->is-a->LinkType]
+[negationWord->modifiesRelationship->not]
+[negativeDeterminer->is-a->wordType]
+[negativeDeterminer->hasProperty->closedClass]
+[negativeDeterminer->modifiesRelationship->not]
+[w:no->is-a->negativeDeterminer]
+[modalAuxiliary->is-a->auxiliary]
+[w:should->is-a->modalAuxiliary]
+[w:should->modifiesRelationship->should]
+[w:can->is-a->modalAuxiliary]
+[w:can->means->can]
+[w:can->modifiesRelationship->can]
+[w:can->spelled->^c a n]
+[w:will->is-a->modalAuxiliary]
+[w:will->means->will]
+[w:will->modifiesRelationship->will]
+[w:will->spelled->^w i l l]
+# Contractions the rule (Inflections.txt: n't) doesn't make.
+[w:can't->is-a->wordForm]
+[w:can't->spelled->^c a n ' t]
+[w:cannot->is-a->wordForm]
+[w:cannot->spelled->^c a n n o t]
+[w:won't->is-a->wordForm]
+[w:won't->spelled->^w o n ' t]
+[w:can->hasNegativeContraction->w:can't]
+[w:can->hasNegativeContraction->w:cannot]
+[w:will->hasNegativeContraction->w:won't]
+# The copula lends its tense, as the do auxiliary does, to a relationship it doesn't supply itself:
+# "Fido was in the yard" is was.located.!, "Fido was a dog" was.is-a.!.
+[copula->hasProperty->lendsInflection]
+[w:had->is-a->wordForm]
+[w:has->hasPastTense->w:had]
+[w:had->spelled->^h a d]
+# "Fido goes to the yard": "to" and a place say where something goes.
+[directionWord->is-a->wordType]
+[directionWord->hasProperty->closedClass]
+[w:to->is-a->directionWord]
+[w:to->means->to]
+[w:to->spelled->^t o]
+# "What color is Fido?" (askedClassQueryTemplate): the noun names the class of the answer.
+[w:color->is-a->countNoun]
+[w:color->means->color]
+[w:color->spelled->^c o l o r]
+# "Where was Fido before?": before modifies the relationship; Execute answers with the latest
+# remembered value (the head of the subject's events sequence), by order, not by time.
+[timeAdverb->is-a->wordType]
+[timeAdverb->hasProperty->closedClass]
+[w:before->is-a->timeAdverb]
+[w:before->means->before]
+[w:before->modifiesRelationship->before]
+[w:before->spelled->^b e f o r e]
+# The possessive marker, the word a possessive adds (Inflections.txt: "Fido's" is fido + 's). A
+# possessive is definite, as "the" is ("Fido's collar": the collar owned by Fido; "Fido's bowls":
+# the group of bowls owned by Fido).
+[possessiveMarker->is-a->wordType]
+[possessiveMarker->hasProperty->closedClass]
+[w:'s->is-a->possessiveMarker]
+[w:'s->means->owned-by]
+[w:'s->hasProperty->isDefinite]
+[w:'s->spelled->^' s]
+[owned-by->is-a->LinkType]
+# Stored the other way round (the UKS writes an inverse type's links reversed): [fido->owns->collar0].
+[owns->is-a->LinkType]
+[owned-by->inverseOf->owns]
+# Feet: an irregular plural; a dog's feet are a part of it ("the dogs' feet": has, not owns).
+[w:foot->is-a->countNoun]
+[w:feet->is-a->wordForm]
+[w:foot->hasPlural->w:feet]
+[w:foot->means->foot]
+[w:foot->spelled->^f o o t]
+[w:feet->spelled->^f e e t]
+[dog->has.4->foot]
+[cat->has.4->foot]

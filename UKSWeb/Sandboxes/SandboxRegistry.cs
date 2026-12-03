@@ -41,7 +41,7 @@ public sealed class SandboxRegistry(SandboxSettings settings)
         {
             if (!sandboxes.ContainsKey(sandbox.Id) || sandbox.IsIdle(settings.IdleTimeout))
             {
-                sandboxes.TryRemove(sandbox.Id, out _);
+                if (sandboxes.TryRemove(sandbox.Id, out _)) sandbox.Discard();
                 return false;
             }
             sandbox.ActiveRequests++;
@@ -70,7 +70,11 @@ public sealed class SandboxRegistry(SandboxSettings settings)
             if (!Monitor.TryEnter(sandbox.Sync)) continue;
             try
             {
-                if (sandbox.IsIdle(settings.IdleTimeout) && sandboxes.TryRemove(id, out _)) removed++;
+                if (sandbox.IsIdle(settings.IdleTimeout) && sandboxes.TryRemove(id, out _))
+                {
+                    sandbox.Discard();
+                    removed++;
+                }
             }
             finally { Monitor.Exit(sandbox.Sync); }
         }

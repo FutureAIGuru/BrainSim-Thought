@@ -27,7 +27,7 @@ sealed class SequenceEditorApi : ModuleApi
     public override string State(ModuleBase m)
     {
         theUKS ??= m.theUKS;
-        object vlu = ModuleApis.Active<ModuleAlgorithm>()?.LastExecutedStep?.VLU;
+        object vlu = ModuleApis.Active<ModuleAlgorithm>()?.Runner?.LastExecutedStep?.VLU;
         return Json(new SequenceEditorState
         {
             Tasks = AlgorithmApi.Tasks(theUKS),
@@ -118,20 +118,24 @@ sealed class SequenceEditorApi : ModuleApi
 
     string Save(string taskName, string content)
     {
-        bool previousSuppressState = theUKS.SuppressFiring;
-        try
+        // Holding the store, as ImportTextFile does: a wave in progress finishes first.
+        lock (theUKS)
         {
-            theUKS.SuppressFiring = true;
-            Thought taskThought = theUKS.Labeled(taskName);
-            bool isNewTask = taskThought is null;
-            taskThought ??= theUKS.GetOrAddThought(taskName, theUKS.Labeled("Task"));
-            theUKS.DeleteDescendants(taskThought);
-            SaveTaskContent(taskThought, content);
-            return isNewTask ? $"Created new task '{taskName}'" : $"Updated task '{taskName}'";
-        }
-        finally
-        {
-            theUKS.SuppressFiring = previousSuppressState;
+            bool previousSuppressState = theUKS.SuppressFiring;
+            try
+            {
+                theUKS.SuppressFiring = true;
+                Thought taskThought = theUKS.Labeled(taskName);
+                bool isNewTask = taskThought is null;
+                taskThought ??= theUKS.GetOrAddThought(taskName, theUKS.Labeled("Task"));
+                theUKS.DeleteDescendants(taskThought);
+                SaveTaskContent(taskThought, content);
+                return isNewTask ? $"Created new task '{taskName}'" : $"Updated task '{taskName}'";
+            }
+            finally
+            {
+                theUKS.SuppressFiring = previousSuppressState;
+            }
         }
     }
 

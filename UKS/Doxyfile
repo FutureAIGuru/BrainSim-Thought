@@ -993,7 +993,7 @@ WARN_LOGFILE           =
 
 # The files in reading order (API.md, "Source layout"); members are documented in the order
 # they are read. A new source file must be added here, or it is left out of the documentation.
-INPUT                  = Thought.cs Link.cs SeqElement.cs ThoughtRef.cs UKS.cs UKS.Labels.cs UKS.Statement.cs UKS.Query.cs UKS.Exclusivity.cs UKS.Search.cs UKS.Actions.cs UKS.History.cs UKS.Sequence.cs UKS.SequenceSearch.cs UKS.SequenceApproximate.cs UKS.Characters.cs UKS.Time.cs UKS.Journal.cs UKS.Initialize.cs UKS.TextFile.cs UKS.XMLFile.cs UKS.Agents.Classes.cs UKS.Agents.Sequences.cs UKS.Helpers.cs
+INPUT                  = Thought.cs Link.cs SeqElement.cs ThoughtRef.cs UKS.cs UKS.Labels.cs UKS.Statement.cs UKS.Query.cs UKS.Exclusivity.cs UKS.Search.cs UKS.Actions.cs UKS.History.cs UKS.Sequence.cs UKS.SequenceSearch.cs UKS.SequenceApproximate.cs UKS.Characters.cs UKS.Time.cs UKS.Journal.cs UKS.Initialize.cs UKS.TextFile.cs UKS.XMLFile.cs UKS.Agents.Classes.cs UKS.Agents.Sequences.cs UKS.Agents.Algorithms.cs UKS.Helpers.cs
 
 # This tag can be used to specify the character encoding of the source files
 # that Doxygen parses. Internally Doxygen uses the UTF-8 encoding. Doxygen uses
