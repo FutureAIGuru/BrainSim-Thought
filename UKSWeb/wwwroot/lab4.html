@@ -74,7 +74,7 @@
             { source: 'doghouse', relationshipType: 'is-a', target: 'location' },
 
             // 7–11. Build on the plays Relationship using it as a source.
-            { source: 'Fido', relationshipType: 'plays', target: 'fetch', caption: 'Fido plays fetch', assertOnly: true },
+            { source: 'Fido', relationshipType: 'plays', target: 'fetch', caption: 'Fido plays fetch'},
             { source: '[Fido->plays->fetch]', relationshipType: 'located', target: 'outside', caption: 'Fido plays fetch outside' },
             { sourceFact: 7, relationshipType: 'using', target: 'frisbee', caption: 'Fido plays fetch using a frisbee' },
             { sourceFact: 7, relationshipType: 'with', target: 'Suzie', caption: 'Fido plays fetch with Suzie' },
@@ -91,7 +91,8 @@
 
             // 17–18. A fourth location for the history experiment.
             { source: 'kitchen', relationshipType: 'is-a', target: 'location' },
-            { source: 'Fido', relationshipType: 'located', target: 'kitchen', caption: 'Fido is in the kitchen', assertOnly: true, requires: [17] }
+            { source: 'Fido', relationshipType: 'located', target: 'kitchen', caption: 'Fido is in the kitchen', assertOnly: true, requires: [17] },
+            { source: 'Fido', relationshipType: 'is-a', target: 'dog', caption: 'Fido is a dog', assertOnly: true, }
         ];
 
         const locationChoices = [0, 1, 2];
@@ -105,8 +106,7 @@
                 copy: `Suppose we receive conflicting information about Fido's location.
                     Since he can only be in one place at a time, which information should
                     we believe? 
-                                    <p><strong>Choose "Fido is inside" to see how it works.</strong></p>
-
+                    <p><strong>Choose "Fido is inside" to see how it works.</strong></p>
                     `,
 
                 try: `
@@ -126,29 +126,29 @@
                     is currently more convincing.</p>`
             },
             {
-                title: 'What Does Fido Do? Complex Relationships',
+                title: 'What Does Fido Do? Details and Complex Relationships',
                 inheritChoices: false,
                 clearGraph: true,
-                choices: [7, 8, 9, 10, 11, { ...fidoAttributes, toggleLabel: 'Attributes of Fido' }],
+                freshUKS: { root: 'Fido', facts: [19] },
+                choices: [7, 8, 9, 10, { ...fidoAttributes}],
+                removeChoices: ['attribute-editor'],
 
                 copy: `Fido plays fetch, but there is much more we could know about
                     this activity. Where does he play? What does he play with?
                     Who joins him? Because a Relationship is itself an Atomic Thought,
-                    we can attach additional Relationships to describe it in greater detail.`,
+                    we can attach additional Relationships to describe it in greater detail.
+                    <p><strong>Choose "Fido plays fetch" to add the basic relationships.</strong></p>`,
 
                 try: `
                     <ol>
-                        <li>Add <strong>Fido plays fetch</strong> and examine
-                            the Relationship in the graph.</li>
-                        <li>Add where Fido plays, what he plays with, and who plays
-                            with him. Notice that these new Relationships are attached
-                            to the <code>plays</code> Relationship rather than to Fido.</li>
-                        <li>Add the fact that Suzie owns Fido. Why is this Relationship
-                            attached to Fido rather than to the activity?</li>
-                        <li>Open Fido's attributes and examine how the additional
-                            details are organized.</li>
+                        <li>After adding 'Fido plays fetch' you can see the Relationship in the graph.</li>
+                        <li>Click 'Fido plays fetch outside'. The initial relationship expands so the details can be added.</li>
+                        <li>The 'located outside' relationship can also be expanded by clicking on it.</li>
+                        <li>You can also see the attributes bulding up.</li>
+                        <li>Add and expand the relationships about the Frisbee and Suzie.</li>
                     </ol>
-                    <p>There is no fixed limit to how much detail a Relationship can
+                    <p>This gives an idea of how much information can be attached to a single Relationship. It also shows how the system can use the relationships to answer questions about Fido's activities.
+                    There is no fixed limit to how much detail a Relationship can
                     have. We could even add Relationships to these additional
                     Relationships, all using the same Atomic Thought structure.</p>`
             },
@@ -158,9 +158,10 @@
                 inheritChoices: false,
                 choices: [
                     15, 0, 1, 12, 13,
-                    { ...fidoAttributes, toggleLabel: 'Attributes of Fido', showPendingRules: false },
+                    { ...fidoAttributes },
                     { component: 'condition-explanation', id: 'why', subject: 'Fido', relationshipType: 'is', target: 'wet' }
                 ],
+                removeChoices: ['attribute-editor'],
 
                 copy: `Some knowledge is only applicable under certain conditions.
                     Suppose Fido gets wet if he is outside AND it is raining.
@@ -169,19 +170,19 @@
 
                 try: `
                     <ol>
-                        <li>Add the conditional Relationship and open
-                            <strong>Attributes of Fido</strong> and
-                            <strong>Why? / Why not?</strong>.</li>
-                        <li>Initially, we know nothing about the weather.
+                        <li>Add the conditional Relationship and observe the 'Attributes of Fido' and 'Not established'.</li>
+                        <li>KEY POINT: The question marks in the relationships indicate that they are possible. Without the question mark [Fido->is->wet] would eestablish that Fido is currently wet. With the question mark [Fido->is.?->wet] must be evaluted based on other conditions.</li>
+                        <li>To see all the conditions at once, you can maximize the Actions section by clicking the small square in its upper right corner.</li>
+                        <li>Initially, we know nothing about the weather or Fido's location.
                             Examine the explanation. Not knowing whether it is raining
                             is different from knowing that it is not raining.</li>
-                        <li>Make it rainy while Fido is inside. Then move Fido outside.
+                        <li>By clicking the options, make it rainy while Fido is inside. Then move Fido outside.
                             Notice that <strong>wet</strong> appears among his attributes
                             when both conditions are satisfied.</li>
                         <li>Try different combinations of weather and location.
                             Examine the explanation for each result.</li>
                     </ol>
-                    <p>The <code>is.?</code> Relationship represents a possibility
+                    <p>The is.? Relationship represents a possibility
                     rather than an established fact. The conditional knowledge remains
                     in the graph whether or not its conditions are satisfied.</p>
                     <p>Also, failure to satisfy these conditions does not establish
@@ -196,6 +197,7 @@
                     { component: 'event-history', subject: 'Fido' },
                     fidoAttributes
                 ],
+                removeChoices: ['attribute-editor'],
 
                 copy: `In Experiment 1, different locations represented conflicting
                     information. But suppose Fido actually moves from one place to
@@ -208,16 +210,16 @@
                         <li>Open Fido's attributes and event history. Move Fido among
                             several locations, returning to some places more than once.</li>
                         <li>Notice that only his current location appears as a
-                            <code>located</code> Relationship in his attributes.
-                            Previous locations become <code>was.located</code>
-                            Relationships in his event sequence.</li>
+                            located Relationship in his attributes.
+                            Previous locations become was.located
+                            Relationships in his event history sequence.</li>
                         <li>Explore the sequence in the graph. Follow the
-                            <code>NXT</code> Relationships to see the order in which
+                            NXT Relationships to see the order in which
                             previous locations are recorded.</li>
-                        <li>Follow the <code>VLU</code> Relationships to see the event
+                        <li>Follow the VLU Relationships to see the event
                             represented by each sequence element. Notice that repeated
                             visits to the same place reference the same Relationship.</li>
-                    </ol>
+                            <li>Click on 'Record location changes' to enable or disable this history ability. Without it, the system reverts to that shown in Experiment 1.                    </ol>
                     <p>In Lab 3, the elements of our sequences were letters, colors,
                     and musical notes. Here, the elements are entire Relationships.
                     The very same sequence structure can represent a series of

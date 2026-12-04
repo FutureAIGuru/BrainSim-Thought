@@ -119,7 +119,10 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
           output.replaceChildren(heading, list);
           show.dataset.unavailable = 'false';
         };
-        host.append(show, output);
+        // The graph still opens on the event sequence when the first event is recorded;
+        // graphToggle: true adds a button to switch the graph to it and back.
+        if (spec.graphToggle) host.append(show);
+        host.append(output);
         mounted.push(host);
         active.add({ activate: refresh, refresh });
         return host;
@@ -130,7 +133,7 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
         const output = results('Condition explanation');
         output.setAttribute('aria-live', 'polite');
         const refresh = async ({ automatic = false } = {}) => {
-          if (!openDisclosures.has(key)) return;
+          if (spec.toggleLabel && !openDisclosures.has(key)) return;
           const parameters = new URLSearchParams({ label: subject, explainType: relationshipType, explainTarget: target });
           // === WEB SERVICE: GET /api/attributes — evaluate the conclusion and read the UKS's reasons in the same request. ===
           const { explanation } = await request(`/api/attributes?${parameters}`, { automatic });
@@ -154,7 +157,9 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
           }
           output.replaceChildren(heading, summary, list);
         };
-        addDisclosure(host, key, 'Why? / Why not?', output, refresh);
+        // Shown directly, like attribute-results; a toggleLabel puts it behind a button.
+        if (spec.toggleLabel) addDisclosure(host, key, spec.toggleLabel, output, refresh);
+        else { output.hidden = false; host.append(output); }
         mounted.push(host);
         active.add({ activate: refresh, refresh });
         return host;
