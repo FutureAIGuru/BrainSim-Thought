@@ -20,25 +20,74 @@
                 <div id="query-controls" aria-label="Query controls"></div>
                 <div id="choices" role="region" aria-label="Experiment content" tabindex="0"></div>
             </div>
-            <div id="query-results" role="region" aria-label="Query results" tabindex="0"><p>Choose a Thought to see its attributes.</p></div>
+            <div id="query-results" role="region" aria-label="Query results" tabindex="0">
+            <p>Choose a Thought to see its attributes.</p>
+            </div>
             <p id="feedback" role="status" aria-live="polite">Connecting to the UKS…</p>
-            <div class="invitation" role="region" aria-label="Try this" tabindex="0"><span>Try this</span><div id="try-this"></div></div>
-            <nav aria-label="Experiments"><button id="back">← Back</button><span class="forward-actions"><button id="quit" type="button">Quit</button><button id="next" class="primary">Next →</button></span></nav>
+            <div class="invitation" role="region" aria-label="Try this" tabindex="0">
+            <span>Try this</span>
+            <div id="try-this">
+            </div>
+            </div>
+            <nav aria-label="Experiments">
+            <button id="back">← Back</button>
+            <span class="forward-actions">
+            <button id="quit" type="button">Quit</button>
+            <button id="next" class="primary">Next →</button>
+            </span>
+            </nav>
         </aside>
         <section class="workspace" aria-label="Knowledge graph">
             <div class="graph-toolbar">
-                <form id="root-form"><label for="root">Root</label><input id="root" value="Rover" list="root-options" aria-label="Graph root" autocomplete="off" required><datalist id="root-options"></datalist><button id="load-root">Show</button></form>
-                <button id="fit" type="button">Fit view</button><button id="reset-content" type="button" title="Reset demo content and return to the first step">Reset Content</button><button id="help" type="button" aria-haspopup="dialog" aria-label="Graph help"><img src="help-icon.svg" width="20" height="20" alt="" aria-hidden="true" style="display:block"></button>
+                <form id="root-form">
+                <label for="root">Root</label>
+                <input id="root" value="Rover" list="root-options" aria-label="Graph root" autocomplete="off" required>
+                <datalist id="root-options">
+                </datalist>
+                <button id="load-root">Show</button>
+                </form>
+                <button id="fit" type="button">Fit view</button>
+                <button id="reset-content" type="button" title="Reset demo content and return to the first step">Reset
+                Content</button>
+                <button id="help" type="button" aria-haspopup="dialog" aria-label="Graph help">
+                <img src="help-icon.svg" width="20" height="20" alt="" aria-hidden="true" style="display:block">
+                </button>
             </div>
-            <div class="canvas"><div id="graph" aria-label="Interactive knowledge graph"></div><div id="selection" role="status" aria-live="polite"></div></div>
-            <div class="graph-key" aria-label="Node color key"><span><i class="gold"></i>Root</span><span><i class="blue"></i>Thought</span><span><i class="green"></i>Expanded</span><span><i class="purple"></i>Relationship</span><span><i class="orange"></i>Supporting relationship</span><small id="counts"></small></div>
+            <div class="canvas">
+            <div id="graph" aria-label="Interactive knowledge graph">
+            </div>
+            <div id="selection" role="status" aria-live="polite">
+            </div>
+            </div>
+            <div class="graph-key" aria-label="Node color key">
+            <span>
+            <i class="gold">
+            </i>Root</span>
+            <span>
+            <i class="blue">
+            </i>Thought</span>
+            <span>
+            <i class="green">
+            </i>Expanded</span>
+            <span>
+            <i class="purple">
+            </i>Relationship</span>
+            <span>
+            <i class="orange">
+            </i>Supporting relationship</span>
+            <small id="counts">
+            </small>
+            </div>
         </section>
     </main>
     <dialog id="attribute-box" aria-label="Manage Attributes"></dialog>
     <dialog id="help-box" aria-labelledby="help-title"><p id="inactivity-note"></p></dialog>
     <p id="sandbox-status" role="status"></p>
     <!-- Existing session management is shared with the editor; XML selection is not part of this guided demo. -->
-    <select id="demo-select" hidden><option value="__choose">Choose</option><option value="">Standard UKS</option></select>
+    <select id="demo-select" hidden>
+    <option value="__choose">Choose</option>
+    <option value="">Standard UKS</option>
+    </select>
     <script src="external/3d-force-graph-1.80.1.min.js"></script>
     <script src="external/dockview-core-8.9.0.min.js"></script>
     <script type="module">
@@ -80,8 +129,10 @@
 
             // Robot dog
             { source: 'robot-dog', relationshipType: 'is-a', target: 'dog', caption: 'robot-dog is a dog' }, // 21
-            { source: 'robot-dog', relationshipType: 'needs.NOT', target: 'food', caption: 'robot-dog does not need food' }, // 22
-            { source: 'robot-dog', relationshipType: 'has.NOT', target: 'fur', caption: 'robot-dog does not have fur' }, // 23
+            { source: 'robot-dog', relationshipType: 'needs.NOT', target: 'food', caption:
+                'robot-dog does not need food' }, // 22
+            { source: 'robot-dog', relationshipType: 'has.NOT', target: 'fur', caption: 'robot-dog does not have fur' },
+                // 23
             { source: 'Tripper', relationshipType: 'can.NOT', target: 'bark', caption: 'Tripper cannot bark' }, // 24
 
             // Rover: deliberately NOT seeded initially
@@ -98,37 +149,32 @@
                 inheritChoices: false,
                 choices: [
                     25, 26, 27, 28,11,
-                    { component: 'thought-selector', id: 'subject', label: 'Select Thought to show attributes',value:'Rover', query: true },
+                    { component: 'thought-selector', id: 'subject', label:
+                        'Select Thought to show attributes',value:'Rover', query: true },
                     { component: 'attribute-results', source: 'subject' }
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                              How does your brain know so much about a dog you've
-                              never met? Atomic Thoughts retrieve knowledge by
-                              traversing Relationships.
-
-                              First, give Rover a few attributes of his own.
-                              <p><strong>Select Rover, then click "Rover is brown"
-                              to begin.</strong></p>
-                            `,
+                    How can you know so much about a dog you have never met? In the Universal Knowledge Store (UKS), the
+                    system follows Relationships to retrieve both individual and inherited attributes.
+                    <p>Select <em>Rover</em>, then click <strong>Rover is brown</strong> to begin.</p>
+                `,
                 try: `
-                              <ol>
-                                <li>Add Rover's color, collar, and friendliness.
-                                    Watch his attributes accumulate in the results.</li>
-                                <li>Now add "Rover is a dog." Suddenly, Rover inherits
-                                    many more attributes! The is-a relationship is special because it enables inheritance.</li>
-                                <li> Rover also inherits attributes from animal because [dog->is-a->animal]. Rover's attributes are a combination of his own attributes and those inherited from his ancestors.</li>
-                                <li>Explore the graph. Where did those additional
-                                    attributes come from?</li>
-                                <li>Add or remove "dog can bark". Changing dog, immediately changes every descendant.
-                                    Check Rover and other dogs again.</li>
-                              </ol>
-                              Facts are not copied into Rover. He inherits
-                              them as the relationships are traversed. Change a general fact once,
-                              and every applicable descendant can use it.
-                              When the relationships are traversed, they flash orange momentarily. If you
-                              have many graph nodes displayed, you'll see that only those relationships relevant to the search are traversed.  The rest of the knowledge can be ignored.
-                            `
+                    <ol>
+                        <li>Add Rover's color, collar, and friendliness. Watch his attributes accumulate in the
+                            results.</li>
+                        <li>Click <strong>Rover is a dog</strong>. What additional attributes appear?</li>
+                        <li>Explore the <em>is-a</em> connections. Rover inherits from <em>dog</em>, which in turn
+                            inherits from <em>animal</em>.</li>
+                        <li>Click <strong>dog can bark</strong> to remove or restore that fact. Check Rover and the
+                            other dogs again.</li>
+                        <li>Watch for orange flashes as the system follows the Relationships supporting the
+                            results.</li>
+                    </ol>
+                    <p>Inherited facts are retrieved by following Relationships; they are not copied into each dog.
+                    Change a general fact once, and every descendant to which it applies can use the updated knowledge.
+                    Only the relevant connections need to be traversed.</p>
+                `
             },
 
             {
@@ -136,35 +182,28 @@
                 query: 'exceptions',
                 inheritChoices: false,
                 choices: [19, 22, 23, 24,
-                    { component: 'thought-selector', id: 'subject' },
+                    { component: 'thought-selector', id: 'subject', value: 'Tripper', query: true },
                     { component: 'attribute-results', source: 'subject' }
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                              General knowledge is powerful, but individuals don't
-                              always follow the rules.
-
-                              Tripper is a dog with three legs. How can the UKS
-                              represent that without losing everything else it
-                              knows about dogs?
-
-                              <p><strong>Select Tripper and examine his legs.</strong></p>
-                            `,
+                    General knowledge is useful, but individuals can differ. Tripper is a dog with three legs. How can
+                    the UKS represent that exception while retaining the other things it knows about dogs?
+                    <p>Select <em>Tripper</em> and examine his leg count.</p>
+                `,
                 try: `
-                              <ol>
-                                <li>Tripper initially inherits four legs from dog.</li>
-                                <li>Add "Tripper has three legs." Check his results
-                                    again. What happened to the four-leg attribute?</li>
-                                <li>Remove the exception. Does he inherit four legs
-                                    again? Direct attributes can override conflicting inherited attributes.</li>
-                                <li>Now select robot-dog. It inherits food and fur
-                                    from animal and dog.</li>
-                                <li>Add the exceptions saying robot-dog doesn't
-                                    need food and doesn't have fur.</li>
-                              </ol>
-                              This powerful feature lets specific exceptions override inherited
-                              knowledge without changing the general rule. Rules are efficient and exceptions make them flexible.
-                            `
+                    <ol>
+                        <li>Tripper initially inherits four legs from <em>dog</em>.</li>
+                        <li>Click <strong>Tripper has three legs</strong>. What happens to the inherited leg count?</li>
+                        <li>Click the same button again to remove the exception. Does he inherit four legs again?</li>
+                        <li>Select the Attributes of: <em>robot-dog</em>. Notice that it inherits a need for food from <em>animal</em> and
+                            fur from <em>dog</em>.</li>
+                        <li>Add the exceptions saying that robot-dog does not need food and does not have fur. Examine
+                            its attributes again.</li>
+                    </ol>
+                    <p>A specific exception overrides conflicting inherited knowledge without changing the general rule.
+                    Tripper's leg count does not change what the system knows about other dogs.</p>
+                `
             },
 
             {
@@ -176,30 +215,25 @@
                     { component: 'attribute-search', id: 'search' },
                     { component: 'candidate-results', source: 'search' }
                 ],
+                removeChoices: ['attribute-editor'],
                 copy: `
-                              Your brain works in two directions: from observed
-                              attributes to possible objects, and from recognized
-                              objects to other attributes.
-
-                              Recognizing something lets you predict what else
-                              might be true about it.
-
-                              <p><strong>Search for things that have fur.</strong></p>
-                            `,
+                    Recognition starts with observed attributes and finds possible objects. Once an object is
+                    recognized, its other attributes suggest what else might be true about it. Both searches use the
+                    same stored Relationships.
+                    <p>Search for things that have fur.</p>
+                `,
                 try: `
-                              <ol>
-                                <li>Search for "has fur." Which candidates appear?</li>
-                                <li>Add "is brown." Does that narrow the results?</li>
-                                <li>Select a candidate in the Thought selector
-                                    and examine its other attributes.</li>
-                                <li>Try "can bark" or "has four legs" to find
-                                    other candidates.</li>
-                              </ol>
-                              Recognition starts with attributes and finds possible
-                              objects--highlighting relationships it follows.
-                              Brains use 2 kinds of searches.  First, they find candidates that match a set of attributes by following relationships in the reverse direction of the arrows.  Second, they find attributes that match a candidate following relationships in the same direction as the arrows.  Both search modes are essential.
-
-                            `
+                    <ol>
+                        <li>Search for the attribute “has fur.” Which candidates appear?</li>
+                        <li>Add “is brown” to the search. Does that narrow the results?</li>
+                        <li>Select a candidate in the Thought selector and examine its other attributes.</li>
+                        <li>Try searching for “can bark” or “has four legs.”</li>
+                        <li>Watch the highlighted connections supporting each result.</li>
+                    </ol>
+                    <p>The search can work from attributes to candidates by following Relationships in reverse, or from
+                    a candidate to its attributes by following them forward. Inheritance and exceptions contribute to
+                    both kinds of search.</p>
+                `
             },
 
             {
@@ -214,27 +248,23 @@
                     { component: 'attribute-results', source: 'subject' }
                 ],
                 copy: `
-                              Now try building some knowledge of your own.
-                              Create a new Thought, make it a member of an existing
-                              category, and see what it inherits.
-
-                              <p><strong>Open "Manage attributes…" to begin.</strong></p>
-                            `,
+                    Build some knowledge of your own. Create a new Thought, make it a member of an existing category,
+                    and see what it inherits.
+                    <p>Click <strong>Manage Attributes</strong> to begin.</p>
+                `,
                 try: `
-                              <ol>
-                                <li>Create a new animal or dog by typing in a new name" .</li>
-                                <li>Give it an is-a Relationship to an existing
-                                    category. Ex: Sweetie is-a cat</li>
-                                <li>Select your new Thought and examine its
-                                    inherited attributes.</li>
-                                <li>Add an attribute or an exception of your own.</li>
-                                <li>Try searching for your new Thought using
-                                    one of its attributes.</li>
-                              </ol>
-                              Can you create a Thought that inherits useful
-                              knowledge without storing that knowledge directly?
-                              Did you know that Sweetie could inherit some attributes from cat and a different set of attributes from being a pet?  The system can handle multiple inheritance, and it can even handle conflicting inherited attributes by using exceptions.  Try it out!
-                            `
+                    <ol>
+                        <li>In the editor, enter a new name, such as “Sweetie,” in <strong>Source Thought</strong>.</li>
+                        <li>Use <em>is-a</em> as the <strong>Relationship type</strong> and <em>cat</em> as the
+                            <strong>Target</strong>, then click <strong>Add</strong>.</li>
+                        <li>Select your new Thought and examine its inherited attributes.</li>
+                        <li>Add an attribute or an exception of your own.</li>
+                        <li>Search for your new Thought using one of its attributes.</li>
+                    </ol>
+                    <p>A Thought can belong to more than one category. For example, Sweetie could be both a cat and a
+                    pet, inheriting attributes from each. To explore this, create the pet category, give it an
+                    attribute, and connect Sweetie to it with another <em>is-a</em> Relationship.</p>
+                `
             }
         ];
 

@@ -339,9 +339,9 @@ async function createGraphView(container, {
     .onNodeDrag((node, delta) => layout.move(node.id, delta))
     .onNodeDragEnd(node => { layout.enforce(); onNodeDragEnd(node); })
     .onEngineTick(() => layout.enforce()).cooldownTicks(60).onEngineStop(onSettled);
-  // One reusable halo follows the actual sequence cell, not its VLU target.
-  // Attach it to the rendered node so dragging/rotation cannot detach it. It
-  // never participates in pointer picking, and runs only during playback.
+  // Halos follow the playing sequence cell and its VLU value.
+  // Each attaches to its rendered node so dragging/rotation cannot detach it. They
+  // never participate in pointer picking, and run only during playback.
   const haloCanvas=document.createElement('canvas');haloCanvas.width=haloCanvas.height=128;
   const context=haloCanvas.getContext('2d'),gradient=context.createRadialGradient(64,64,0,64,64,64);
   gradient.addColorStop(0,'rgba(255,200,80,0)');
@@ -350,17 +350,26 @@ async function createGraphView(container, {
   gradient.addColorStop(.57,'rgba(255,185,50,.85)');
   gradient.addColorStop(1,'rgba(255,150,30,0)');
   context.fillStyle=gradient;context.fillRect(0,0,128,128);
-  const halo=new Sprite(new SpriteMaterial({map:new CanvasTexture(haloCanvas),transparent:true,depthTest:false,depthWrite:false}));
-  halo.scale.set(34,34,1);halo.renderOrder=9;halo.raycast=()=>{};
-  let playbackId=null,haloFrame;
-  function setPlayback(id) {
-    playbackId=id;cancelAnimationFrame(haloFrame);halo.removeFromParent();
-    if(id===null)return;
+  const haloMaterial=new SpriteMaterial({map:new CanvasTexture(haloCanvas),transparent:true,depthTest:false,depthWrite:false});
+  const halos=[];
+  function haloAt(index) {
+    if(!halos[index]){const halo=new Sprite(haloMaterial);halo.scale.set(34,34,1);halo.renderOrder=9;halo.raycast=()=>{};halos[index]=halo;}
+    return halos[index];
+  }
+  let playbackIds=[],haloFrame;
+  // Accepts one id or several (e.g. a sequence cell and its VLU value), all
+  // highlighted at once.
+  function setPlayback(ids) {
+    playbackIds=(Array.isArray(ids)?ids:[ids]).filter(id=>id!==null&&id!==undefined);
+    cancelAnimationFrame(haloFrame);for(const halo of halos)halo.removeFromParent();
+    if(!playbackIds.length)return;
     const follow=()=>{
-      const node=graph.graphData().nodes.find(node=>node.id===playbackId);
-      const object=node?.__threeObj;
-      if(object&&halo.parent!==object){halo.removeFromParent();object.add(halo);}
-      halo.visible=!!object;
+      const nodes=graph.graphData().nodes;
+      playbackIds.forEach((id,index)=>{
+        const halo=haloAt(index),object=nodes.find(node=>node.id===id)?.__threeObj;
+        if(object&&halo.parent!==object){halo.removeFromParent();object.add(halo);}
+        halo.visible=!!object;
+      });
       haloFrame=requestAnimationFrame(follow);
     };
     follow();
