@@ -1,4 +1,4 @@
-import { createQueryPanel } from './uks-query.js?v=20261203-panel2';
+import { createQueryPanel } from './uks-query.js?v=20261203-start';
 import { createSequencePanel } from './uks-sequences.js?v=20261203-float';
 
 const queryNames=new Set(['thought-selector','attribute-editor','attribute-choices','attribute-search','attribute-results','candidate-results']);

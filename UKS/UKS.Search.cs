@@ -21,9 +21,20 @@ public partial class UKS
     /// Finds the Thoughts that most resemble <paramref name="target"/> by its links, e.g. an observed
     /// object compared with known ones.
     /// </summary>
-    /// <param name="target">The links of this (often unstored) Thought are the attributes to match.</param>
+    /// <remarks>
+    /// A Thought holding a matching link scores its weight times the query link's; each is-a hop down
+    /// multiplies that by the link's weight and <see cref="InheritanceDecay"/>, so a class ranks above
+    /// what inherits from it. A candidate with a link exclusive with the query (has.NOT fur, has.3 leg
+    /// for has.4 leg) loses <see cref="ConflictPenalty"/>; below 0 it and its descendants are dropped.
+    /// </remarks>
+    /// <param name="target">
+    /// The links of this (often unstored) Thought are the attributes to match. Give a search pattern
+    /// the property isWildcard: it then stands for any Thought, so <see cref="LinksAreExclusive"/>
+    /// compares it with every candidate (otherwise unrelated sources never conflict on counts).
+    /// Its hasProperty links are not attributes to match.
+    /// </param>
     /// <param name="root">Only descendants of this Thought are candidates; an unknown label finds none.</param>
-    /// <returns>The candidates with a confidence, best first.</returns>
+    /// <returns>The candidates with a confidence, best first (a conflicting one may be below 0).</returns>
     public IReadOnlyList<(Thought t, float conf)> SearchByAttributes(Thought target, ThoughtRef root)
     {
         List<(Thought t, float conf)> retVal = new();
@@ -54,6 +65,7 @@ public partial class UKS
         //seed the search queue with the given parameters.
         foreach (Link r in target.LinksTo)
         {
+            if (r.LinkType == HasPropertyType) continue; // e.g. the pattern's own isWildcard
             if (r.To is SeqElement s)
             {
                 var x = FlattenSequence(s);  //if this is a sequence fragment, try to get the whole sequence
@@ -89,22 +101,13 @@ public partial class UKS
             if (r.To is null) continue;
             foreach (Link r1 in r.To.LinksFrom)
             {
-                if (r1.From == target || r1.From is null) continue;
-                var existing = thoughtsToSearch.FirstOrDefault(x => x == r1.From);
-                if (r.LinkType is not null &&
-                    (r1.LinkType == r.LinkType || r1.LinkType?.HasAncestor(r.LinkType) == true) &&
-                    IsUnderRoot(r1.From) &&
-                    r1.To == r.To && existing is null)
-                {
-                    thoughtsToSearch.Add(r1.From);
-                    if (!searchCandidates.ContainsKey(r1.From))
-                        searchCandidates[r1.From] = 0; //initialize a new dictionary entry if needed
-                    searchCandidates[r1.From] += r1.Weight * r.Weight;
-                }
-                else if (existing is not null)
-                {
-                    searchCandidates[r1.From] += r1.Weight * r.Weight;
-                }
+                if (r1.From == target || r1.From is null || r.LinkType is null) continue;
+                // A match has the query's type or a subtype of it, but not one that excludes it:
+                // has.NOT is under has, yet [robot-dog->has.NOT->fur] is an exception, not a match.
+                if (r1.LinkType != r.LinkType && r1.LinkType?.HasAncestor(r.LinkType) != true) continue;
+                if (!IsUnderRoot(r1.From) || LinksAreExclusive(r1, r)) continue;
+                if (!thoughtsToSearch.Contains(r1.From)) thoughtsToSearch.Add(r1.From);
+                searchCandidates[r1.From] = searchCandidates.GetValueOrDefault(r1.From) + r1.Weight * r.Weight;
             }
         }
 
@@ -130,20 +133,14 @@ public partial class UKS
             foreach (var key in searchCandidates.ToList())
             {
                 if (!ThoughtsHaveConflictingLink(key.Key, target)) continue;
-                searchCandidates[key.Key] = searchCandidates[key.Key] - .5f;
+                searchCandidates[key.Key] = searchCandidates[key.Key] - ConflictPenalty;
             }
             if (searchCandidates.Count == 0)
                 return retVal;
-            // delete items which have ancestor in list too
-            for (int i = 0; i < searchCandidates.Keys.Count; i++)
-            {
-                Thought t = searchCandidates.Keys.ToList()[i];
-                foreach (Thought t1 in t.Ancestors.Prepend(t))
-                {
-                    if (t1 != t && searchCandidates.ContainsKey(t1) && searchCandidates[t1] < 0)
-                        searchCandidates.Remove(t);
-                }
-            }
+            // An exception passes down: drop what descends from a candidate that conflicts (below 0).
+            foreach (Thought t in searchCandidates.Keys.ToList())
+                if (t.Ancestors.Any(ancestor => searchCandidates.TryGetValue(ancestor, out float score) && score < 0))
+                    searchCandidates.Remove(t);
 
         }
 
@@ -159,13 +156,22 @@ public partial class UKS
             if (!IsUnderRoot(tNew)) return false;
             if (!searchCandidates.ContainsKey(tNew))
                 searchCandidates[tNew] = 0; //initialize a new dictionary entry if needed
-            searchCandidates[tNew] += searchCandidates[tPrev] * GetLinkWeight(tNew, tPrev);
+            searchCandidates[tNew] += searchCandidates[tPrev] * GetLinkWeight(tNew, tPrev) * InheritanceDecay;
             if (alreadySearched.FirstOrDefault(x => x == tNew) is not null) return false;
             if (thoughtsToSearch.FirstOrDefault(x => x == tNew) is not null) return false;
             thoughtsToSearch.Add(tNew);
             return true;
         }
     }
+
+    // Each is-a hop from the Thought holding a matching link multiplies its score by this, so a
+    // class outranks what merely inherits from it (an inherited attribute can be overridden).
+    private const float InheritanceDecay = 0.9f;
+
+    // Subtracted from a candidate with a link exclusive with the query. Larger than one matched
+    // attribute (query weight × link weight ≤ 1), so a candidate matching only through the
+    // overridden attribute drops below 0, while one also matching other attributes stays.
+    private const float ConflictPenalty = 1.0f;
 
     // The weight of the first link between two Thoughts, or 0 if there is none.
     private static float GetLinkWeight(Thought t1, Thought t2)
@@ -181,7 +187,7 @@ public partial class UKS
     {
         foreach (Link r1 in source.LinksTo)
             foreach (Link r2 in target.LinksTo)
-                if (LinksAreExclusive(r1, r2))
+                if (r2.LinkType != HasPropertyType && LinksAreExclusive(r1, r2))
                     return true;
         return false;
     }

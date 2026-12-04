@@ -102,6 +102,13 @@ Deferred (known issues, not API):
 - The sequence cache may be unnecessary now that activation search has been rewritten.
 - Thread safety (see UKS.Tests/UKSMultiThreadTests.cs, which fails on purpose).
 - `DeleteSequence` leaves the owner's link pointing at the deleted elements.
+- A query with a wildcard source, `[??->is->wet]`, likely can't find "Fido is wet if he is outside
+  and it is raining" (not yet tested). With no source, `FindLinks` reads only the stored links into
+  the target whose type is exactly the one asked. A rule is stored as a possibility (`is.?` with an
+  IF), and its conditions are evaluated only by `GetAttributes` on a given source, so a rule whose
+  conditions hold isn't found, and neither is an inherited attribute. Answering it would mean
+  finding candidate sources (those holding a rule or an inheritable link to the target) and asking
+  `GetAttributes` of each.
 
 ## Source layout
 

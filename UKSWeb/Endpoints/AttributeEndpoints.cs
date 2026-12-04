@@ -172,6 +172,8 @@ public static class AttributeEndpoints
             // An unlabeled temporary Thought supplies the existing desktop search
             // API's pattern. Always detach it, including on query failure.
             var pattern = new Thought(uks);
+            // A wildcard source stands for any Thought, so candidates' exceptions conflict with it.
+            pattern.AddProperty("isWildcard");
             try
             {
                 // Match ModuleUKSQueryDlg.CreateTheQueryThought's default query-link weight.

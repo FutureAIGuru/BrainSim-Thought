@@ -24,6 +24,12 @@ export function createQueryPanel({ request, graph, perform, config, feedback, on
   const attributes = [...config.attributes];
   let mode = 'attributes', subject = '', lastQuery = null, searchTimer;
   let fixedAttributeQuery = null;
+  // A selector's starting value (spec.value) is applied once per spec, not on
+  // every re-render, so the reader can still clear it. With spec.query it is
+  // also queried when the step opens (activate).
+  const appliedStartValues = new WeakSet();
+  let startQuery = null;
+  const placeholder = stream => element('p', stream === 'candidates' ? 'Select attributes to find likely candidates.' : 'Choose a Thought to see its attributes.');
   const key = attribute => JSON.stringify([attribute.relationshipType, attribute.target]);
   function element(tag, text, className) {
     const node = document.createElement(tag); if (text !== undefined) node.textContent = text;
@@ -466,15 +472,23 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
           fixedAttributeQuery = { mode: 'attributes', subject: spec.subject, fixedSubject: true,
             compareGroup: spec.compareGroup, showPendingRules: spec.showPendingRules };
         }
-        return resultPanes.get(stream);
+        const pane = resultPanes.get(stream);
+        if (!pane.hasChildNodes()) pane.append(placeholder(stream));
+        return pane;
       }
       const node=parts.get(name);
       if(!node)throw new Error(`Component ${name} is unavailable in this query step.`);
       if(name==='thought-selector') {
         const input = node.querySelector('select'); input.dataset.source=spec.id || 'subject';
         if (spec.label) { input.options[0].textContent=spec.label; input.setAttribute('aria-label',spec.label); }
-        // Pages can choose a starting subject without issuing a query on page open.
-        if (!subject && spec.value && config.subjects.includes(spec.value)) subject=spec.value;
+        // Pages can choose a starting subject; spec.query also shows its results.
+        if (spec.value && !appliedStartValues.has(spec)) {
+          appliedStartValues.add(spec);
+          if (!subject && config.subjects.includes(spec.value)) {
+            subject = spec.value;
+            if (spec.query) startQuery = { mode: mode === 'candidates' ? 'attributes' : mode, subject, source: spec.id || 'subject' };
+          }
+        }
         input.value=subject;
       }
       if(name==='attribute-search')node.dataset.source=spec.id || 'search';
@@ -488,13 +502,19 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
       const next = nextMode || 'attributes';
       if (mode !== next) {
         subject = ''; lastQuery = null; lastQueries.clear();
-        for (const [stream,pane] of resultPanes) pane.replaceChildren(element('p',stream === 'candidates' ? 'Select attributes to find likely candidates.' : 'Choose a Thought to see its attributes.'));
+        for (const [stream,pane] of resultPanes) pane.replaceChildren(placeholder(stream));
         if (!controlHost) results.replaceChildren(element('p', next === 'candidates' ? 'Select attributes to find likely candidates.' : 'Choose a Thought to see its attributes.'));
       }
       mode = next; render();
     },
     async activate() {
       if (fixedAttributeQuery) await execute(fixedAttributeQuery, { showGraph: false });
+      // A restored or changed selection wins over the step's starting value.
+      const start = startQuery; startQuery = null;
+      if (start && subject === start.subject && !lastQueries.has('attributes')) {
+        onSubject(subject);
+        await execute(start);
+      }
       return false; // Initial output does not count as a user experiment action.
     },
     getState() { return {mode,subject,selected:[...selected.values()],attributes,lastQuery,lastQueries:[...lastQueries.values()], vocabulary:{subjects:config.subjects,types:config.types,targets:config.targets,exceptionSubjects:config.exceptionSubjects}}; },

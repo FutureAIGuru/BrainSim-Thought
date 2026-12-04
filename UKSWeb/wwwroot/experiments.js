@@ -1,7 +1,7 @@
 import { sandbox, request } from './sandbox.js?v=20261105-resume';
 import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261203-panel2';
 import { dockLab } from './lab-dock.js?v=20261203-panel2';
-import { createDemoComponents } from './demo-components.js?v=20261203-panel2';
+import { createDemoComponents } from './demo-components.js?v=20261203-start';
 
 // Common guided-demo engine. A page supplies facts, steps, and its HTML layout.
 // No chapter-specific content, graph rendering, or expansion state lives here.

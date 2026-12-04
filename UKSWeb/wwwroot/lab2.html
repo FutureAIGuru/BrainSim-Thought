@@ -45,7 +45,7 @@
   //      import { startExperiment } from './experiments.js?v=20261107-compact-music';
 
 
-    import { startExperiment } from './experiments.js?v=20261203-panel2';
+    import { startExperiment } from './experiments.js?v=20261203-start';
 
         const facts = [
             // General hierarchy
@@ -85,7 +85,7 @@
             { source: 'Tripper', relationshipType: 'can.NOT', target: 'bark', caption: 'Tripper cannot bark' }, // 24
 
             // Rover: deliberately NOT seeded initially
-            { source: 'Rover', relationshipType: 'is', target: 'brown', caption: 'Rover is brown' }, // 25
+            { source: 'Rover', relationshipType: 'is', target: 'black', caption: 'Rover is black' }, // 25
             { source: 'Rover', relationshipType: 'has', target: 'collar', caption: 'Rover has a collar' }, // 26
             { source: 'Rover', relationshipType: 'is', target: 'friendly', caption: 'Rover is friendly' }, // 27
             { source: 'Rover', relationshipType: 'is-a', target: 'dog', caption: 'Rover is a dog' } // 28
@@ -98,9 +98,10 @@
                 inheritChoices: false,
                 choices: [
                     25, 26, 27, 28,11,
-                    { component: 'thought-selector', id: 'subject', label: 'Select Thought to show attributes' },
+                    { component: 'thought-selector', id: 'subject', label: 'Select Thought to show attributes',value:'Rover', query: true },
                     { component: 'attribute-results', source: 'subject' }
                 ],
+                removeChoices: ['attribute-editor'],
                 copy: `
                               How does your brain know so much about a dog you've
                               never met? Atomic Thoughts retrieve knowledge by
@@ -116,14 +117,17 @@
                                     Watch his attributes accumulate in the results.</li>
                                 <li>Now add "Rover is a dog." Suddenly, Rover inherits
                                     many more attributes! The is-a relationship is special because it enables inheritance.</li>
+                                <li> Rover also inherits attributes from animal because [dog->is-a->animal]. Rover's attributes are a combination of his own attributes and those inherited from his ancestors.</li>
                                 <li>Explore the graph. Where did those additional
                                     attributes come from?</li>
                                 <li>Add or remove "dog can bark". Changing dog, immediately changes every descendant.
                                     Check Rover and other dogs again.</li>
                               </ol>
                               Facts are not copied into Rover. He inherits
-                              them as the relationships are followed. Change a general fact once,
+                              them as the relationships are traversed. Change a general fact once,
                               and every applicable descendant can use it.
+                              When the relationships are traversed, they flash orange momentarily. If you
+                              have many graph nodes displayed, you'll see that only those relationships relevant to the search are traversed.  The rest of the knowledge can be ignored.
                             `
             },
 
@@ -132,11 +136,10 @@
                 query: 'exceptions',
                 inheritChoices: false,
                 choices: [19, 22, 23, 24,
-
-                    { component: 'attribute-editor', label: 'Manage Attributes…' },
                     { component: 'thought-selector', id: 'subject' },
                     { component: 'attribute-results', source: 'subject' }
                 ],
+                removeChoices: ['attribute-editor'],
                 copy: `
                               General knowledge is powerful, but individuals don't
                               always follow the rules.
@@ -194,7 +197,7 @@
                               </ol>
                               Recognition starts with attributes and finds possible
                               objects--highlighting relationships it follows.
-                              Brains use 2 kinds of searches.  First, they find candidates that match a set of attributes.  Second, they find attributes that match a candidate.  Both search modes are essential.
+                              Brains use 2 kinds of searches.  First, they find candidates that match a set of attributes by following relationships in the reverse direction of the arrows.  Second, they find attributes that match a candidate following relationships in the same direction as the arrows.  Both search modes are essential.
 
                             `
             },
@@ -219,9 +222,9 @@
                             `,
                 try: `
                               <ol>
-                                <li>Create a new animal or dog using by unchecking "Use dropdowns"" .</li>
+                                <li>Create a new animal or dog by typing in a new name" .</li>
                                 <li>Give it an is-a Relationship to an existing
-                                    category.</li>
+                                    category. Ex: Sweetie is-a cat</li>
                                 <li>Select your new Thought and examine its
                                     inherited attributes.</li>
                                 <li>Add an attribute or an exception of your own.</li>
@@ -230,6 +233,7 @@
                               </ol>
                               Can you create a Thought that inherits useful
                               knowledge without storing that knowledge directly?
+                              Did you know that Sweetie could inherit some attributes from cat and a different set of attributes from being a pet?  The system can handle multiple inheritance, and it can even handle conflicting inherited attributes by using exceptions.  Try it out!
                             `
             }
         ];
@@ -251,7 +255,7 @@
             // A panel left out starts closed (the Panels menu reopens it).
             layout: {
                 leftWidth: 0.30,   // the left column's share of the page width
-                left: [['experiment', 0.36], ['actions', 0.40], ['tryThis']],
+                left: [['experiment', 0.20], ['actions', 0.50], ['tryThis']],
                 right: [['graph']]
             },
             // First position of the floating windows, measured from a corner of an area.
@@ -260,7 +264,7 @@
             // corner: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'; x, y: pixels in from that corner.
             // Readers can drag them; Reset layout puts them back here.
             windows: {
-                attributeEditor: { panel: 'graph', corner: 'top-left', x: 12, y: 12, width: 600 },
+                attributeEditor: { panel: 'actions', corner: 'top-left', x: 120, y: 12, width: 600 },
                 graphHelp:       { panel: 'graph', corner: 'top-right', x: 12, y: 12 }
             },
             seedIfMissing: 'Rover',
