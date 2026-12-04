@@ -355,6 +355,8 @@ This changes which choices are offered, not the stored UKS content. Use Reset Co
 
 To remove only selected preset choices while retaining others, use `removeChoices: [0, 1]` on a step. These numbers index the page's facts array, like `choices`. Removal is applied after that step's additions and carries forward; a later step can offer a removed choice again by listing it in `choices`. Neither `removeChoices` nor `inheritChoices` deletes a stored relationship.
 
+To start a step with an empty graph view, set `clearGraph: true` on it. Entering the step (Next, Back or a progress button) clears the view; the UKS keeps its content, unlike `freshUKS`, which starts a new sandbox.
+
 ### Composing a step's content
 
 A step's `choices` array accepts fact indices and reusable component entries in display order. All controls and results live in the scrollable action area; Try This remains below it. Experiment 1's fifth step now includes a Thought selector, attribute editor, and attribute results. Experiments 2 and 3 use the same component mechanism.

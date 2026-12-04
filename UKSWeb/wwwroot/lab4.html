@@ -100,31 +100,35 @@
         const steps = [
             {
                 title: 'Where is Fido? Conflicting Information',
-                choices: [...locationChoices, { ...fidoAttributes, toggleLabel: 'Attributes of Fido' }],
-
+                choices: [...locationChoices,fidoAttributes],
+                removeChoices: ['attribute-editor'],
                 copy: `Suppose we receive conflicting information about Fido's location.
                     Since he can only be in one place at a time, which information should
-                    we believe? Atomic Thoughts can retain competing Relationships and use
-                    their relative weights to resolve conflicts.`,
+                    we believe? 
+                                    <p><strong>Choose "Fido is inside" to see how it works.</strong></p>
+
+                    `,
 
                 try: `
                     <ol>
-                        <li>Open Fido's attributes. Initially, Fido is inside.</li>
-                        <li>Assert that Fido is outside or in his doghouse.
-                            Notice that conflicting Relationships can remain in the graph.</li>
-                        <li>Repeat an assertion several times to increase its weight.
-                            Watch how this affects Fido's listed attributes.</li>
+                        <li>After clicking 'Fido is inside' notice that Fido's attributs show his location.</li>
+                        <li>Also notics that location hasProperty isExclusive.  That's what tells the system that things can only be in one location at a time.</li>
+                        <li>Assert that Fido is outside or in his doghouse.</li>
+                        <li>Notice that conflicting Relationships can remain in the graph but their weights change to indicate which takes precedence.</li>
+                        <li>Repeat a location assertion several times to increase its weight and decrease the weights of competitors.</li>
+                        <li>Eventually, competing locations will be removed from the graph when their weights drop to zero.</li>
                         <li>Reinforce a competing location until it prevails.</li>
                     </ol>
                     <p>Inside, outside, and doghouse are all kinds of
-                    <code>location</code>, which has the <code>isExclusive</code>
+                    location, which has the isExclusive
                     property. The system uses this knowledge to resolve the conflict.
-                    Information need not be discarded just because other information
+                    Information need not be discarded immediately just because other information
                     is currently more convincing.</p>`
             },
             {
                 title: 'What Does Fido Do? Complex Relationships',
                 inheritChoices: false,
+                clearGraph: true,
                 choices: [7, 8, 9, 10, 11, { ...fidoAttributes, toggleLabel: 'Attributes of Fido' }],
 
                 copy: `Fido plays fetch, but there is much more we could know about
@@ -222,7 +226,7 @@
         ];
 
         await startExperiment({
-            facts, steps, seedIfMissing: 'Fido', initialFacts: [3, 4, 5, 6, 0],
+            facts, steps, seedIfMissing: 'Fido', initialFacts: [3, 4, 5, 6],
             seedGroups: [{ thought: 'location', facts: [3, 4, 5] }],
             // Starting panel layout (lab-dock.js). These are the defaults, stated so they can be changed.
             // Panels: experiment, actions, tryThis, graph. Each row is [panel, share of the column's height];
@@ -230,7 +234,7 @@
             // A panel left out starts closed (the Panels menu reopens it).
             layout: {
                 leftWidth: 0.30,   // the left column's share of the page width
-                left: [['experiment', 0.36], ['actions', 0.40], ['tryThis']],
+                left: [['experiment', 0.20], ['actions', 0.50], ['tryThis']],
                 right: [['graph']]
             },
             // First position of the floating windows, measured from a corner of an area.

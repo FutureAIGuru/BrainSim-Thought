@@ -277,6 +277,8 @@ export async function startExperiment({
     if (busy || index < 0 || index >= steps.length || index > 0 && !completed.has(index - 1)) return;
     return run(async () => {
       const fresh = index !== step && steps[index].freshUKS;
+      // clearGraph: entering the step empties the graph view (the UKS is unchanged).
+      const clear = index !== step && steps[index].clearGraph;
       if (fresh) await sandbox.startFresh(fresh.root);
       step = index;
       if (fresh) {
@@ -294,6 +296,7 @@ export async function startExperiment({
         await synchronize({ fit: true });
         showStep();
       }
+      if (clear && !fresh) await graph.loadThoughts([]);
       await queryPanel?.activate();
       return false;
     });
