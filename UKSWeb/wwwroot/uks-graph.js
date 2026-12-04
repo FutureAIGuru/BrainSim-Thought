@@ -1,9 +1,7 @@
 // Shared graph composition and presentation. Pages supply snapshots and actions;
 // this module knows nothing about chapters, choices, or particular DOM element IDs.
 // Repeated parameters preserve labels containing commas, spaces, and punctuation.
-function labelQuery(key, values, options = {}) {
-  return [...values.map(label => [key, label]), ...Object.entries(options)];
-}
+import { showFloating, placeFrom } from './floating-window.js?v=20261203-panel2';
 const isLabel = value => typeof value === 'string' && value.length > 0;
 const graphBatchSize = 32;
 
@@ -248,7 +246,11 @@ function graphHelp(container, supplied = {}) {
       <li>Use Fit view to see everything, or select another root.</li>
     </ul>
   `;
-  button.onclick = () => dialog.showModal();
+  // A floating window, first placed from a corner of the graph (the page's
+  // windows.graphHelp; default top right); the graph stays usable.
+  const { width, ...place } = { corner: 'top-right', x: 12, y: 12, ...supplied.place };
+  if (width) dialog.style.width = `min(${width}px, calc(100vw - 24px))`;
+  button.onclick = () => showFloating(dialog, placeFrom(container, place));
   dialog.querySelector('button').onclick = () => dialog.close();
 }
 
@@ -266,7 +268,8 @@ async function createGraphView(container, {
   // labels may borrow the names of their VLU targets).
   const thoughtColors={red:'#db3838',orange:'#ed8b23',yellow:'#f3d840',green:'#339d55',blue:'#397ddd',purple:'#9750c6',brown:'#94603d',pink:'#ee9ebd',white:'#f5f5f5',black:'#202020',gray:'#888888'};
   const palette = { background: '#090018', text: '#f3eef9', root: '#efbd64', node: '#58adfe',
-    expanded: '#62d5be', relationship: '#ba8aef', edge: '#819ac2', connector: '#b28adc', ...colors };
+    expanded: '#62d5be', relationship: '#ba8aef', edge: '#819ac2', connector: '#b28adc',
+    clickableArrow: '#ffffff', linkLabel: '#ffffff', linkLabelBackground: '#2b1b44e6', ...colors };
   let showLabels = labels;
   let hoveredNode = null, hoveredLink = null;
   const sprites = new Map();
@@ -283,6 +286,28 @@ async function createGraphView(container, {
     sprites.set(node.id, sprite);
     return sprite;
   }
+  // Tablets and phones have no hover, so a Relationship's type is written at
+  // the middle of its line. NXT links between sequence cells stay unlabeled: there
+  // are many of them and the row layout already shows their order. The label
+  // is part of the link, so tapping it expands the Relationship like the line.
+  const labelsLink = link => !link.structural && !link.sequence && Boolean(link.type);
+  function makeLinkLabel(link) {
+    const sprite = new SpriteText(link.type);
+    sprite.color = palette.linkLabel; sprite.textHeight = 4.2;
+    // A lighter, rounded tag, so it reads as a label on the line, not a gap in it.
+    sprite.backgroundColor = palette.linkLabelBackground; sprite.padding = [1.4, .6]; sprite.borderRadius = 1.6;
+    sprite.renderOrder = 9;
+    sprite.material.depthWrite = false;
+    sprite.material.depthTest = false;
+    return sprite;
+  }
+  function placeLinkLabel(sprite, { start, end }, link) {
+    if (!sprite) return;  // unlabeled links come here too
+    const middle = link.__curve ? link.__curve.getPoint(.5)
+      : { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2, z: (start.z + end.z) / 2 };
+    sprite.position.set(middle.x, middle.y, middle.z);
+  }
+  const linkObject = link => showLabels && labelsLink(link) ? makeLinkLabel(link) : null;
   // The library's default controls handle the synthetic touch release emitted
   // after node dragging; orbit controls can treat it as a missing touch pointer.
   const graph = new ForceGraph3D(container, { controlType: 'trackball' })
@@ -298,7 +323,11 @@ async function createGraphView(container, {
       return 1 + 2 * Math.min(1, Math.max(0, link.weight));
     })
     .linkCurvature(link => link.curvature || 0).linkHoverPrecision(8)
-    .linkDirectionalArrowLength(9).linkDirectionalArrowRelPos(.78)
+    // A white, slightly larger arrow marks a line that expands when clicked.
+    // Component connectors don't expand and keep the line's own color.
+    .linkDirectionalArrowLength(link => link.structural ? 9 : 12).linkDirectionalArrowRelPos(.78)
+    .linkDirectionalArrowColor(link => link.structural ? null : palette.clickableArrow)
+    .linkThreeObject(linkObject).linkThreeObjectExtend(true).linkPositionUpdate(placeLinkLabel)
     .showPointerCursor(object => Boolean(object) && !object.structural && !object.isEvent)
     // Let the library finish its pointer/drag cleanup before a page changes
     // graph data or resizes the canvas in response to a click.
@@ -310,9 +339,9 @@ async function createGraphView(container, {
     .onNodeDrag((node, delta) => layout.move(node.id, delta))
     .onNodeDragEnd(node => { layout.enforce(); onNodeDragEnd(node); })
     .onEngineTick(() => layout.enforce()).cooldownTicks(60).onEngineStop(onSettled);
-  // One reusable halo follows the actual sequence cell, not its VLU target.
-  // Attach it to the rendered node so dragging/rotation cannot detach it. It
-  // never participates in pointer picking, and runs only during playback.
+  // Halos follow the playing sequence cell and its VLU value.
+  // Each attaches to its rendered node so dragging/rotation cannot detach it. They
+  // never participate in pointer picking, and run only during playback.
   const haloCanvas=document.createElement('canvas');haloCanvas.width=haloCanvas.height=128;
   const context=haloCanvas.getContext('2d'),gradient=context.createRadialGradient(64,64,0,64,64,64);
   gradient.addColorStop(0,'rgba(255,200,80,0)');
@@ -321,17 +350,26 @@ async function createGraphView(container, {
   gradient.addColorStop(.57,'rgba(255,185,50,.85)');
   gradient.addColorStop(1,'rgba(255,150,30,0)');
   context.fillStyle=gradient;context.fillRect(0,0,128,128);
-  const halo=new Sprite(new SpriteMaterial({map:new CanvasTexture(haloCanvas),transparent:true,depthTest:false,depthWrite:false}));
-  halo.scale.set(34,34,1);halo.renderOrder=9;halo.raycast=()=>{};
-  let playbackId=null,haloFrame;
-  function setPlayback(id) {
-    playbackId=id;cancelAnimationFrame(haloFrame);halo.removeFromParent();
-    if(id===null)return;
+  const haloMaterial=new SpriteMaterial({map:new CanvasTexture(haloCanvas),transparent:true,depthTest:false,depthWrite:false});
+  const halos=[];
+  function haloAt(index) {
+    if(!halos[index]){const halo=new Sprite(haloMaterial);halo.scale.set(34,34,1);halo.renderOrder=9;halo.raycast=()=>{};halos[index]=halo;}
+    return halos[index];
+  }
+  let playbackIds=[],haloFrame;
+  // Accepts one id or several (e.g. a sequence cell and its VLU value), all
+  // highlighted at once.
+  function setPlayback(ids) {
+    playbackIds=(Array.isArray(ids)?ids:[ids]).filter(id=>id!==null&&id!==undefined);
+    cancelAnimationFrame(haloFrame);for(const halo of halos)halo.removeFromParent();
+    if(!playbackIds.length)return;
     const follow=()=>{
-      const node=graph.graphData().nodes.find(node=>node.id===playbackId);
-      const object=node?.__threeObj;
-      if(object&&halo.parent!==object){halo.removeFromParent();object.add(halo);}
-      halo.visible=!!object;
+      const nodes=graph.graphData().nodes;
+      playbackIds.forEach((id,index)=>{
+        const halo=haloAt(index),object=nodes.find(node=>node.id===id)?.__threeObj;
+        if(object&&halo.parent!==object){halo.removeFromParent();object.add(halo);}
+        halo.visible=!!object;
+      });
       haloFrame=requestAnimationFrame(follow);
     };
     follow();
@@ -391,9 +429,17 @@ async function createGraphView(container, {
     }
     graph.cameraPosition({ x: center.x + direction.x * distance, y: center.y + direction.y * distance, z: center.z + direction.z * distance }, center, duration);
   }
+  // Resize at most once per frame, and only for a real change. A hidden panel
+  // (a tab behind another) measures 0; keep the last size.
+  let resizeFrame = 0;
   const observer = new ResizeObserver(() => {
-    graph.width(container.clientWidth).height(container.clientHeight);
-    if (graph.graphData().nodes.length === 1) fit(0);
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => {
+      const width = container.clientWidth, height = container.clientHeight;
+      if (!width || !height || width === graph.width() && height === graph.height()) return;
+      graph.width(width).height(height);
+      if (graph.graphData().nodes.length === 1) fit(0);
+    });
   });
   observer.observe(container);
   return {
@@ -440,6 +486,7 @@ async function createGraphView(container, {
       showLabels = visible;
       sprites.clear();
       graph.nodeThreeObject(node => showLabels && !node.sequenceValue ? makeLabel(node) : null);
+      graph.linkThreeObject(linkObject);
       if (graph.graphData().nodes.length === 1) fit();
     }
   };
@@ -459,11 +506,18 @@ export async function createUKSGraph(container, {
   graphHelp(container, help);
   let rootLabel = root, customRoot = false, signature = '', generation = 0, fitPending = false;
   let view;
-  async function read(query, automatic = false) {
-    // === WEB SERVICE: GET /api/graph — retrieve graph nodes, Relationships, and VLU/NXT sequence structure for the requested roots. ===
-    const parameters=new URLSearchParams(query);
-    if(alwaysShowSequenceValues)parameters.set('sequenceValues','true');
-    return request('/api/graph?' + parameters, { automatic, signal: AbortSignal.timeout(15000) });
+  // === WEB SERVICE: GET /api/thoughts?include=graph — graph nodes, Relationships, and VLU/NXT sequence structure for the requested Thoughts. ===
+  // Returns {thoughts, missing, graph}: one combined packet, or with separate one packet per Thought (thoughts[i].graph).
+  async function read(labels, { expand = false, separate = false, sequenceValues = false } = {}, automatic = false) {
+    const parameters = new URLSearchParams([...labels.map(label => ['labels', label]), ['include', 'graph'],
+      ['expand', String(expand)], ['separate', String(separate)], ['sequenceValues', String(sequenceValues || alwaysShowSequenceValues)]]);
+    return request('/api/thoughts?' + parameters, { automatic, signal: AbortSignal.timeout(15000) });
+  }
+  // One Thought's packet; a missing Thought is a 404 error, as for other lookups.
+  async function readThought(label, options = {}, automatic = false) {
+    const data = await read([label], options, automatic);
+    if (data.missing.length) throw Object.assign(new Error('That Thought is not available in this demo.'), { status: 404 });
+    return data.graph;
   }
   async function dispatch(action) {
     try { await perform(action); } catch (error) { onError(error); }
@@ -499,7 +553,7 @@ export async function createUKSGraph(container, {
     const version = generation;
     pending.add(id);
     try {
-      const data = await read({ label: id, expand: true });
+      const data = await readThought(id, { expand: true });
       if (version !== generation) return false;
       if (expectedRelationship && (!data.nodes.find(node => node.id === id)?.isRelationship || !data.links.some(link => link.structural)))
         throw new Error('The selected edge did not resolve to a Relationship Thought.');
@@ -532,7 +586,7 @@ export async function createUKSGraph(container, {
     onSettled: () => { if (fitPending) { fitPending = false; view?.fit(); } }
   });
   return {
-    read,
+    read, readThought,
     getState() {
       return {roots:[...rootIds],rootLabel,customRoot,expandRoots,showSequenceValues,expanded:[...expansions.keys()],collapsed:[...collapsed],
         positions:[...positions.values()].map(({id,x,y,z})=>({id,x,y,z})),camera:view.cameraState()};
@@ -542,7 +596,7 @@ export async function createUKSGraph(container, {
       const version=++generation;
       const ids=state.roots.filter(isLabel).slice(0,256);
       if (!ids.length && state.roots.length) return;
-      const data=ids.length ? await read(labelQuery('labels', ids,{expand:!!state.expandRoots,sequenceValues:!!state.showSequenceValues}))
+      const data=ids.length ? (await read(ids,{expand:!!state.expandRoots,sequenceValues:!!state.showSequenceValues})).graph
         : {roots:[],root:null,nodes:[],links:[],sequences:[]};
       if (version!==generation) return;
       rootSnapshot=data; rootIds=new Set(data.roots); rootId=data.root;
@@ -552,9 +606,9 @@ export async function createUKSGraph(container, {
       for(const id of Array.isArray(state.collapsed)?state.collapsed:[])if(isLabel(id))collapsed.add(id);
       const expanded=[...new Set([...(Array.isArray(state.expanded)?state.expanded.filter(isLabel):[]),...collapsed])];
       for(let offset=0;offset<expanded.length;offset+=graphBatchSize) {
-        const packet=await read(labelQuery('ids',expanded.slice(offset,offset+graphBatchSize),{sequenceValues:showSequenceValues}));
+        const packet=await read(expanded.slice(offset,offset+graphBatchSize),{expand:true,separate:true,sequenceValues:showSequenceValues});
         if(version!==generation)return;
-        for(const snapshot of packet.snapshots)(collapsed.has(snapshot.root)?collapsedSnapshots:expansions).set(snapshot.root,snapshot);
+        for(const snapshot of packet.thoughts.map(thought=>thought.graph))(collapsed.has(snapshot.root)?collapsedSnapshots:expansions).set(snapshot.root,snapshot);
       }
       view.resetLayout(); positions.clear();
       for(const node of Array.isArray(state.positions)?state.positions:[]) {
@@ -566,7 +620,7 @@ export async function createUKSGraph(container, {
     async loadRoot(label, { showPresets = false } = {}) {
       if (!label.trim()) return false;
       const version = ++generation;
-      const data = await read({ label: label.trim() });
+      const data = await readThought(label.trim());
       if (version !== generation) return false;
       expandRoots = false; showSequenceValues = false; evidenceSnapshot = null; highlightedLinks.clear();
       rootLabel = label.trim(); rootId = data.root; rootIds = new Set(data.roots || [data.root]); rootSnapshot = data;
@@ -577,7 +631,7 @@ export async function createUKSGraph(container, {
     async loadThoughts(values, { expand = false, sequenceValues = false } = {}) {
       const version = ++generation;
       const data = !values.length ? {roots:[],root:null,nodes:[],links:[],sequences:[]}
-        : await read(labelQuery('labels',values,{expand,sequenceValues}));
+        : (await read(values,{expand,sequenceValues})).graph;
       if (version !== generation) return false;
       expandRoots = expand; showSequenceValues = sequenceValues; evidenceSnapshot = null; highlightedLinks.clear();
       rootSnapshot = data; rootId = data.root; rootIds = new Set(data.roots);
@@ -594,7 +648,7 @@ export async function createUKSGraph(container, {
       const selectedLinks = new Set(attributes.flatMap(row => row.evidenceLinkIds || []));
       const packets = [];
       for (let offset = 0; offset < ids.length; offset += graphBatchSize) {
-        packets.push(await read(labelQuery('labels',ids.slice(offset,offset+graphBatchSize),{expand:true}), automatic));
+        packets.push((await read(ids.slice(offset,offset+graphBatchSize),{expand:true}, automatic)).graph);
       }
       if (version !== generation) return;
       const links = packets.flatMap(packet => packet.links).filter(link => selectedLinks.has(link.id));
@@ -625,19 +679,19 @@ export async function createUKSGraph(container, {
       if (pending.size) return;
       const version = generation;
       if (rootIds.size) {
-        const data = await read(labelQuery('labels',[...rootIds],{expand:expandRoots,sequenceValues:showSequenceValues}), automatic);
+        const data = (await read([...rootIds],{expand:expandRoots,sequenceValues:showSequenceValues}, automatic)).graph;
         if (version !== generation) return;
         rootSnapshot = data; rootId = data.root; rootIds = new Set(data.roots);
       }
       const ids = [...new Set([...expansions.keys(),...collapsedSnapshots.keys()])];
       for (let offset = 0; offset < ids.length; offset += graphBatchSize) {
-        const data = await read(labelQuery('ids',ids.slice(offset,offset+graphBatchSize),{sequenceValues:showSequenceValues}), automatic);
+        const data = await read(ids.slice(offset,offset+graphBatchSize),{expand:true,separate:true,sequenceValues:showSequenceValues}, automatic);
         if (version !== generation) return;
-        for (const id of data.missingIds) {
+        for (const id of data.missing) {
           expansions.delete(id);collapsedSnapshots.delete(id);collapsed.delete(id);
 
         }
-        for (const snapshot of data.snapshots) {
+        for (const snapshot of data.thoughts.map(thought => thought.graph)) {
           if (expansions.has(snapshot.root)) expansions.set(snapshot.root, snapshot);
           if (collapsedSnapshots.has(snapshot.root)) collapsedSnapshots.set(snapshot.root,snapshot);
 

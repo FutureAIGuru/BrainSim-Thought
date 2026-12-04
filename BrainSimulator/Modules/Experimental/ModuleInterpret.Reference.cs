@@ -16,8 +16,17 @@ namespace BrainSimulator.Modules;
 //  - "the" with a singular (oneDescribedAs): an existing thing of the class that satisfies the
 //    description, named or not (Fido, if Fido is the brown dog). More than one: ask which. None: a
 //    new instance is made in a statement; a question has no answer.
-//  - "a", or a plural (kindDescribedAs): a kind, an anonymous subclass with the description, found
-//    or made.
+//  - "the" with a plural (groupDescribedAs): one group of things of the class, found or made like
+//    one thing ("the dogs' feet"). A group has no members and no count; what is said of it is said
+//    of each member ("the dogs' feet were cold": the group's feet, not dogs' in general).
+//  - "a", or a bare plural (kindDescribedAs): a kind, an anonymous subclass with the description,
+//    found or made.
+//  - A role that namesReferent (the possessive's owner) makes a definite noun phrase filling it a
+//    referent even with no description: "the dog's bowls" are owned by one dog, "the dogs' bowls" by
+//    a group of dogs, each with at least one bowl.
+//  - A description whose type has an inverse (owned-by: owns) is stored the other way round, by the
+//    UKS ([fido->owns->collar0]); if the owner already has a relationship to the class (a dog has
+//    feet), that relationship is used instead ([dogs0->has->foot0]).
 //  - A description that the class itself satisfies tells nothing apart: if dogs are brown, "the
 //    brown dog" is just the dog.
 // Context that might settle which of several is meant is not considered yet.
@@ -36,8 +45,8 @@ public sealed partial class ModuleInterpret
     private List<Thought> DescribedReferent(List<Thought> meanings, Thought match, SeqElement pattern, SeqElement start, SeqElement last)
     {
         Thought? head = meanings.FirstOrDefault(meaning => meaning is not Link || IsReferentDescriptor(meaning));
-        Link? description = meanings.OfType<Link>().FirstOrDefault(meaning => !IsReferentDescriptor(meaning) && ReferenceEquals(meaning.From, head));
-        if (head is null || description is null) return meanings;
+        List<Link> descriptions = meanings.OfType<Link>().Where(meaning => !IsReferentDescriptor(meaning) && ReferenceEquals(meaning.From, head)).ToList();
+        if (head is null || descriptions.Count == 0) return meanings;
 
         // The element the head comes from, and whether any word filling it is plural.
         Thought? headValue = TemplateOf(match).LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To;
@@ -47,12 +56,44 @@ public sealed partial class ModuleInterpret
         for (SeqElement? word = start; word is not null && word != last.NXT; word = word.NXT)
             isPlural |= headElement is not null && Fills(word, headElement, match) &&
                 ReferenceEquals(InflectionOf(word), plural);
-        bool picksOne = start.VLU.HasProperty("isDefinite") && !isPlural;
-
-        Thought type = theUKS.GetOrAddThought(picksOne ? "oneDescribedAs" : "kindDescribedAs", "referentDescriptor");
-        var result = new List<Thought> { new Link(head, type, description) };
-        result.AddRange(meanings.Where(meaning => !ReferenceEquals(meaning, head) && !ReferenceEquals(meaning, description)));
+        // Definite: the first word ("the black dog"), or a word of this phrase's own ("Fido's collar").
+        bool definite = start.VLU.HasProperty("isDefinite");
+        for (SeqElement? element = pattern; element is not null && !definite; element = element.NXT)
+            for (SeqElement? word = start; word is not null && word != last.NXT && !definite; word = word.NXT)
+                definite = word.VLU.HasProperty("isDefinite") && Fills(word, element, match);
+        Thought type = theUKS.GetOrAddThought(!definite ? "kindDescribedAs" : isPlural ? "groupDescribedAs" : "oneDescribedAs", "referentDescriptor");
+        // Each further description is a layer around the first (Description reads them all).
+        Thought descriptor = head;
+        foreach (Link description in descriptions) descriptor = new Link(descriptor, type, NamedReferent(description, match, pattern, start, last));
+        var result = new List<Thought> { descriptor };
+        result.AddRange(meanings.Where(meaning => !ReferenceEquals(meaning, head) && !descriptions.Contains(meaning)));
         return result;
+    }
+
+    /// <summary>
+    /// A description whose target fills a role that namesReferent, said with a definite word ("the
+    /// dog's"): the target becomes a descriptor with no description of its own, one thing, or a group
+    /// if a word filling the role is plural. Otherwise the description as it is.
+    /// </summary>
+    private Link NamedReferent(Link description, Thought match, SeqElement pattern, SeqElement start, SeqElement last)
+    {
+        if (description.To is null or Link) return description;
+        for (SeqElement? element = pattern; element is not null; element = element.NXT)
+        {
+            if (!element.VLU.HasProperty("namesReferent")) continue;
+            SeqElement? first = null;
+            bool isPlural = false;
+            for (SeqElement? word = start; word is not null && word != last.NXT; word = word.NXT)
+                if (Fills(word, element, match))
+                {
+                    first ??= word;
+                    isPlural |= ReferenceEquals(InflectionOf(word), plural);
+                }
+            if (first is null || !first.VLU.HasProperty("isDefinite")) continue;
+            Thought type = theUKS.GetOrAddThought(isPlural ? "groupDescribedAs" : "oneDescribedAs", "referentDescriptor");
+            return new Link(description.From, description.LinkType, new Link(description.To, type, null));
+        }
+        return description;
     }
 
     /// <summary>
@@ -69,25 +110,60 @@ public sealed partial class ModuleInterpret
         bool Satisfies(Thought thought)
         {
             List<Link> attributes = theUKS.GetAttributes(thought).ToList();
-            return constraints.All(constraint => attributes.Any(attribute =>
-                attribute.LinkType == constraint.Type && attribute.To == constraint.Target));
+            return constraints.All(constraint => IsInverted(constraint.Type)
+                ? StoredDescription(thought, kindOf, constraint.Type, constraint.Target) is not null
+                : attributes.Any(attribute => attribute.LinkType == constraint.Type && attribute.To == constraint.Target));
         }
-        if (Satisfies(kindOf)) return kindOf;
+        // Nothing to tell apart when the class itself fits ("the brown dog" if dogs are brown); a
+        // referent named with no description ("the dog's") is still one of them.
+        if (constraints.Count > 0 && Satisfies(kindOf)) return kindOf;
 
         Thought anonymousClass = theUKS.GetOrAddThought("isAnonymousClass", "Property");
+        Thought group = theUKS.GetOrAddThought("isGroup", "Property");
         if (descriptor.LinkType == theUKS.Labeled("kindDescribedAs"))
         {
             Thought? kind = kindOf.Children.FirstOrDefault(child => HasOwnProperty(child, anonymousClass) && Satisfies(child));
             return kind ?? (question ? null : Described(kindOf, anonymousClass, constraints));
         }
 
+        bool isGroup = descriptor.LinkType == theUKS.Labeled("groupDescribedAs");
         var candidates = kindOf.Descendants.Where(thought => thought is not Link && !thought.Children.Any() &&
-            !HasOwnProperty(thought, anonymousClass) && Satisfies(thought)).Distinct().ToList();
+            !HasOwnProperty(thought, anonymousClass) && HasOwnProperty(thought, group) == isGroup && Satisfies(thought)).Distinct().ToList();
         if (candidates.Count > 1)
-            throw new UnclearReferentException($"I can't tell which {Name(kindOf)} you mean: {string.Join(" or ", candidates.Select(Name))}.");
+            throw new UnclearReferentException(isGroup ? $"I can't tell which {PluralName(kindOf)} you mean."
+                : $"I can't tell which {Name(kindOf)} you mean: {string.Join(" or ", candidates.Select(Name))}.");
         if (candidates.Count == 1) return candidates[0];
-        return question ? null : Described(kindOf, theUKS.GetOrAddThought("isInstance", "Property"), constraints);
+        return question ? null : Described(kindOf, isGroup ? group : theUKS.GetOrAddThought("isInstance", "Property"), constraints);
     }
+
+    // A description type the UKS stores the other way round (owned-by: [fido->owns->collar0]).
+    private static bool IsInverted(Thought type) => type.GetTargetOfFirstLinkOfType("inverseOf") is not null;
+
+    /// <summary>
+    /// The relationship an owner has with a thing of a class it is said to own: one the owner already
+    /// has with the class or an ancestor of it (a dog has feet: has, its number dropped), else the
+    /// inverse of the type said (owned-by: owns).
+    /// </summary>
+    private Thought Possession(Thought owner, Thought kindOf, Thought type)
+    {
+        Link? known = theUKS.GetAttributes(owner).FirstOrDefault(attribute => attribute.To is Thought target &&
+            target is not Link && attribute.LinkType is Thought linkType && !linkType.HasProperty(isWildcard) &&
+            kindOf.HasAncestor(target) && !ReferenceEquals(target, kindOf.Store.Labeled("Thought")));
+        Thought? knownType = known?.LinkType;
+        // "has.4": the relationship without its number.
+        if (knownType is not null && knownType.Parents.FirstOrDefault(parent => knownType.Label.StartsWith(parent.Label + ".", StringComparison.OrdinalIgnoreCase)) is Thought plainType)
+            knownType = plainType;
+        return knownType ?? type.GetTargetOfFirstLinkOfType("inverseOf")!;
+    }
+
+    // The stored link saying that a thing has a description (inverted: from the owner).
+    private Link? StoredDescription(Thought thing, Thought kindOf, Thought type, Thought target) =>
+        IsInverted(type) ? theUKS.GetLink(target, Possession(target, kindOf, type), thing) : theUKS.GetLink(thing, type, target);
+
+    // A class's name in the plural ("dogs"), else its name.
+    private string PluralName(Thought kindOf) =>
+        kindOf.LinksFrom.FirstOrDefault(link => link.LinkType == means && link.From.HasAncestor(wordRoot))?.From is Thought word &&
+        FormsOf(word, plural).FirstOrDefault() is Thought form ? Spelling(form) : Name(kindOf);
 
     /// <summary>
     /// What a descriptor says, outermost first: each description's relationship type as written (is.!)
@@ -102,6 +178,8 @@ public sealed partial class ModuleInterpret
         while (IsReferentDescriptor(current))
         {
             Link layer = (Link)current!;
+            // A referent named with no description of its own ("the dog's").
+            if (layer.To is null) { current = layer.From; continue; }
             if (layer.To is not Link { LinkType: Thought type } description || Resolved(description.To, question) is not Thought target)
                 return null;
             described.Add((type, target));
@@ -145,15 +223,17 @@ public sealed partial class ModuleInterpret
 
     // The stored relationships of a referent that its descriptor describes ([dog0->is->hungry]).
     private IEnumerable<Link> DescriptionOf(Thought referent, Link descriptor) =>
-        (Description(descriptor, question: false, out _) ?? new())
-            .Select(part => theUKS.GetLink(referent, Ordinary(part.Type), part.Target)).OfType<Link>();
+        (Description(descriptor, question: false, out Thought? kindOf) ?? new())
+            .Select(part => StoredDescription(referent, kindOf ?? referent, Ordinary(part.Type), part.Target)).OfType<Link>();
 
-    // A new unnamed child of a class (an instance, or an anonymous subclass) with the description.
+    // A new unnamed child of a class (an instance, a group, or an anonymous subclass) with the description.
     private Thought Described(Thought kindOf, Thought property, List<(Thought Type, Thought Target)> constraints)
     {
         Thought made = theUKS.GetOrAddThought(kindOf.Label + "*", kindOf);
         made.AddProperty(property);
-        foreach (var (type, target) in constraints) theUKS.AddStatement(made, type, target);
+        foreach (var (type, target) in constraints)
+            if (IsInverted(type)) theUKS.AddStatement(target, Possession(target, kindOf, type), made);
+            else theUKS.AddStatement(made, type, target);
         return made;
     }
 
@@ -169,37 +249,72 @@ public sealed partial class ModuleInterpret
     private bool IsMadeReferent(Thought concept) =>
         !concept.LinksFrom.Any(link => link.LinkType == means) &&
         (HasOwnProperty(concept, theUKS.GetOrAddThought("isInstance", "Property")) ||
+         HasOwnProperty(concept, theUKS.GetOrAddThought("isGroup", "Property")) ||
          HasOwnProperty(concept, theUKS.GetOrAddThought("isAnonymousClass", "Property")));
 
     /// <summary>
     /// Expresses a made referent with a describing phrase run in reverse: the head is its class, and
-    /// the description one of its own facts (the first that a phrase can say, which is the one it was
-    /// made with): "the black dog". An instance takes "the"; a kind takes "a".
+    /// the description one of its own facts, the first a phrase can say (the one it was made with,
+    /// not one stated of it later: "Fido's collar", not "the red collar"). An instance takes "the";
+    /// a kind takes "a"; a group takes "the" and its noun is plural. A phrase containing its own class
+    /// is used only where that is not its head ("Fido's collar": the owner is a noun phrase), else
+    /// saying the head would never end. Its owner's relationship to it, stored on the owner
+    /// ([fido->owns->collar0], [dogs0->has->foot0]), is said as the possessive says it (owned-by).
     /// </summary>
     private IEnumerable<List<Thought>> ExpressReferent(Thought phraseClass, Thought concept)
     {
         if (concept.Parents.FirstOrDefault() is not Thought kindOf) yield break;
-        Thought? articleChoice = theUKS.Labeled(HasOwnProperty(concept, theUKS.GetOrAddThought("isInstance", "Property")) ? "the" : "a");
+        bool isGroup = HasOwnProperty(concept, theUKS.GetOrAddThought("isGroup", "Property"));
+        Thought? articleChoice = theUKS.Labeled(isGroup || HasOwnProperty(concept, theUKS.GetOrAddThought("isInstance", "Property")) ? "the" : "a");
+        Thought? Slot(Thought phrase) => phrase.LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To;
         // Phrases with an article first: "the black dog", "a black dog", before "black dog".
         var phrases = phraseClass.Children.Where(phrase => phrase.HasProperty("describesReferent") &&
-            phrase.GetTargetOfFirstLinkOfType(hasWords) is SeqElement pattern && !ContainsItsClass(pattern, phraseClass))
-            .OrderBy(phrase => !HasArticleElement((SeqElement)phrase.GetTargetOfFirstLinkOfType(hasWords)));
+            phrase.GetTargetOfFirstLinkOfType(hasWords) is SeqElement pattern &&
+            (!ContainsItsClass(pattern, phraseClass) || Slot(phrase)?.HasAncestor(phraseClass) == false))
+            .OrderBy(phrase => !HasArticleElement((SeqElement)phrase.GetTargetOfFirstLinkOfType(hasWords))).ToList();
+        // Its owner's link, as the type whose inverse it is: [collar0->owned-by->fido].
+        Thought? ownedBy = theUKS.Labeled("owned-by");
+        var owned = ownedBy is null ? new List<Link>() : concept.LinksFrom
+            .Where(link => link.LinkType is Thought type && type != isA && link.From is not Link &&
+                ReferenceEquals(type, Possession(link.From, kindOf, ownedBy)))
+            .Select(link => new Link(concept, ownedBy, link.From)).ToList();
+        // A word no fact binds (the possessive marker) is a free choice, tried after phrases without one.
+        foreach (Link fact in owned.Concat(concept.LinksTo.Where(link => link.LinkType != isA && link.LinkType?.Label != "hasProperty")).ToList())
+        foreach (bool allowChoices in new[] { false, true })
         foreach (Thought phrase in phrases)
         {
             var pattern = (SeqElement)phrase.GetTargetOfFirstLinkOfType(hasWords);
-            Thought? slot = phrase.LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To;
+            Thought? slot = Slot(phrase);
             Link? description = phrase.LinksTo.Where(link => link.LinkType == means).Select(link => link.To).OfType<Link>()
                 .FirstOrDefault(meaning => ReferenceEquals(meaning.From, slot));
             if (slot is null || description is null) continue;
-            foreach (Link fact in concept.LinksTo.Where(link => link.LinkType != isA && link.LinkType?.Label != "hasProperty"))
             {
                 var bindings = new Dictionary<Thought, Thought>(ReferenceEqualityComparer.Instance);
                 if (!Unify(description, new Link(kindOf, fact.LinkType, fact.To), pattern, bindings, isType: false)) continue;
                 Thought? Bound(Thought value) => bindings.TryGetValue(value, out Thought? bound) ? bound :
                     articleChoice is not null && IsArticleElement(value) ? articleChoice : null;
-                foreach (List<Thought> words in ExpressTemplate(pattern, phrase, Bound, allowChoices: false))
-                    yield return words;
+                foreach (List<Thought> words in ExpressTemplate(pattern, phrase, Bound, allowChoices))
+                    if (InNumber(words, kindOf, isGroup)) yield return words;
             }
         }
+
+        // Last, its class with the article alone ("the dogs": a group named with no description).
+        foreach (Thought phrase in phraseClass.Children.Where(phrase => !phrase.HasProperty("describesReferent") &&
+            phrase.GetTargetOfFirstLinkOfType(hasWords) is SeqElement pattern && HasArticleElement(pattern) &&
+            !ContainsItsClass(pattern, phraseClass) && Slot(phrase) is not null))
+        {
+            Thought slot = Slot(phrase)!;
+            Thought? Bound(Thought value) => ReferenceEquals(value, slot) ? kindOf : IsArticleElement(value) ? articleChoice : null;
+            foreach (List<Thought> words in ExpressTemplate((SeqElement)phrase.GetTargetOfFirstLinkOfType(hasWords), phrase, Bound, allowChoices: false))
+                if (InNumber(words, kindOf, isGroup)) yield return words;
+        }
     }
+
+    // A group is said in the plural, one thing or a kind in the singular.
+    private bool InNumber(List<Thought> words, Thought kindOf, bool isGroup) =>
+        words.Any(word => ExpressesClass(word, kindOf) && ReferenceEquals(InflectionOfForm(word), plural) == isGroup);
+
+    // Whether a word (or a form of one) means a class.
+    private bool ExpressesClass(Thought word, Thought kindOf) =>
+        (BaseWordOf(word, out _) ?? word).LinksTo.Any(link => link.LinkType == means && ReferenceEquals(link.To, kindOf));
 }

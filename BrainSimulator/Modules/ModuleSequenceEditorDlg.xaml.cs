@@ -100,7 +100,7 @@ public partial class ModuleSequenceEditorDlg : ModuleBaseDlg
         if (theUKS == null)
             return;
 
-        // Get all children of "Task" excluding "Variable"
+        // The tasks: children of "Task"
         Thought taskThought = theUKS.Labeled("Task");
         if (taskThought == null)
             return;
@@ -109,8 +109,7 @@ public partial class ModuleSequenceEditorDlg : ModuleBaseDlg
         string typedText = searchText.Substring(0, actualTypedLength);
 
         var suggestion = taskThought.Children
-            .Where(t => t.Label.ToLower() != "variable" &&
-                       t.Label.StartsWith(typedText, System.StringComparison.OrdinalIgnoreCase))
+            .Where(t => t.Label.StartsWith(typedText, System.StringComparison.OrdinalIgnoreCase))
             .OrderBy(t => t.Label)
             .Select(t => t.Label)
             .FirstOrDefault();
@@ -148,33 +147,33 @@ public partial class ModuleSequenceEditorDlg : ModuleBaseDlg
         // Get the ModuleAlgorithm to highlight last executed step
         if (MainWindow.theWindow != null)
         {
-            ModuleAlgorithm algorithmModule = MainWindow.theWindow.activeModules
+            SeqElement lastExecutedStep = MainWindow.theWindow.activeModules
                 .OfType<ModuleAlgorithm>()
-                .FirstOrDefault();
+                .FirstOrDefault()?.Runner?.LastExecutedStep;
 
-            if (algorithmModule?.LastExecutedStep?.VLU is not null)
+            if (lastExecutedStep?.VLU is not null)
             {
                 string currentLabel = null;
 
                 // Get the label from the VLU (could be Link or Thought)
-                if (algorithmModule.LastExecutedStep.VLU is Link link)
+                if (lastExecutedStep.VLU is Link link)
                 {
                     string from = link.From?.HasProperty("followPath") == true ? link.From.Label : link.From?.ToString();
                     string to = link.To?.HasProperty("followPath") == true ? link.To.Label : link.To?.ToString();
                     currentLabel = $"[{from}→{link.LinkType}→{to}]";
                 }
-                else if (algorithmModule.LastExecutedStep.VLU is Thought thought)
+                else if (lastExecutedStep.VLU is Thought thought)
                 {
                     currentLabel = thought.Label;
                 }
 
                 // Only highlight if the text has changed
                 if (!string.IsNullOrEmpty(currentLabel) && (currentLabel != lastHighlightedText ||
-                    !ReferenceEquals(lastHighlightedStep, algorithmModule.LastExecutedStep)))
+                    !ReferenceEquals(lastHighlightedStep, lastExecutedStep)))
                 {
-                    HighlightTextInSequence(currentLabel, algorithmModule.LastExecutedStep);
+                    HighlightTextInSequence(currentLabel, lastExecutedStep);
                     lastHighlightedText = currentLabel;
-                    lastHighlightedStep = algorithmModule.LastExecutedStep;
+                    lastHighlightedStep = lastExecutedStep;
                 }
             }
             else
@@ -525,36 +524,39 @@ public partial class ModuleSequenceEditorDlg : ModuleBaseDlg
             return;
         }
 
-        // Suppress firing during save
-        bool previousSuppressState = theUKS.SuppressFiring;
-        try
+        // Suppress firing during save, holding the store as ImportTextFile does
+        lock (theUKS)
         {
-            theUKS.SuppressFiring = true;
-
-            // Get or create the task
-            Thought taskThought = theUKS.Labeled(taskName);
-            bool isNewTask = (taskThought == null);
-
-            if (taskThought == null)
+            bool previousSuppressState = theUKS.SuppressFiring;
+            try
             {
-                Thought taskType = theUKS.Labeled("Task");
-                taskThought = theUKS.GetOrAddThought(taskName, taskType);
+                theUKS.SuppressFiring = true;
+
+                // Get or create the task
+                Thought taskThought = theUKS.Labeled(taskName);
+                bool isNewTask = (taskThought == null);
+
+                if (taskThought == null)
+                {
+                    Thought taskType = theUKS.Labeled("Task");
+                    taskThought = theUKS.GetOrAddThought(taskName, taskType);
+                }
+
+                // Delete all existing children
+                theUKS.DeleteDescendants(taskThought);
+
+                // Parse and save the content
+                SaveTaskContent(taskThought, content);
+
+                if (isNewTask)
+                    SetStatus($"Created new task '{taskName}'");
+                else
+                    SetStatus($"Updated task '{taskName}'");
             }
-
-            // Delete all existing children
-            theUKS.DeleteDescendants(taskThought);
-
-            // Parse and save the content
-            SaveTaskContent(taskThought, content);
-
-            if (isNewTask)
-                SetStatus($"Created new task '{taskName}'");
-            else
-                SetStatus($"Updated task '{taskName}'");
-        }
-        finally
-        {
-            theUKS.SuppressFiring = previousSuppressState;
+            finally
+            {
+                theUKS.SuppressFiring = previousSuppressState;
+            }
         }
     }
 

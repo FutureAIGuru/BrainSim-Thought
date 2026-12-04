@@ -34,8 +34,36 @@ public sealed partial class ModuleInterpret
         if (fact.LinkType.HasProperty(setRelationship) || fact.LinkType.HasProperty("isPossible")) return null;
 
         questionNouns = NounsOf(question);
-        try { return Generate(fact); }
+        try { return Generate(fact) ?? GenerateWithLentInflection(fact); }
         finally { questionNouns = null; }
+    }
+
+    // While set, a free choice of a class that lends its inflection (the copula) must be said in it.
+    private Thought? lentInflection;
+
+    /// <summary>
+    /// Reading in reverse what an auxiliary lends (Recognition: Lent): "Fido was in the yard" is
+    /// was.located, but no word says was.located; the copula lends the past. So a type with what
+    /// an inflection adds (past) is said without it, by a template whose free choice of a lending
+    /// class takes that inflection ("was"); a sentence without such a word doesn't count.
+    /// </summary>
+    private string? GenerateWithLentInflection(Link fact)
+    {
+        string[] parts = fact.LinkType.Label.Split('.');
+        foreach (Thought inflection in inflectionRoot?.Descendants.Where(inflection => AddedMeaning(inflection) is not null).ToList() ?? [])
+        {
+            string added = AddedMeaning(inflection)!.Label;
+            if (parts.Length < 2 || !parts.Contains(added, StringComparer.OrdinalIgnoreCase)) continue;
+            string plain = string.Join(".", parts.Where(part => !part.Equals(added, StringComparison.OrdinalIgnoreCase)));
+            if (theUKS.Labeled(plain) is not Thought type) continue;
+            lentInflection = inflection;
+            try
+            {
+                if (Generate(new Link(fact.From, type, fact.To)) is string sentence) return sentence;
+            }
+            finally { lentInflection = null; }
+        }
+        return null;
     }
 
     // What the question being answered said about each noun concept: its article (null for none)
@@ -78,7 +106,8 @@ public sealed partial class ModuleInterpret
 
                     Thought? Bound(Thought value) => bindings.TryGetValue(value, out Thought? bound) ? bound : null;
                     foreach (List<Thought> words in ExpressTemplate(pattern, template, Bound, allowChoices))
-                        if (FollowsWordOrder(words)) return Format(words);
+                        if (FollowsWordOrder(words) && (lentInflection is null || words.Any(word => ReferenceEquals(InflectionOfForm(word), lentInflection))))
+                            return Format(words);
                 }
             }
         return null;
@@ -171,7 +200,7 @@ public sealed partial class ModuleInterpret
                 if (offered) break;
                 foreach (Thought phrase in wordClass.Children)
                 {
-                    if (phrase.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement pattern || ContainsItsClass(pattern, wordClass)) continue;
+                    if (phrase.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement pattern || ContainsItsClass(pattern, wordClass) || ModifiesRelationship(pattern)) continue;
                     Thought? slot = phrase.LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To;
                     if (slot is null) continue;
                     // The question's noun phrase had an article, or had none: say it the same way.
@@ -212,6 +241,16 @@ public sealed partial class ModuleInterpret
         return false;
     }
 
+    // A phrase with a word that modifies the relationship around it ("no dogs") says more than the
+    // concept it names, so it doesn't express that concept.
+    private bool ModifiesRelationship(SeqElement pattern)
+    {
+        for (SeqElement? element = pattern; element is not null; element = element.NXT)
+            if (element.VLU.AncestorsWithSelf().Any(ancestor => ancestor.GetTargetOfFirstLinkOfType("modifiesRelationship") is not null))
+                return true;
+        return false;
+    }
+
     /// <summary>Offers the free choices for an unbound element: the words, or phrases, of its class.</summary>
     private IEnumerable<List<Thought>> Choose(Thought element)
     {
@@ -219,7 +258,8 @@ public sealed partial class ModuleInterpret
         {
             if (wordClass.HasAncestor(wordType))
             {
-                foreach (Thought word in WordsOf(wordClass, _ => true))
+                Thought? inflection = lentInflection is not null && wordClass.HasProperty("lendsInflection") ? lentInflection : null;
+                foreach (Thought word in WordsOf(wordClass, _ => true, inflection))
                     yield return new List<Thought> { word };
                 continue;
             }
@@ -228,7 +268,7 @@ public sealed partial class ModuleInterpret
             {
                 if (offered) break;
                 foreach (Thought phrase in wordClass.Children)
-                    if (phrase.GetTargetOfFirstLinkOfType(hasWords) is SeqElement pattern && !ContainsItsClass(pattern, wordClass))
+                    if (phrase.GetTargetOfFirstLinkOfType(hasWords) is SeqElement pattern && !ContainsItsClass(pattern, wordClass) && !ModifiesRelationship(pattern))
                         foreach (List<Thought> words in ExpressTemplate(pattern, phrase, _ => null, allowChoices))
                         {
                             offered = true;
@@ -267,17 +307,26 @@ public sealed partial class ModuleInterpret
 
     /// <summary>
     /// A word whose class agreesInNumber (a verb) is plural exactly when the subject, the sentence's
-    /// first noun, is: "a dog has", "dogs have". A verb with no plural form, or in another form
-    /// (a tense), has nothing to agree.
+    /// first noun not followed by a possessive marker, is: "a dog has", "dogs have". A verb with no plural form, or in another form
+    /// (a tense), has nothing to agree, unless the form has a number of its own ("was", "were").
     /// </summary>
     private bool AgreesInNumber(List<Thought> words)
     {
         if (noun is null || plural is null || agreesInNumber is null) return true;
-        Thought? subject = words.FirstOrDefault(word => WordClasses(word).Contains(noun));
+        // An owner ("the dog's" in "the dog's bowls are") is not the subject: the thing owned is.
+        Thought? marker = theUKS.Labeled("possessiveMarker");
+        Thought? subject = words.Zip(words.Skip(1).Cast<Thought?>().Append(null), (word, next) => (word, next))
+            .FirstOrDefault(pair => WordClasses(pair.word).Contains(noun) && (marker is null || pair.next?.HasAncestor(marker) != true)).word;
         if (subject is null) return true;
         bool pluralSubject = WordClasses(subject).Contains(plural);
         foreach (Thought word in words.Where(word => WordClasses(word).Any(wordClass => wordClass.HasProperty(agreesInNumber))))
         {
+            // A tense form with a number of its own (w:were) agrees by it.
+            if (word.HasProperty("agreesWithPlural") || word.HasProperty("agreesWithSingular"))
+            {
+                if (word.HasProperty("agreesWithPlural") != pluralSubject) return false;
+                continue;
+            }
             Thought baseWord = BaseWordOf(word, out Thought? inflection) ?? word;
             if (inflection is not null && !ReferenceEquals(inflection, plural)) continue;
             if (!FormsOf(baseWord, plural).Any()) continue;
@@ -392,12 +441,30 @@ public sealed partial class ModuleInterpret
 
     // A sentence starts with a capital and ends with a period; a clause inside a sentence does neither.
     // A proper noun is capitalized anywhere ("...if Fido is outside").
+    // A word a clitic adds that is written with its host ("'s": Fido's, the dogs') is joined to the
+    // word before it by the clitic's rule (ModuleInflect), not written apart.
     private string Format(List<Thought> words)
     {
-        string text = string.Join(" ", words.Select(word =>
-            word.HasAncestor(theUKS.Labeled("properNoun")) ? Capitalized(Spelling(word)) : Spelling(word)));
+        var parts = new List<string>();
+        Thought? previous = null;
+        foreach (Thought word in words)
+        {
+            string spelling = Spelling(word);
+            if (previous is not null && spelling.StartsWith('\'') && CliticAdding(word) is Thought clitic)
+                parts[^1] = Written(previous, inflector?.ApplyRules(Spelling(previous), clitic, out _) ?? Spelling(previous) + spelling);
+            else parts.Add(Written(word, spelling));
+            previous = word;
+        }
+        string text = string.Join(" ", parts);
         return formatAsClause ? text : Capitalized(text) + ".";
     }
+
+    private string Written(Thought word, string spelling) =>
+        word.HasAncestor(theUKS.Labeled("properNoun")) ? Capitalized(spelling) : spelling;
+
+    // The clitic inflection that adds this word (w:'s: possessive), if any.
+    private Thought? CliticAdding(Thought word) =>
+        theUKS.Labeled("clitic")?.Descendants.FirstOrDefault(inflection => ReferenceEquals(inflection.GetTargetOfFirstLinkOfType("addsWord"), word));
 
     private static string Capitalized(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 

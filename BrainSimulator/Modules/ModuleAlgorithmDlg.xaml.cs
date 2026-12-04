@@ -114,7 +114,7 @@ public partial class ModuleAlgorithmDlg : ModuleBaseDlg
         if (parent?.theUKS == null)
             return;
 
-        // Get all children of "Task" excluding "Variable"
+        // The tasks: children of "Task"
         Thought taskThought = parent.theUKS.Labeled("Task");
         if (taskThought == null)
             return;
@@ -123,8 +123,7 @@ public partial class ModuleAlgorithmDlg : ModuleBaseDlg
         string typedText = searchText.Substring(0, actualTypedLength);
 
         var suggestion = taskThought.Children
-            .Where(t => t.Label.ToLower() != "variable" &&
-                       t.Label.StartsWith(typedText, System.StringComparison.OrdinalIgnoreCase))
+            .Where(t => t.Label.StartsWith(typedText, System.StringComparison.OrdinalIgnoreCase))
             .OrderBy(t => t.Label)
             .Select(t => t.Label)
             .FirstOrDefault();
@@ -222,14 +221,10 @@ public partial class ModuleAlgorithmDlg : ModuleBaseDlg
 
         if (parent?.theUKS == null) return;
 
-        // Check if we have a current step
-        if (parent.LastAction.StartsWith("TASK COMPLETE"))
-        {
-            singleStepButton.IsEnabled = false;
-        }
-
-        // Execute one step
+        // Execute one step; the empty wave at the end finishes the run
         parent.Step();
+        if (parent.Runner?.IsRunning != true)
+            singleStepButton.IsEnabled = false;
 
         SetStatus(parent.LastAction);
     }

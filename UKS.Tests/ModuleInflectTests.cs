@@ -40,6 +40,58 @@ public class ModuleInflectTests
         Assert.Equal(expected, Form(store, module, word, inflection));
     }
 
+    // A contraction stands for the form it attaches to (as spelled: aren't is of "are") and the word
+    // it adds; a stored one (can't, won't) blocks the rule ("cann't"); a word whose class doesn't
+    // take it is no host ("dogn't").
+    [Theory]
+    [InlineData("isn't", "is")]
+    [InlineData("aren't", "are")]
+    [InlineData("wasn't", "was")]
+    [InlineData("doesn't", "does")]
+    [InlineData("don't", "do")]
+    [InlineData("didn't", "did")]
+    [InlineData("hasn't", "has")]
+    [InlineData("shouldn't", "should")]
+    [InlineData("can't", "can")]
+    [InlineData("cannot", "can")]
+    [InlineData("won't", "will")]
+    public void AContractionIsReadAsItsWordAndTheWordItAdds(string contraction, string host)
+    {
+        var (store, module) = FreshInflector();
+        var read = module.Contraction(contraction);
+        Assert.NotNull(read);
+        Assert.Equal(host, read.Value.host);
+        Assert.Same(store.Labeled("w:not"), read.Value.added);
+    }
+
+    [Theory]
+    [InlineData("dogn't")]
+    [InlineData("dog")]
+    [InlineData("isn")]
+    [InlineData("glorpn't")] // an auxiliary is a closed class: no unknown word takes n't
+    [InlineData("it's")]     // a pronoun is a closed class, with no possessive by rule
+    public void NotEveryWordTakesAContraction(string spelling)
+    {
+        var (_, module) = FreshInflector();
+        Assert.Null(module.Contraction(spelling));
+    }
+
+    // A possessive is a clitic like a contraction: it attaches to the form as spelled (dogs' is of
+    // "dogs") and adds the possessive marker. A noun is an open class, so an unknown word takes it.
+    [Theory]
+    [InlineData("fido's", "fido")]
+    [InlineData("dog's", "dog")]
+    [InlineData("dogs'", "dogs")]
+    [InlineData("spot's", "spot")]
+    public void APossessiveIsReadAsItsWordAndTheMarker(string possessive, string host)
+    {
+        var (store, module) = FreshInflector();
+        var read = module.Contraction(possessive);
+        Assert.NotNull(read);
+        Assert.Equal(host, read.Value.host);
+        Assert.Same(store.Labeled("w:'s"), read.Value.added);
+    }
+
     [Theory]
     [InlineData("box", "plural", "boxes")]
     [InlineData("church", "plural", "churches")]

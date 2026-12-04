@@ -21,7 +21,7 @@ public partial class UKS
     /// <summary>
     /// True if two links cannot both hold, e.g. [Fido→is→inside] and [Fido→is→outside] (targets under a
     /// class that isExclusive), a type and its negation (is, is.not), or different counts (has.3 legs,
-    /// has.4 legs). The sources must be the same Thought or related by inheritance. Links stating history,
+    /// has.4 legs). The sources must be the same Thought, related by inheritance, or one a wildcard (a search pattern). Links stating history,
     /// possibilities (TYPE.?) and rules (IF) never conflict.
     /// </summary>
     public bool LinksAreExclusive(Link r1, Link r2)
@@ -50,8 +50,10 @@ public partial class UKS
         // assertion can coexist with an activity involving another location.
         bool sameLinkType = r1.LinkType == r2.LinkType;
 
+        // A wildcard source (e.g. a search pattern) stands for any Thought, so it is related to every source.
         if (r1.From is not null && r2.From is not null &&
             (r1.From == r2.From ||
+            r1.From.HasProperty("isWildcard") || r2.From.HasProperty("isWildcard") ||
             r1.From.HasAncestor(r2.From) ||
             r2.From.HasAncestor(r1.From) ||
             FindCommonParents(r1.From, r2.From).Count > 0))

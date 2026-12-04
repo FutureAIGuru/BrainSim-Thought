@@ -47,8 +47,8 @@ public class ModuleInterpretGenerationTests
     [InlineData("dog", "eats.ongoing", "dinner", "A dog is eating dinner.")]
     // A tense is the base verb's meaning plus what the past tense form adds.
     [InlineData("fido", "eats", "dinner", "Fido eats dinner.")]
-    [InlineData("fido", "eats.past", "dinner", "Fido ate dinner.")]
-    [InlineData("fido", "chases.past", "cat", "Fido chased a cat.")]
+    [InlineData("fido", "was.eats", "dinner", "Fido ate dinner.")]
+    [InlineData("fido", "was.chases", "cat", "Fido chased a cat.")]
     public void GeneratesTheSimplestSentenceForEachRelationshipForm(string from, string type, string to, string expected)
     {
         var (store, module) = FreshInterpreter();

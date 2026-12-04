@@ -50,13 +50,20 @@ public sealed partial class ModuleInterpret
     {
         report = "";
         keep = false;
+        // A question is explained by questions (or relationships asking, ?? standing for what is
+        // asked), a statement by statements.
+        // A sentence typed with no closing punctuation ("is rover outside") is a question if its
+        // explanation asks: a question in English, or relationships written with .?.
+        string ending = unexplained.TrimEnd();
+        bool asksQuestion = ending.EndsWith('?') || !ending.EndsWith('.') && !ending.EndsWith('!') &&
+            (asRelationships ? explanation.Contains(".?") : explanation.TrimEnd().EndsWith('?'));
         try
         {
             // The explanation: one or more statements, each understood, or typed as relationships.
             var statements = new List<Link>();
             if (asRelationships)
             {
-                statements = ParseRelationships(explanation, out string? notParsed);
+                statements = ParseRelationships(explanation, asksQuestion, out string? notParsed);
                 if (notParsed is not null)
                 {
                     pendingSentence = unexplained;
@@ -70,15 +77,21 @@ public sealed partial class ModuleInterpret
                 if (Read(part, rememberUnknownWords) is not Thought covering) return false;
                 List<Link> said = covering.LinksTo.Where(link => link.LinkType == means)
                     .Select(link => link.To).OfType<Link>().ToList();
-                if (said.Count == 0 || said.Any(statement => statement.LinkType?.HasProperty("isPossible") == true)) return false;
+                if (said.Count == 0 || said.Any(statement => IsQuery(statement) != asksQuestion)) return false;
                 statements.AddRange(said);
             }
             if (statements.Count == 0) return false;
 
             // The sentence it explains, read again for its words and phrases. Not for clauses: a clause
             // ("the cat chased fido" in "...and rover") would hide the phrases the explanation names.
-            if (ReadSentence(unexplained, rememberUnknownWords, lookForClauses: false) is not Thought sentence) return false;
-            List<Unit> units = Units(sentence);
+            // Unknown words are left unclassified: the reading that wins once the template is learned
+            // classifies them.
+            classifyUnknownWords = false;
+            Thought? sentence;
+            try { sentence = ReadSentence(unexplained, rememberUnknownWords, lookForClauses: false); }
+            finally { classifyUnknownWords = true; }
+            if (sentence is null) return false;
+            List<Unit> units = Units(sentence, statements);
             // An input that shares nothing with the sentence is not an explanation of it.
             if (!units.Any(unit => unit.Meaning is not null && statements.Any(statement => Mentions(statement, unit.Meaning))))
                 return false;
@@ -102,13 +115,24 @@ public sealed partial class ModuleInterpret
                 report = header + "\n\nLearned template (not kept)\n" + string.Join("\n", definition);
                 return true;
             }
-            List<Link> executed = Execute(GetMeanings(reread));
+            string learned = header + "\n\nLearned template\n" + string.Join("\n", definition) +
+                $"\n\nWeight {template.Weight:0.00} (plastic); each successful use strengthens it.";
+            if (asksQuestion)
+            {
+                // The question is answered; the template is what is kept.
+                List<Link> results = Execute(MeaningsOf(match).Where(IsQuery).ToList());
+                keep = true;
+                Answer = "Thanks, I understand now. " + (results.Count == 0 ? "I don't know." :
+                    string.Join("\n", results.Select(result => Answered(result, reread)).Distinct()));
+                report = learned + "\n\nQuery results\n" + string.Join("\n", results);
+                return true;
+            }
+            List<Link> executed = Execute(MeaningsOf(match));
             RecordSource(executed, template);
             keep = executed.Count > 0;
+            if (keep) RecordReading(reread, template, executed);
             Answer = keep ? "Thanks, I understand now." + StillLearningNote : "I still can't read it that way.";
-            report = header + "\n\nLearned template\n" + string.Join("\n", definition) +
-                $"\n\nWeight {template.Weight:0.00} (plastic); each successful use strengthens it." +
-                "\n\nExecuted relationships\n" + string.Join("\n", executed);
+            report = learned + "\n\nExecuted relationships\n" + string.Join("\n", executed);
             return true;
         }
         catch (FormatException)
@@ -122,15 +146,26 @@ public sealed partial class ModuleInterpret
         text is not null && (text.TrimStart().StartsWith('[') || text.Contains("->") || text.Contains('→'));
 
     /// <summary>
-    /// The answer to "Can you say it another way?" given as relationships ([cat->chases.past->fido])
+    /// The answer to "Can you say it another way?" given as relationships ([cat->was.chases->fido])
     /// instead of sentences: they are the explanation's statements, taken as they are written.
     /// </summary>
     /// <returns>The report; the reply is in Answer.</returns>
     private string ExplainWithRelationships(string relationships, bool rememberUnknownWords)
     {
-        if (pendingSentence is not string unexplained)
+        string? unexplained = pendingSentence;
+        if (unexplained is null && lastSentence is string last)
+        {
+            // The last sentence was understood, but not as these relationships say: they correct it.
+            // If it stated something, that must be undone first (the shared undo history may hold
+            // later changes from elsewhere, so it isn't undone from here).
+            if (lastSentenceKept)
+                return Answer = $"\"{last}\" stated something. Undo it first, then give the relationships again.";
+            unexplained = last;
+        }
+        if (unexplained is null)
             return Answer = "Relationships explain a sentence I didn't understand, and none is waiting.";
         pendingSentence = null;
+        lastSentence = null;
         if (TryToLearnFromExplanation(unexplained, relationships, rememberUnknownWords, out string report, asRelationships: true))
             return report;
         pendingSentence = unexplained;
@@ -141,17 +176,18 @@ public sealed partial class ModuleInterpret
     /// <summary>
     /// Relationships typed as in a UKS text file, [from->type->to] (or →), several in one input, an
     /// operand possibly itself a relationship. Operands name Thoughts by label. A type is taken as
-    /// stated (is-a becomes is-a.!, chases.past chases.past.!), as a sentence's meaning would be.
+    /// stated (is-a becomes is-a.!, was.chases was.chases.!), as a sentence's meaning would be, or,
+    /// explaining a question, as asked (located becomes located.?; ?? is what is asked).
     /// Nothing is written: these are only the statements an explanation makes.
     /// </summary>
-    private List<Link> ParseRelationships(string text, out string? problem)
+    private List<Link> ParseRelationships(string text, bool asksQuestion, out string? problem)
     {
         problem = null;
         string source = text.Replace("→", "->");
         var statements = new List<Link>();
         for (int at = SkipSpaces(source, 0); at < source.Length; at = SkipSpaces(source, at))
         {
-            if (source[at] != '[' || ParseOperand(source, ref at, ref problem) is not Link statement)
+            if (source[at] != '[' || ParseOperand(source, asksQuestion ? ".?" : ".!", ref at, ref problem) is not Link statement)
             {
                 problem ??= $"Expected a relationship like [fido->is-a->dog] at \"{source[at..]}\".";
                 return new();
@@ -163,18 +199,18 @@ public sealed partial class ModuleInterpret
     }
 
     // One operand at a position in the text: a nested [from->type->to], or the label of a known Thought.
-    private Thought? ParseOperand(string source, ref int at, ref string? problem)
+    private Thought? ParseOperand(string source, string mood, ref int at, ref string? problem)
     {
         at = SkipSpaces(source, at);
         if (at < source.Length && source[at] == '[')
         {
             at++;
-            Thought? from = ParseOperand(source, ref at, ref problem);
+            Thought? from = ParseOperand(source, mood, ref at, ref problem);
             string? typeLabel = Expect(source, ref at, "->", ref problem) ? ReadLabel(source, ref at) : null;
-            Thought? to = typeLabel is not null && Expect(source, ref at, "->", ref problem) ? ParseOperand(source, ref at, ref problem) : null;
+            Thought? to = typeLabel is not null && Expect(source, ref at, "->", ref problem) ? ParseOperand(source, mood, ref at, ref problem) : null;
             if (from is null || string.IsNullOrEmpty(typeLabel) || to is null || !Expect(source, ref at, "]", ref problem)) return null;
             Thought type = typeLabel.EndsWith(".!") || typeLabel.EndsWith(".?")
-                ? theUKS.GetOrAddThought(typeLabel) : theUKS.GetOrAddThought(typeLabel + ".!");
+                ? theUKS.GetOrAddThought(typeLabel) : theUKS.GetOrAddThought(typeLabel + mood);
             return new Link(from, type, to);
         }
         // A Thought not known yet ("rover", whose word the sentence would teach) is made; if it is not
@@ -228,22 +264,29 @@ public sealed partial class ModuleInterpret
     /// <summary>
     /// The stretches of a sentence, in order: each recognized phrase (its class is the phrase's class,
     /// such as nounPhrase, and its meaning the phrase's), and each word outside one (its word class,
-    /// and its meaning as inflected: "chased" means chases.past.!).
+    /// and its meaning as inflected: "chased" means was.chases.!). At each word the longest phrase
+    /// is taken that guesses no unknown word's class, or that means something the explanation
+    /// mentions ("Rover" as a noun phrase): an unknown word can be guessed into almost any phrase
+    /// ("fears Fido" as a fido that is fears), and such a phrase would hide the words in it.
     /// </summary>
-    private List<Unit> Units(Thought sentence)
+    private List<Unit> Units(Thought sentence, List<Link> statements)
     {
         var units = new List<Unit>();
         for (SeqElement? element = sentence.GetTargetOfFirstLinkOfType(hasWords) as SeqElement; element is not null;)
         {
-            Thought? phrase = theUKS.GetElementValue(element, patternRoot);
+            static Thought? MeaningOf(Thought match, Thought means) =>
+                match.LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To;
+            Thought? match = MatchesAt(element).Where(match => !TemplateOf(match).Parents.Contains(templateRoot))
+                .OrderBy(EndOf, LaterFirst).ThenByDescending(match => TemplateOf(match).Weight)
+                .FirstOrDefault(match => !Guesses(match) ||
+                    (MeaningOf(match, means!) is Thought meaning && statements.Any(statement => Mentions(statement, meaning))));
             SeqElement last = element;
-            if (phrase is not null)
+            if (match is not null)
             {
-                while (last.NXT is SeqElement next && ReferenceEquals(theUKS.GetElementValue(next, patternRoot), phrase)) last = next;
-                Thought? meaning = MatchesAt(element).FirstOrDefault(match => TemplateOf(match) == phrase && ReferenceEquals(EndOf(match), last))?
-                    .LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To;
+                last = EndOf(match);
+                Thought phrase = TemplateOf(match);
                 Thought phraseClass = phrase.Parents.FirstOrDefault(parent => parent != templateRoot && parent.HasAncestor(patternRoot)) ?? phrase;
-                units.Add(new Unit(element, last, phraseClass, meaning, null));
+                units.Add(new Unit(element, last, phraseClass, MeaningOf(match, means!), null));
             }
             else
             {
@@ -267,7 +310,10 @@ public sealed partial class ModuleInterpret
     /// be the meaning of exactly one stretch, which becomes a role element; a relationship type is
     /// one too if a stretch means it ("chased"), and otherwise is part of what the template says
     /// (is-a.!). A stretch nothing mentions stays a literal word, but only a function word (closed
-    /// class): content the explanation leaves out means it does not explain the sentence.
+    /// class): content the explanation leaves out means it does not explain the sentence, unless the
+    /// explanation has a relationship type no stretch means: then a word left out may be what says it
+    /// ("pursued" for chases, "live" for located), and stays in the template as written. The bare ??
+    /// of a question is what is asked: it stays an open query variable.
     /// </summary>
     /// <returns>Why the explanation does not fit, or null.</returns>
     private string? Align(List<Unit> units, List<Link> statements, out Dictionary<Unit, string> elements)
@@ -279,7 +325,8 @@ public sealed partial class ModuleInterpret
             if (operand is null) return null;
             if (operand is Link nested)
                 return Place(nested.From, false) ?? Place(nested.LinkType, true) ?? Place(nested.To, false);
-            List<Unit> matching = units.Where(unit => ReferenceEquals(unit.Meaning, operand)).ToList();
+            if (ReferenceEquals(operand, theUKS.Labeled("??"))) return null;
+            List<Unit> matching = units.Where(unit => MeansOperand(unit, operand)).ToList();
             if (matching.Count > 1) return $"I can't tell which \"{Text(matching[0])}\" you mean.";
             if (matching.Count == 0)
                 return isType ? null : $"Your explanation mentions {operand.Label}, which isn't in the sentence.";
@@ -288,11 +335,25 @@ public sealed partial class ModuleInterpret
         }
         foreach (Link statement in statements)
             if (Place(statement, false) is string problem) return problem;
+        bool typeUnsaid = statements.SelectMany(TypesOf).Any(type => !units.Any(unit => MeansOperand(unit, type)));
         foreach (Unit unit in units.Where(unit => !found.ContainsKey(unit)))
-            if (unit.Word is null || !unit.Class.HasProperty(closedClass))
+            if (unit.Word is null || !(unit.Class.HasProperty(closedClass) || typeUnsaid))
                 return $"Your explanation doesn't mention \"{Text(unit)}\".";
         return null;
     }
+
+    // Whether a stretch means an operand of the explanation. A relationship type matches stated or
+    // asked: "chased" (was.chases.!) says the type of "Who chased Fido?" (was.chases.?).
+    private bool MeansOperand(Unit unit, Thought operand) =>
+        ReferenceEquals(unit.Meaning, operand) || unit.Meaning is Thought meaning && IsMood(meaning) && IsMood(operand) &&
+            theUKS.GetPlainLinkType(meaning) is Thought plain && ReferenceEquals(plain, theUKS.GetPlainLinkType(operand));
+
+    private bool IsMood(Thought type) => type.HasProperty(setRelationship) || type.HasProperty("isPossible");
+
+    // The relationship types a statement uses, at any depth.
+    private static IEnumerable<Thought> TypesOf(Thought? pattern) => pattern is Link relationship
+        ? TypesOf(relationship.From).Concat(TypesOf(relationship.To)).Append(relationship.LinkType).OfType<Thought>()
+        : [];
 
     // A new role, and the template element of a class with that role: ??.nounPhrase.learnedRole3.
     private string RoleElement(Thought elementClass)
@@ -325,7 +386,7 @@ public sealed partial class ModuleInterpret
         string Operand(Thought? operand)
         {
             if (operand is Link nested) return Pattern(nested);
-            Unit? unit = units.FirstOrDefault(candidate => elements.ContainsKey(candidate) && ReferenceEquals(candidate.Meaning, operand));
+            Unit? unit = operand is null ? null : units.FirstOrDefault(candidate => elements.ContainsKey(candidate) && MeansOperand(candidate, operand));
             return unit is not null ? elements[unit] : operand?.Label ?? "";
         }
         string Pattern(Link statement) => $"[{Operand(statement.From)}->{Operand(statement.LinkType)}->{Operand(statement.To)}]";
@@ -340,6 +401,15 @@ public sealed partial class ModuleInterpret
         foreach (string line in definition) Define(line);
 
         template.AddLink(theUKS.GetOrAddThought("hasProperty", "LinkType"), theUKS.GetOrAddThought("isLearned", "Property"));
+        // An unknown word kept as written is now known, as a word of this phrase: it isn't guessed again.
+        Thought phraseWord = theUKS.GetOrAddThought("phraseWord", wordType);
+        foreach (Unit unit in units.Where(unit => !elements.ContainsKey(unit) && unit.Word?.HasAncestor(unknownWordType) == true))
+        {
+            unit.Word!.AddParent(phraseWord);
+            unit.Word.RemoveParent(unknownWordType!);
+        }
+        // A learned question asks (and generation doesn't say it).
+        if (statements.Any(IsQuery)) template.AddLink(theUKS.GetOrAddThought("hasProperty", "LinkType"), asksQuestion!);
         Capture(template);
         return definition;
     }

@@ -83,10 +83,10 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("invertBool", "TRUE", "FALSE");
         
         Assert.True(success, "BoolNot task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
-        Assert.Equal("p1", module.LastLinkWritten.From?.Label.ToLower());
-        Assert.Equal("ref", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal("false", module.LastLinkWritten.To?.Label.ToLower());
+        Assert.NotNull(module.Runner.LastLinkWritten);
+        Assert.Equal("p1", module.Runner.LastLinkWritten.From?.Label.ToLower());
+        Assert.Equal("ref", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal("false", module.Runner.LastLinkWritten.To?.Label.ToLower());
     }
 
     [Fact]
@@ -98,10 +98,10 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("invertBool", "FALSE", "TRUE");
         
         Assert.True(success, "BoolNot task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
-        Assert.Equal("p1", module.LastLinkWritten.From?.Label.ToLower());
-        Assert.Equal("ref", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal("true", module.LastLinkWritten.To?.Label.ToLower());
+        Assert.NotNull(module.Runner.LastLinkWritten);
+        Assert.Equal("p1", module.Runner.LastLinkWritten.From?.Label.ToLower());
+        Assert.Equal("ref", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal("true", module.Runner.LastLinkWritten.To?.Label.ToLower());
     }
 
     [Fact]
@@ -127,11 +127,11 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         
         // First: TRUE -> FALSE
         module.ExecuteTask("invertBool", "TRUE", "FALSE");
-        Assert.Equal("false", module.LastLinkWritten.To?.Label.ToLower());
+        Assert.Equal("false", module.Runner.LastLinkWritten.To?.Label.ToLower());
         
         // Second: FALSE -> TRUE
         module.ExecuteTask("invertBool", "FALSE", "TRUE");
-        Assert.Equal("true", module.LastLinkWritten.To?.Label.ToLower());
+        Assert.Equal("true", module.Runner.LastLinkWritten.To?.Label.ToLower());
     }
 
     [Fact]
@@ -155,15 +155,15 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("SeqLength", "dog", "cat");
 
         Assert.True(success, "SeqLength task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
 
         // Get the thoughts directly
         Thought dog = uks.Labeled("dog");
         Thought cat = uks.Labeled("cat");
 
-        Assert.Equal(dog, module.LastLinkWritten.From);
-        Assert.Equal("eq", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(cat, module.LastLinkWritten.To);
+        Assert.Equal(dog, module.Runner.LastLinkWritten.From);
+        Assert.Equal("eq", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(cat, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -175,16 +175,16 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("SeqLength", "dog", "puppy");
 
         Assert.True(success, "SeqLength task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
 
         // Get the thoughts directly
         Thought dog = uks.Labeled("dog");
         Thought puppy = uks.Labeled("puppy");
 
         // Result is reversed: puppy GT dog (not dog LT puppy)
-        Assert.Equal(puppy, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(dog, module.LastLinkWritten.To);
+        Assert.Equal(puppy, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(dog, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -196,15 +196,15 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("SeqLength", "puppy", "dog");
 
         Assert.True(success, "SeqLength task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
 
         // Get the thoughts directly
         Thought puppy = uks.Labeled("puppy");
         Thought dog = uks.Labeled("dog");
 
-        Assert.Equal(puppy, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(dog, module.LastLinkWritten.To);
+        Assert.Equal(puppy, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(dog, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -216,15 +216,15 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("SeqLength", "kitten", "puppy");
 
         Assert.True(success, "SeqLength task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
 
         // Get the thoughts directly
         Thought kitten = uks.Labeled("kitten");
         Thought puppy = uks.Labeled("puppy");
 
-        Assert.Equal(kitten, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(puppy, module.LastLinkWritten.To);
+        Assert.Equal(kitten, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(puppy, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -236,15 +236,15 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("SeqLength", "cat", "kitten");
 
         Assert.True(success, "SeqLength task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
 
         // Get the thoughts directly
         Thought cat = uks.Labeled("cat");
         Thought kitten = uks.Labeled("kitten");
 
-        Assert.Equal(cat, module.LastLinkWritten.To);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(kitten, module.LastLinkWritten.From);
+        Assert.Equal(cat, module.Runner.LastLinkWritten.To);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(kitten, module.Runner.LastLinkWritten.From);
     }
 
     [Fact]
@@ -283,14 +283,14 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("CompareLetters", "A", "A");
         
         Assert.True(success, "CompareLetters task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
         
         Thought a1 = uks.GetOrAddCharacter('A');
         Thought a2 = uks.GetOrAddCharacter('A');
         
-        Assert.Equal(a1, module.LastLinkWritten.From);
-        Assert.Equal("eq", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(a2, module.LastLinkWritten.To);
+        Assert.Equal(a1, module.Runner.LastLinkWritten.From);
+        Assert.Equal("eq", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(a2, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -302,14 +302,14 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("CompareLetters", "B", "A");
         
         Assert.True(success, "CompareLetters task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
         
         Thought b = uks.GetOrAddCharacter('B');
         Thought a = uks.GetOrAddCharacter('A');
         
-        Assert.Equal(b, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(a, module.LastLinkWritten.To);
+        Assert.Equal(b, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(a, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -321,15 +321,15 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("CompareLetters", "A", "B");
         
         Assert.True(success, "CompareLetters task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
         
         Thought a = uks.GetOrAddCharacter('A');
         Thought b = uks.GetOrAddCharacter('B');
         
         // Result is reversed: B GT A (not A LT B)
-        Assert.Equal(b, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(a, module.LastLinkWritten.To);
+        Assert.Equal(b, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(a, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -341,14 +341,14 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("CompareLetters", "Z", "A");
         
         Assert.True(success, "CompareLetters task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
         
         Thought z = uks.GetOrAddCharacter('Z');
         Thought a = uks.GetOrAddCharacter('A');
         
-        Assert.Equal(z, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(a, module.LastLinkWritten.To);
+        Assert.Equal(z, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(a, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -360,14 +360,14 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("CompareLetters", "M", "C");
         
         Assert.True(success, "CompareLetters task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
         
         Thought m = uks.GetOrAddCharacter('M');
         Thought c = uks.GetOrAddCharacter('C');
         
-        Assert.Equal(m, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(c, module.LastLinkWritten.To);
+        Assert.Equal(m, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(c, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -379,15 +379,15 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("CompareLetters", "C", "M");
         
         Assert.True(success, "CompareLetters task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
         
         Thought c = uks.GetOrAddCharacter('C');
         Thought m = uks.GetOrAddCharacter('M');
         
         // Result is reversed: M GT C (not C LT M)
-        Assert.Equal(m, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(c, module.LastLinkWritten.To);
+        Assert.Equal(m, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(c, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -412,19 +412,19 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         
         // Equal case
         module.ExecuteTask("CompareLetters", "D", "D");
-        Assert.Equal("eq", module.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal("eq", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
         
         // GT case
         module.ExecuteTask("CompareLetters", "X", "Y");
         Thought y = uks.GetOrAddCharacter('Y');
-        Assert.Equal(y, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(y, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
         
         // Another GT case (reversed)
         module.ExecuteTask("CompareLetters", "F", "Z");
         Thought z = uks.GetOrAddCharacter('Z');
-        Assert.Equal(z, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(z, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
     }
 
     [Fact]
@@ -448,13 +448,13 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("alphabetize", "cat", "cat");
 
         Assert.True(success, "alphabetize task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
 
         Thought cat = uks.Labeled("cat");
 
-        Assert.Equal(cat, module.LastLinkWritten.From);
-        Assert.Equal("eq", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(cat, module.LastLinkWritten.To);
+        Assert.Equal(cat, module.Runner.LastLinkWritten.From);
+        Assert.Equal("eq", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(cat, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -466,14 +466,14 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("alphabetize", "zebra", "apple");
         
         Assert.True(success, "alphabetize task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
         
         Thought zebra = uks.Labeled("zebra");
         Thought apple = uks.Labeled("apple");
         
-        Assert.Equal(zebra, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(apple, module.LastLinkWritten.To);
+        Assert.Equal(zebra, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(apple, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -485,15 +485,15 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("alphabetize", "apple", "zebra");
         
         Assert.True(success, "alphabetize task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
         
         Thought apple = uks.Labeled("apple");
         Thought zebra = uks.Labeled("zebra");
         
         // Result is reversed: zebra GT apple (not apple LT zebra)
-        Assert.Equal(zebra, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(apple, module.LastLinkWritten.To);
+        Assert.Equal(zebra, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(apple, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -505,15 +505,15 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("alphabetize", "car", "cart");
         
         Assert.True(success, "alphabetize task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
         
         Thought car = uks.Labeled("car");
         Thought cart = uks.Labeled("cart");
         
         // cart comes after car alphabetically
-        Assert.Equal(cart, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(car, module.LastLinkWritten.To);
+        Assert.Equal(cart, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(car, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -525,7 +525,7 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("alphabetize", "hello", "world");
         
         Assert.True(success, "alphabetize task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
         
         // Verify the words were created
         Thought hello = uks.Labeled("hello");
@@ -540,9 +540,9 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         Assert.NotNull(worldSpelled);
         
         // Verify comparison result (world > hello alphabetically)
-        Assert.Equal(world, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(hello, module.LastLinkWritten.To);
+        Assert.Equal(world, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(hello, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]
@@ -554,15 +554,15 @@ public class ModuleAlgorithmTests : IClassFixture<AlgorithmXmlFixture>
         bool success = module.ExecuteTask("alphabetize", "Book", "Apple");
         
         Assert.True(success, "alphabetize task execution should succeed");
-        Assert.NotNull(module.LastLinkWritten);
+        Assert.NotNull(module.Runner.LastLinkWritten);
         
         Thought book = uks.Labeled("Book");
         Thought apple = uks.Labeled("Apple");
         
         // Book > Apple alphabetically
-        Assert.Equal(book, module.LastLinkWritten.From);
-        Assert.Equal("gt", module.LastLinkWritten.LinkType?.Label.ToLower());
-        Assert.Equal(apple, module.LastLinkWritten.To);
+        Assert.Equal(book, module.Runner.LastLinkWritten.From);
+        Assert.Equal("gt", module.Runner.LastLinkWritten.LinkType?.Label.ToLower());
+        Assert.Equal(apple, module.Runner.LastLinkWritten.To);
     }
 
     [Fact]

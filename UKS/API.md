@@ -26,7 +26,9 @@ internal, what moves out, and the order of the work. Each member's fate is check
   Phase J freeze. The core never calls them.
 - **Agents:** processes that reorganize the store (abstract, consolidate, count, prune). They may use
   only the public API, are packaged as extension methods in their own file and namespace, and can be
-  run on demand or with `RunPeriodically`. The clock and TimeToLive expiry stay in the core.
+  run on demand or with `RunPeriodically`. The clock and TimeToLive expiry stay in the core. One agent
+  keeps state between runs: `AlgorithmRunner` (UKS.Agents.Algorithms.cs), which executes programs
+  stored as Thoughts one wave at a time (`RunOnce`, `RunToEnd`, `RunOnTimer`; see ALGORITHMS.md).
 
 ## ThoughtRef
 
@@ -100,6 +102,13 @@ Deferred (known issues, not API):
 - The sequence cache may be unnecessary now that activation search has been rewritten.
 - Thread safety (see UKS.Tests/UKSMultiThreadTests.cs, which fails on purpose).
 - `DeleteSequence` leaves the owner's link pointing at the deleted elements.
+- A query with a wildcard source, `[??->is->wet]`, likely can't find "Fido is wet if he is outside
+  and it is raining" (not yet tested). With no source, `FindLinks` reads only the stored links into
+  the target whose type is exactly the one asked. A rule is stored as a possibility (`is.?` with an
+  IF), and its conditions are evaluated only by `GetAttributes` on a given source, so a rule whose
+  conditions hold isn't found, and neither is an inherited attribute. Answering it would mean
+  finding candidate sources (those holding a rule or an inheritable link to the target) and asking
+  `GetAttributes` of each.
 
 ## Source layout
 
@@ -110,7 +119,7 @@ Thoughts), UKS.Labels.cs (label index and notation), UKS.Statement.cs (storing l
 (what is known), UKS.Exclusivity.cs, UKS.Search.cs (resemblance), UKS.Actions.cs, UKS.History.cs;
 UKS.Sequence.cs, UKS.SequenceSearch.cs, UKS.SequenceApproximate.cs, UKS.Characters.cs; UKS.Time.cs,
 UKS.Journal.cs (undo), UKS.Initialize.cs, UKS.TextFile.cs, UKS.XMLFile.cs; agents and helpers
-(UKS.Agents.Classes.cs, UKS.Agents.Sequences.cs, UKS.Helpers.cs); UKS.ApiFreeze.cs.
+(UKS.Agents.Classes.cs, UKS.Agents.Sequences.cs, UKS.Agents.Algorithms.cs, UKS.Helpers.cs); UKS.ApiFreeze.cs.
 The Doxyfile's INPUT lists the files in this order and SORT_MEMBER_DOCS is NO, so the documentation
 follows the source; a new file must be added to INPUT or it is left out of the documentation.
 

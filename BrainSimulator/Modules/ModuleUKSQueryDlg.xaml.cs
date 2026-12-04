@@ -287,6 +287,8 @@ public partial class ModuleUKSQueryDlg : ModuleBaseDlg
     {
         ModuleUKSQuery UKSQuery = (ModuleUKSQuery)ParentModule;
         Thought queryThought = new Thought(UKSQuery.theUKS) { Label = "theQuery" };
+        // A wildcard source stands for any Thought, so candidates' exceptions conflict with it.
+        queryThought.AddProperty("isWildcard");
         string[] rels = queryText1.Text.Split('\n');
         foreach (string s in rels)
         {

@@ -6,8 +6,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using BrainSimulator.Modules;
 using UKS;
+using UKS.Agents;
 using Xunit;
 
 namespace UKS.Tests;
@@ -132,8 +132,7 @@ public class InheritanceCh5PhaseDRegressionTests
         dogWrap.Weight = 1;
         petWrap.Weight = 2;
 
-        var module = new ModuleAlgorithm { theUKS = uks };
-        ContextCaseResult? selected = module.SelectBestContextCase(contextRoot, t => ResolveLabel(uks, t));
+        ContextCaseResult? selected = uks.SelectBestContextCase(contextRoot, t => ResolveLabel(uks, t));
         Assert.NotNull(selected);
         Assert.Equal("case-pet", selected.Case?.Label);
     }
@@ -171,8 +170,7 @@ public class InheritanceCh5PhaseDRegressionTests
         Assert.True(HasLink(all, "has", "loud", uks));
         Assert.True(HasLink(all, "has", "calm", uks));
 
-        var module = new ModuleAlgorithm { theUKS = uks };
-        var filtered = module.FilterLinksByContext(all, fido, contextRoot, t => ResolveLabel(uks, t));
+        var filtered = uks.FilterLinksByContext(all, fido, contextRoot, t => ResolveLabel(uks, t));
         Assert.True(HasLink(filtered, "has", "calm", uks));
         Assert.False(HasLink(filtered, "has", "loud", uks));
     }

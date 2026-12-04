@@ -1,5 +1,5 @@
-import { createQueryPanel } from './uks-query.js?v=20261111-location-weights';
-import { createSequencePanel } from './uks-sequences.js?v=20261107-compact-music';
+import { createQueryPanel } from './uks-query.js?v=20261203-start';
+import { createSequencePanel } from './uks-sequences.js?v=20261203-float';
 
 const queryNames=new Set(['thought-selector','attribute-editor','attribute-choices','attribute-search','attribute-results','candidate-results']);
 const sequenceNames=new Set(['word-input','color-pad','note-keyboard','sequence-input','sequence-actions','sequence-finder','sequence-match','remember-sequence','tune-selector','playback','sequence-library','sequence-results']);
@@ -8,7 +8,7 @@ const sequenceNames=new Set(['word-input','color-pad','note-keyboard','sequence-
 // A page lists component names in steps[].choices. createComponent() below routes
 // query/editor names to uks-query.js and sequence/music names to uks-sequences.js.
 // Labels and actual control markup are created in those two files, not here.
-export function createDemoComponents({request,graph,perform,feedback,onSubject,query,sequence,facts,steps}) {
+export function createDemoComponents({request,graph,perform,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps}) {
   const specs=steps.flatMap(step=>step.choices || []).filter(entry=>entry && typeof entry==='object');
   const queryNeeded=!!query || specs.some(spec=>queryNames.has(spec.component));
   const sequenceNeeded=!!sequence || specs.some(spec=>sequenceNames.has(spec.component));
@@ -49,7 +49,7 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,q
   }
   const eventGraphViews = new Map();
   const seenEventSequences = new Set();
-  const q=queryNeeded?createQueryPanel({request,graph,perform,feedback,onSubject,config:{...defaults,...query},controls:document.createElement('div'),results:queryResults,dialog}):null;
+  const q=queryNeeded?createQueryPanel({request,graph,perform,feedback,onSubject,onStoreChange,placeEditor:windows?.attributeEditor,config:{...defaults,...query},controls:document.createElement('div'),results:queryResults,dialog}):null;
   const s=sequenceNeeded?createSequencePanel({request,graph,perform,feedback,config:{words:[],fragments:[],notes:['C4','D4','E4','F4','G4','A4','B4','C5'],tunes:[],...sequence},controls:document.createElement('div'),results:sequenceResults}):null;
   for(const id of ['#query-controls','#query-results']) {const legacy=document.querySelector(id);if(legacy)legacy.style.display='none';}
   let mode='attributes',active=new Set(),mounted=[];
@@ -94,9 +94,11 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,q
           return false;
         });
         const refresh = async ({ automatic = false } = {}) => {
-          const parameters = new URLSearchParams({ label: spec.subject });
-          // === WEB SERVICE: GET /api/events — read the stored event sequence in head-first order. ===
-          const { events } = await request(`/api/events?${parameters}`, { automatic });
+          const parameters = new URLSearchParams({ labels: spec.subject, include: 'history' });
+          // === WEB SERVICE: GET /api/thoughts?include=history — read the stored event sequence in head-first order. ===
+          const { thoughts } = await request(`/api/thoughts?${parameters}`, { automatic });
+          if (!thoughts.length) throw Object.assign(new Error('That Thought was not found.'), { status: 404 });
+          const events = thoughts[0].history;
           if (events.length && !seenEventSequences.has(spec.subject)) await openEventGraph();
           updateToggle();
           const heading = document.createElement('h3');
@@ -117,7 +119,10 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,q
           output.replaceChildren(heading, list);
           show.dataset.unavailable = 'false';
         };
-        host.append(show, output);
+        // The graph still opens on the event sequence when the first event is recorded;
+        // graphToggle: true adds a button to switch the graph to it and back.
+        if (spec.graphToggle) host.append(show);
+        host.append(output);
         mounted.push(host);
         active.add({ activate: refresh, refresh });
         return host;
@@ -128,7 +133,7 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,q
         const output = results('Condition explanation');
         output.setAttribute('aria-live', 'polite');
         const refresh = async ({ automatic = false } = {}) => {
-          if (!openDisclosures.has(key)) return;
+          if (spec.toggleLabel && !openDisclosures.has(key)) return;
           const parameters = new URLSearchParams({ label: subject, explainType: relationshipType, explainTarget: target });
           // === WEB SERVICE: GET /api/attributes — evaluate the conclusion and read the UKS's reasons in the same request. ===
           const { explanation } = await request(`/api/attributes?${parameters}`, { automatic });
@@ -152,7 +157,9 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,q
           }
           output.replaceChildren(heading, summary, list);
         };
-        addDisclosure(host, key, 'Why? / Why not?', output, refresh);
+        // Shown directly, like attribute-results; a toggleLabel puts it behind a button.
+        if (spec.toggleLabel) addDisclosure(host, key, spec.toggleLabel, output, refresh);
+        else { output.hidden = false; host.append(output); }
         mounted.push(host);
         active.add({ activate: refresh, refresh });
         return host;

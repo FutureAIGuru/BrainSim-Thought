@@ -9,7 +9,7 @@ namespace UKS.Tests;
 /// </summary>
 public class ModuleInterpretTeachingTests
 {
-    private const string Sentence = "The cat chased Fido and Rover.";
+    private const string Sentence = "The cat chased Fido then Rover.";
     private const string Explanation = "The cat chased Fido. The cat chased Rover.";
 
     private static (UKS store, ModuleInterpret module) FreshInterpreter()
@@ -22,7 +22,7 @@ public class ModuleInterpretTeachingTests
     }
 
     private static Link Chase(UKS store, string from, string to) =>
-        store.GetLink(store.Labeled(from), store.Labeled("chases.past"), store.Labeled(to));
+        store.GetLink(store.Labeled(from), store.Labeled("was.chases"), store.Labeled(to));
 
     [Fact]
     public void AnExplainedSentenceTeachesATemplate()
@@ -34,7 +34,7 @@ public class ModuleInterpretTeachingTests
         string report = module.Input(Explanation, rememberUnknownWords: true);
 
         Assert.StartsWith("Thanks, I understand now.", module.Answer);
-        Assert.Contains("[learnedTemplate0->hasWords->^??.nounPhrase.learnedRole0 ??.actionVerb.learnedRole1 ??.nounPhrase.learnedRole2 w:and ??.nounPhrase.learnedRole3]", report);
+        Assert.Contains("[learnedTemplate0->hasWords->^??.nounPhrase.learnedRole0 ??.actionVerb.learnedRole1 ??.nounPhrase.learnedRole2 w:then ??.nounPhrase.learnedRole3]", report);
         Link fido = Chase(store, "cat", "fido"), rover = Chase(store, "cat", "rover");
         Assert.NotNull(fido);
         Assert.NotNull(rover);
@@ -46,8 +46,8 @@ public class ModuleInterpretTeachingTests
     }
 
     [Theory]
-    [InlineData("[cat->chases.past->fido] [cat->chases.past->rover]")]
-    [InlineData("[cat→chases.past.!→fido]\n[cat→chases.past.!→rover]")]
+    [InlineData("[cat->was.chases->fido] [cat->was.chases->rover]")]
+    [InlineData("[cat→was.chases.!→fido]\n[cat→was.chases.!→rover]")]
     public void ASentenceCanBeExplainedWithRelationships(string relationships)
     {
         var (store, module) = FreshInterpreter();
@@ -56,19 +56,19 @@ public class ModuleInterpretTeachingTests
         string report = module.Input(relationships, rememberUnknownWords: true);
 
         Assert.True(module.Answer.StartsWith("Thanks, I understand now."), module.Answer + "\n\n" + report);
-        Assert.Contains("[learnedTemplate0->hasWords->^??.nounPhrase.learnedRole0 ??.actionVerb.learnedRole1 ??.nounPhrase.learnedRole2 w:and ??.nounPhrase.learnedRole3]", report);
+        Assert.Contains("[learnedTemplate0->hasWords->^??.nounPhrase.learnedRole0 ??.actionVerb.learnedRole1 ??.nounPhrase.learnedRole2 w:then ??.nounPhrase.learnedRole3]", report);
         Assert.NotNull(Chase(store, "cat", "fido"));
         Assert.NotNull(Chase(store, "cat", "rover"));
         // The learned template reads a new sentence of the same form.
-        module.Input("The dog chased Fido and Rover.", rememberUnknownWords: true);
+        module.Input("The dog chased Fido then Rover.", rememberUnknownWords: true);
         Assert.StartsWith("OK.", module.Answer);
         Assert.NotNull(Chase(store, "dog", "rover"));
     }
 
     [Theory]
-    [InlineData("[cat->chases.past->fiddo]", "Your explanation mentions fiddo")]
-    [InlineData("[cat->chases.past->fido] cat", "Expected a relationship like [fido->is-a->dog] at \"cat\".")]
-    [InlineData("[cat->chases.past fido]", "Expected \"->\" at \"]\".")]
+    [InlineData("[cat->was.chases->fiddo]", "Your explanation mentions fiddo")]
+    [InlineData("[cat->was.chases->fido] cat", "Expected a relationship like [fido->is-a->dog] at \"cat\".")]
+    [InlineData("[cat->was.chases fido]", "Expected \"->\" at \"]\".")]
     public void UnusableRelationshipsSaySoAndTheSentenceStillWaits(string relationships, string answer)
     {
         var (store, module) = FreshInterpreter();
@@ -79,7 +79,7 @@ public class ModuleInterpretTeachingTests
         Assert.Null(Chase(store, "cat", "fido"));
 
         // Still waiting: a correct explanation is taken next.
-        module.Input("[cat->chases.past->fido] [cat->chases.past->rover]", rememberUnknownWords: true);
+        module.Input("[cat->was.chases->fido] [cat->was.chases->rover]", rememberUnknownWords: true);
         Assert.StartsWith("Thanks, I understand now.", module.Answer);
     }
 
@@ -95,7 +95,7 @@ public class ModuleInterpretTeachingTests
     private static Thought DefineRival(UKS store, float weight)
     {
         Thought rival = store.GetOrAddThought("rivalTemplate", "template");
-        store.ProcessSingleLine("[rivalTemplate->hasWords->^??.nounPhrase.learnedRole0 ??.actionVerb.learnedRole1 ??.nounPhrase.learnedRole2 w:and ??.nounPhrase.learnedRole3]");
+        store.ProcessSingleLine("[rivalTemplate->hasWords->^??.nounPhrase.learnedRole0 ??.actionVerb.learnedRole1 ??.nounPhrase.learnedRole2 w:then ??.nounPhrase.learnedRole3]");
         store.ProcessSingleLine("[rivalTemplate->means->[??.nounPhrase.learnedRole2->??.actionVerb.learnedRole1->??.nounPhrase.learnedRole0]]");
         rival.Weight = weight;
         return rival;
@@ -110,7 +110,7 @@ public class ModuleInterpretTeachingTests
         Thought learned = store.Labeled("learnedTemplate0");
         Thought rival = DefineRival(store, 0.5f);
 
-        string report = module.Input("The dog chased Fido and the cat.", rememberUnknownWords: true);
+        string report = module.Input("The dog chased Fido then the cat.", rememberUnknownWords: true);
 
         Assert.Contains("Competing readings", report);
         Assert.NotNull(Chase(store, "fido", "dog"));
@@ -129,7 +129,7 @@ public class ModuleInterpretTeachingTests
         DefineRival(store, 0.5f);
         learned.Weight = 0.6f;
 
-        module.Input("The dog chased Fido and the cat.", rememberUnknownWords: true);
+        module.Input("The dog chased Fido then the cat.", rememberUnknownWords: true);
 
         Assert.NotNull(Chase(store, "dog", "fido"));
         Assert.Null(Chase(store, "fido", "dog"));
@@ -184,12 +184,12 @@ public class ModuleInterpretTeachingTests
         module.Input(Sentence, rememberUnknownWords: true);
         module.Input(Explanation, rememberUnknownWords: true);
 
-        module.Input("The dog chased Fido and the cat.", rememberUnknownWords: true);
+        module.Input("The dog chased Fido then the cat.", rememberUnknownWords: true);
         Assert.Equal("OK. (I'm still learning sentences like this one.)", module.Answer);
         Assert.NotNull(Chase(store, "dog", "cat"));
-        module.Input("Fido chased the cat and the dog.", rememberUnknownWords: true);
+        module.Input("Fido chased the cat then the dog.", rememberUnknownWords: true);
         Assert.Equal("OK. (I'm still learning sentences like this one.)", module.Answer);
-        module.Input("The cat chased the dog and Fido.", rememberUnknownWords: true);
+        module.Input("The cat chased the dog then Fido.", rememberUnknownWords: true);
 
         Assert.Equal("OK.", module.Answer);
     }
@@ -239,5 +239,94 @@ public class ModuleInterpretTeachingTests
         Assert.Null(Chase(store, "cat", "fido"));
         module.Input(Sentence, rememberUnknownWords: true);
         Assert.Equal("I don't understand. Can you say it another way?", module.Answer);
+    }
+
+    // A question read wrongly ("live" guessed to be a motion verb, as in "Where did Fido go?") is
+    // corrected by relationships typed next, in which ?? stands for what is asked. The learned
+    // template asks: it answers, and states nothing. "live", which the relationships don't mention,
+    // stays in the template as a word: it says "located". The guess no longer wins (Guesses).
+    [Theory]
+    [InlineData("[fido->located->??]")]
+    [InlineData("[Fido→located.?→??]")]
+    public void AQuestionReadWronglyCanBeCorrectedWithRelationships(string relationships)
+    {
+        var (store, module) = FreshInterpreter();
+        module.Input("Fido is outside.", rememberUnknownWords: true);
+        module.Input("Rover is inside.", rememberUnknownWords: true);
+
+        module.Input("Where does Fido live?", rememberUnknownWords: true);
+        string report = module.Input(relationships, rememberUnknownWords: true);
+
+        Assert.True(module.Answer.StartsWith("Thanks, I understand now."), module.Answer + "\n\n" + report);
+        Assert.Contains("outside", module.Answer);
+        Assert.Contains("[learnedTemplate0->hasWords->^w:where w:does ??.nounPhrase.learnedRole0 w:live]", report);
+        Assert.Contains("[learnedTemplate0->means->[??.nounPhrase.learnedRole0->located.?->??]]", report);
+        Assert.True(store.Labeled("learnedTemplate0").HasProperty(store.Labeled("asksQuestion")));
+
+        module.Input("Where does Rover live?", rememberUnknownWords: true);
+        Assert.Contains("inside", module.Answer);
+        Assert.DoesNotContain("outside", module.Answer);
+    }
+
+    // A question not understood at all is explained by a question that is.
+    [Fact]
+    public void AQuestionCanBeExplainedByAQuestion()
+    {
+        var (store, module) = FreshInterpreter();
+        module.Input("Fido is outside.", rememberUnknownWords: true);
+
+        module.Input("Fido is where?", rememberUnknownWords: true);
+        Assert.Equal("I don't understand. Can you say it another way?", module.Answer);
+        string report = module.Input("Where is Fido?", rememberUnknownWords: true);
+
+        Assert.True(module.Answer.StartsWith("Thanks, I understand now."), module.Answer + "\n\n" + report);
+        Assert.Contains("outside", module.Answer);
+        Assert.Contains("[learnedTemplate0->means->[??.nounPhrase.learnedRole0->located.?->??]]", report);
+    }
+
+    // A statement read wrongly and kept must be undone before relationships can correct it.
+    [Fact]
+    public void AKeptStatementIsUndoneBeforeItIsCorrected()
+    {
+        var (store, module) = FreshInterpreter();
+        module.Input("Fido is green.", rememberUnknownWords: true);
+
+        module.Input("[fido->is->brown]", rememberUnknownWords: true);
+        Assert.Equal("\"Fido is green.\" stated something. Undo it first, then give the relationships again.", module.Answer);
+        module.UndoLastInput();
+        module.Input("[fido->is->brown]", rememberUnknownWords: true);
+        Assert.StartsWith("Your explanation mentions brown", module.Answer);
+    }
+
+    [Fact]
+    public void AYesNoQuestionCanBeExplainedWithRelationships()
+    {
+        var (store, module) = FreshInterpreter();
+        module.Input("Fido is outside.", rememberUnknownWords: true);
+
+        module.Input("Does Fido live outside?", rememberUnknownWords: true);
+        string report = module.Input("[fido->located->outside]", rememberUnknownWords: true);
+
+        Assert.True(module.Answer.StartsWith("Thanks, I understand now."), module.Answer + "\n\n" + report);
+        Assert.Contains("[learnedTemplate0->means->[??.nounPhrase.learnedRole0->located.?->??.locativeAdverb.learnedRole1]]", report);
+        module.Input("Does Fido live inside?", rememberUnknownWords: true);
+        Assert.Equal("No, Fido is outside.", module.Answer);
+        Assert.Null(store.GetLink(store.Labeled("fido"), store.Labeled("located"), store.Labeled("inside")));
+    }
+
+    // A word the explanation doesn't mention may say what the explanation's relationship type says,
+    // if no other word in the sentence does: "pursued" says chases.
+    [Fact]
+    public void AnUnmentionedWordCanSayTheRelationshipType()
+    {
+        var (store, module) = FreshInterpreter();
+        module.Input("Fido pursued the cat.", rememberUnknownWords: true);
+
+        string report = module.Input("[fido->was.chases->cat]", rememberUnknownWords: true);
+
+        Assert.True(module.Answer.StartsWith("Thanks, I understand now."), module.Answer + "\n\n" + report);
+        module.Input("The dog pursued Fido.", rememberUnknownWords: true);
+        Assert.StartsWith("OK.", module.Answer);
+        Assert.NotNull(Chase(store, "dog", "fido"));
     }
 }

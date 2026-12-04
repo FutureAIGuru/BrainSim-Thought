@@ -254,6 +254,8 @@ public class ModuleInterpretClauseTests
         Assert.Equal("I don't understand. Can you say it another way?", module.Answer);
     }
 
+    // "Rover are dogs" is not read as a clause: the sentence is read whole, its subject the conjoined
+    // noun phrase "Fido and Rover", so each is a dog and nothing is conjoinedWith anything.
     [Fact]
     public void ASentenceReadWholeIsNotSplitIntoClauses()
     {
@@ -261,7 +263,9 @@ public class ModuleInterpretClauseTests
         string report = module.Input("Fido and Rover are dogs.", rememberUnknownWords: true);
 
         Assert.Equal("OK.", module.Answer);
-        Assert.DoesNotContain("copulaClassificationTemplate", TemplatesOf(report, "w:rover"));
-        Assert.DoesNotContain("classificationTemplate", TemplatesOf(report, "w:rover"));
+        Assert.Contains("conjoinedNounPhrase", TemplatesOf(report, "w:rover"));
+        Assert.NotNull(store.GetLink(store.Labeled("rover"), store.Labeled("is-a"), store.Labeled("dog")));
+        Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("is-a"), store.Labeled("dog")));
+        Assert.DoesNotContain("conjoinedWith", report);
     }
 }

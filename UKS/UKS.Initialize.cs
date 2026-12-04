@@ -63,7 +63,6 @@ public partial class UKS
         GetOrAddThought("inverseOf", "LinkType");
         GetOrAddThought("hasProperty", "LinkType");
         GetOrAddThought("is", "LinkType");
-        GetOrAddThought("REF", "LinkType");
 
         AddStatement("has-child", "inverseOf", "is-a");
         AddStatement("hasAttribute", "is-a", "LinkType");
@@ -93,22 +92,15 @@ public partial class UKS
         AddStatement("isEphemeral", "is-a", "Property");
         AddStatement("isConditional", "is-a", "Property");
         AddStatement("isConjunction", "is-a", "Property");
-        AddStatement("followPath", "is-a", "Property");
         AddStatement("isPossible", "is-a", "Property");
         AddStatement("setRelationship", "is-a", "Property");
-        AddStatement("isEqual", "is-a", "Property");
         AddStatement("isNegative", "is-a", "Property");
         AddStatement("isAnonymousClass", "is-a", "Property");
-        AddStatement("@", "is-a", "Property");
         AddStatement("?", "is-a", "Property");
         AddStatement("!", "is-a", "Property");
         AddStatement("Comparison", "is-a", "LinkType");
-        AddStatement("same", "is-a", "Comparison");
-        AddStatement("@", "hasProperty", "followPath");
         AddStatement("?", "hasProperty", "isPossible");
         AddStatement("!", "hasProperty", "setRelationship");
-        AddStatement("same", "hasProperty", "isEqual");
-        AddStatement("REF", "hasProperty", "isExclusive");
 
         //sequence search options
         AddStatement("??", "is-a", "Property");

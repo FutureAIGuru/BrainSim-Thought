@@ -357,6 +357,44 @@ public sealed class ModuleInflect : ModuleBase
             .Where(word => IsBaseWord(word) && StemSpelling(word) == stem)
             .Distinct();
 
+    /// <summary>
+    /// What a contraction stands for: the spelling of the word it attaches to, and the word it adds
+    /// (isn't: "is" and w:not). A stored contraction (can't, of can) gives its word; otherwise a rule
+    /// forming a contraction is run backward on the spelling, and the result counts only if a word is
+    /// spelled so whose class (or, for a form, its base word's) takes the contraction, has no stored
+    /// one, and the rules run forward from that spelling give the contraction back. A contraction
+    /// attaches to the form as spelled (aren't is of "are", not of the base word is). The same holds
+    /// for any clitic, such as the possessive (Fido's: "fido" and w:'s), and a clitic of an open class
+    /// (the possessive, of nouns) may also attach to a word not known yet: open classes take new words.
+    /// </summary>
+    /// <returns>Null if the spelling is no contraction.</returns>
+    public (string host, Thought added)? Contraction(string spelling)
+    {
+        Thought? contraction = theUKS.Labeled("clitic") ?? theUKS.Labeled("contraction");
+        Thought? addsWord = theUKS.Labeled("addsWord");
+        if (contraction is null || addsWord is null) return null;
+        foreach (Thought word in ModuleWord.FindWordsBySpelling(theUKS, spelling))
+            foreach (var (baseWord, inflection) in BasesOf(word))
+                if (inflection.HasAncestor(contraction) && inflection.GetTargetOfFirstLinkOfType(addsWord) is Thought stored)
+                    return (Spelling(baseWord), stored);
+        foreach (var (host, _, inflection) in Unapplied(spelling))
+        {
+            if (!inflection.HasAncestor(contraction) || inflection.GetTargetOfFirstLinkOfType(addsWord) is not Thought added) continue;
+            if (ApplyRules(host, inflection, out _) != spelling) continue;
+            foreach (Thought word in ModuleWord.FindWordsBySpelling(theUKS, host))
+            {
+                // A form takes what its base word takes ("are": is, an auxiliary).
+                List<Thought> words = IsBaseWord(word) ? [word] : BasesOf(word).Select(entry => entry.baseWord).ToList();
+                if (words.Any(candidate => InflectionsOf(candidate).Contains(inflection) && !StoredForms(candidate, inflection).Any()))
+                    return (host, added);
+            }
+            if (!ModuleWord.FindWordsBySpelling(theUKS, host).Any() &&
+                inflection.GetTargetOfFirstLinkOfType("inflects") is Thought takes && !takes.HasProperty("closedClass"))
+                return (host, added);
+        }
+        return null;
+    }
+
     #endregion
 
     #region Letters and endings

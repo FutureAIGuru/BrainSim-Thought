@@ -67,9 +67,9 @@ export function createSequencePanel({request,graph,perform,config,feedback,contr
       if(timed()&&buffer().length&&!capture().closed){capture().delays[buffer().length-1]=Math.max(1,Math.min(12,Math.round((Date.now()-capture().lastAt)/250)||1));capture().closed=true;}
     }
     values=[...values];if(mode==='letters'&&values.length&&!/^[a-z]{1,32}$/.test(values.join(''))){feedback('Enter 1–32 letters.');return false;}if(!values.length){feedback('Select a sequence to match.');return false;}
-    // === WEB SERVICE: GET /api/sequence-matches — match the entered values; return full/partial matches and continuations. ===
-    const data=await request('/api/sequence-matches?'+new URLSearchParams({kind:kind(),values:JSON.stringify(values),matchFirst:String(matchFirst),matchLast:String(matchLast)}),{automatic});
-    if(automatic&&(document.querySelector('dialog[open]')||document.activeElement?.matches('select,input,textarea')))return false;
+    // === WEB SERVICE: GET /api/sequences?match= — match the entered values; return full/partial matches and continuations. ===
+    const data=await request('/api/sequences?'+new URLSearchParams({kind:kind(),match:JSON.stringify(values),matchFirst:String(matchFirst),matchLast:String(matchLast)}),{automatic});
+    if(automatic&&document.activeElement?.matches('select,input,textarea'))return false;
     results.replaceChildren(el('h3','Sequence matches'));
     if(!data.matches.length)results.append(el('p','No matching sequence. Try a shorter fragment, or store another sequence.'));
     const list=el('ul',undefined,'sequence-match-list');
@@ -138,7 +138,7 @@ export function createSequencePanel({request,graph,perform,config,feedback,contr
       if(version!==playbackVersion||mode!=='colors')return;
       for(const square of parts.get('color-pad')?.querySelectorAll('button')||[])square.classList.toggle('playing',square.getAttribute('aria-label')===display(sequence.cells[index]?.value||''));
       if(index>=sequence.cells.length){graph.setPlayback(null);status.textContent='Playback complete.';return;}
-      const cell=sequence.cells[index],units=cell.delay||1;graph.setPlayback(cell.id);
+      const cell=sequence.cells[index],units=cell.delay||1;graph.setPlayback([cell.id,cell.value]);
       status.textContent=`Playing ${cell.value} · delay ${units} (${units/4} sec)`;
       // Playback has its own progress area; the user's selected pattern is untouched.
       const output=replay;
@@ -244,7 +244,7 @@ export function createSequencePanel({request,graph,perform,config,feedback,contr
     const advance=()=>{
       if(version!==playbackVersion)return;
       for(const key of parts.get('note-keyboard')?.querySelectorAll('.piano-key')||[])key.classList.toggle('playing',key.getAttribute('aria-label')===display(values[index]||''));
-      graph.setPlayback(cells[index]?.id??null);
+      graph.setPlayback(cells[index]?[cells[index].id,cells[index].value]:null);
       if(index>=values.length)return;
       total+=delays[index++];playbackTimer=setTimeout(advance,Math.max(0,(start+total-audio.currentTime)*1000));
     };

@@ -16,6 +16,11 @@ public sealed partial class ModuleInterpret
     private const string RuleFrame = "{0} if {1}";
     private const string ButFrame = "{0}, but {1}.";
     private const string NotKnownFrame = "I don't know whether {0}";
+    private const string NoFrame = "No, {0}.";
+
+    // What ruled out the yes/no question executed last in this sentence, when it was not answered:
+    // a known fact exclusive with it (Fido is in the yard, not the doghouse) or its negation.
+    private Link? refutation;
     private const string AndWord = " and ";
 
     // A rule bearing on the question just asked: its result, its condition's leaves (the clauses an

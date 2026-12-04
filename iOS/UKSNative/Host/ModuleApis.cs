@@ -543,7 +543,7 @@ sealed class AlgorithmApi : ModuleApi
     }
 
     internal static List<string> Tasks(UKS.UKS uks) =>
-        uks?.Labeled("Task")?.Children.Select(t => t.Label).Where(l => !l.Equals("variable", StringComparison.OrdinalIgnoreCase)).ToList() ?? new();
+        uks?.Labeled("Task")?.Children.Select(t => t.Label).ToList() ?? new();
 
     public override string Call(ModuleBase m, string op, ApiArgs args)
     {
@@ -562,8 +562,8 @@ sealed class AlgorithmApi : ModuleApi
                 canStep = true;
                 return Message($"Task ready: {task}");
             case "step":
-                if (a.LastAction.StartsWith("TASK COMPLETE")) canStep = false;
                 a.Step();
+                canStep = a.Runner?.IsRunning == true;
                 return Message(a.LastAction);
             default: return Unknown(op);
         }

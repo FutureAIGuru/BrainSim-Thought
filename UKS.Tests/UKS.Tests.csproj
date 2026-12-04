@@ -20,10 +20,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\UKSWeb\TextFileCheck.cs" Link="UKSWeb\TextFileCheck.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="..\Tests\InheritanceCh5RegressionTests.cs" Link="InheritanceCh5RegressionTests.cs" />
     <Compile Include="..\Tests\InheritanceCh5PhaseDRegressionTests.cs" Link="InheritanceCh5PhaseDRegressionTests.cs" />
-    <!-- The Phase D context tests use ModuleAlgorithm's context resolver, which needs only the UKS. -->
-    <Compile Include="..\BrainSimulator\Modules\ModuleAlgorithm.ContextResolver.cs" Link="ModuleAlgorithm.ContextResolver.cs" />
+    <!-- ModuleAlgorithm and its tests, with ModuleBaseStub in place of the WPF host. -->
+    <Compile Include="..\BrainSimulator\Modules\ModuleAlgorithm.cs" Link="ModuleAlgorithm.cs" />
+    <Compile Include="..\Tests\AlgorithmXmlFixture.cs" Link="AlgorithmXmlFixture.cs" />
+    <Compile Include="..\Tests\ModuleAlgorithm.Tests.cs" Link="ModuleAlgorithm.Tests.cs" />
+    <Compile Include="..\Tests\ModuleAlgorithmTraceTests.cs" Link="ModuleAlgorithmTraceTests.cs" />
     <Compile Include="..\Tests\InheritanceCh5PhaseERegressionTests.cs" Link="InheritanceCh5PhaseERegressionTests.cs" />
     <Compile Include="..\Tests\UKSFixesRegressionTests.cs" Link="UKSFixesRegressionTests.cs" />
     <Compile Include="..\Tests\UKSExclusivityTests.cs" Link="UKSExclusivityTests.cs" />

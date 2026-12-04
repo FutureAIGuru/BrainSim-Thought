@@ -26,6 +26,10 @@ public sealed partial class ModuleInterpret
         string vocabularyFile = Path.Combine(AppContext.BaseDirectory, "UKSContent", "BasicWords.txt");
         theUKS.ImportTextFile(vocabularyFile);
         foreach (string file in ExtraVocabularyFiles) theUKS.ImportTextFile(file);
+        // The inflection rules; only the contraction rules are used here so far (Contracted).
+        theUKS.ImportTextFile(Path.Combine(AppContext.BaseDirectory, "UKSContent", "Inflections.txt"));
+        inflector = new ModuleInflect { theUKS = theUKS, KnowledgeFiles = [] };
+        inflector.Initialize();
         // theUKS.ImportTextFile(ContentPath("InterpretLanguage.txt"));
 
         hasWords = theUKS.GetOrAddThought("hasWords", "LinkType");
@@ -107,6 +111,26 @@ public sealed partial class ModuleInterpret
             theUKS.Labeled(name)?.Delete();
         // Three clauses had a template of their own until a compound could contain a compound.
         theUKS.Labeled("compound3Template")?.Delete();
+        // "Fido and Rover are dogs" had templates of its own until noun phrases could be conjoined
+        // (conjoinedNounPhrase, which distributes: one relationship per subject).
+        foreach (string name in new[] { "conjoinedClassificationTemplate", "conjoinedAttributeTemplate" })
+            theUKS.Labeled(name)?.Delete();
+        // The past was an addition of its own (chases.past) until it became the UKS's history marker
+        // (was.chases, as UKS.History archives a displaced value as was.located): the tenses add was,
+        // and each type composed with past is relabeled under was, unless that type exists already.
+        if (theUKS.Labeled("past") is Thought oldPast && theUKS.Labeled("was") is Thought pastMarker)
+        {
+            foreach (string name in new[] { "pastTense", "pastParticiple" })
+                theUKS.Labeled(name)?.RemoveLink(addsMeaning!, oldPast);
+            foreach (Thought type in oldPast.Children.ToList())
+            {
+                string label = "was." + string.Join(".", type.Label.Split('.').Where(part => !part.Equals("past", StringComparison.OrdinalIgnoreCase)));
+                if (theUKS.Labeled(label) is not null) continue;
+                type.Label = label;
+                type.RemoveParent(oldPast);
+                type.AddParent(pastMarker);
+            }
+        }
 
         // Move the previous experimental grouping when a saved network is reused.
         foreach (string name in new[] { "nounPhrase", "verbPhrase", "sentenceTemplate" })
@@ -163,10 +187,11 @@ public sealed partial class ModuleInterpret
             "[nounPhrase4->means->??.nounPhrase.subjectRole]",
             "[nounPhrase4->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.placeRole]]",
             "[nounPhrase4->hasProperty->describesReferent]",
-            // How a described referent is found: "the" with a singular picks out one existing thing;
-            // "a" or a plural names a kind (a subclass).
+            // How a described referent is found: "the" with a singular picks out one existing thing,
+            // "the" with a plural one group ("the dogs' feet"); "a" or a bare plural names a kind.
             "[referentDescriptor->is-a->LinkType]",
             "[oneDescribedAs->is-a->referentDescriptor]",
+            "[groupDescribedAs->is-a->referentDescriptor]",
             "[kindDescribedAs->is-a->referentDescriptor]",
             "[verbPhrase1->is-a->verbPhrase]",
             // "is chasing": the element requires the present participle, which adds "ongoing" to the
@@ -184,21 +209,10 @@ public sealed partial class ModuleInterpret
             "[copulaClassificationTemplate->hasWords->^??.nounPhrase.subjectRole ??.copula ??.nounPhrase.complementRole]",
             "[copulaClassificationTemplate->means->[??.nounPhrase.subjectRole->is-a.!->??.nounPhrase.complementRole]]",
             // The copula supplies the relationship type, so its tense reaches the meaning:
-            // "Fido is brown" means is.!, "Fido was brown" is.past.!.
+            // "Fido is brown" means is.!, "Fido was brown" was.is.!.
             "[copulaAttributeTemplate->is-a->template]",
             "[copulaAttributeTemplate->hasWords->^??.nounPhrase ??.copula ??.adjective]",
             "[copulaAttributeTemplate->means->[??.nounPhrase->??.copula->??.adjective]]",
-            // "Fido and Rover are dogs." / "Fido and Rover are brown." Each of two subjects joined by
-            // "and" gets the meaning: one MEANS pattern per subject.
-            "[secondSubjectRole->is-a->templateRole]",
-            "[conjoinedClassificationTemplate->is-a->template]",
-            "[conjoinedClassificationTemplate->hasWords->^??.nounPhrase.subjectRole w:and ??.nounPhrase.secondSubjectRole ??.copula ??.nounPhrase.complementRole]",
-            "[conjoinedClassificationTemplate->means->[??.nounPhrase.subjectRole->is-a.!->??.nounPhrase.complementRole]]",
-            "[conjoinedClassificationTemplate->means->[??.nounPhrase.secondSubjectRole->is-a.!->??.nounPhrase.complementRole]]",
-            "[conjoinedAttributeTemplate->is-a->template]",
-            "[conjoinedAttributeTemplate->hasWords->^??.nounPhrase.subjectRole w:and ??.nounPhrase.secondSubjectRole ??.copula ??.adjective]",
-            "[conjoinedAttributeTemplate->means->[??.nounPhrase.subjectRole->??.copula->??.adjective]]",
-            "[conjoinedAttributeTemplate->means->[??.nounPhrase.secondSubjectRole->??.copula->??.adjective]]",
             // "Fido is in the yard." The preposition supplies the relationship type (w:in means located.!).
             "[locativeTemplate->is-a->template]",
             "[locativeTemplate->hasWords->^??.nounPhrase.subjectRole ??.copula ??.preposition ??.nounPhrase.complementRole]",
@@ -235,7 +249,7 @@ public sealed partial class ModuleInterpret
             "[negativeClassificationTemplate->hasWords->^??.nounPhrase.subjectRole ??.copula ??.negationWord ??.nounPhrase.complementRole]",
             "[negativeClassificationTemplate->means->[??.nounPhrase.subjectRole->is-a.not.!->??.nounPhrase.complementRole]]",
             // A template that asksQuestion turns the relationship its words supply into a query: the
-            // same template asks "Is Fido brown?" (is.?) and "Was Fido brown?" (is.past.?).
+            // same template asks "Is Fido brown?" (is.?) and "Was Fido brown?" (was.is.?).
             "[asksQuestion->is-a->Property]",
             "[attributeQueryTemplate->is-a->template]",
             "[attributeQueryTemplate->hasWords->^??.copula ??.nounPhrase ??.adjective]",
@@ -246,6 +260,10 @@ public sealed partial class ModuleInterpret
             "[locativeQueryTemplate->hasWords->^??.copula ??.nounPhrase.subjectRole ??.preposition ??.nounPhrase.complementRole]",
             "[locativeQueryTemplate->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.complementRole]]",
             "[locativeQueryTemplate->hasProperty->asksQuestion]",
+            // "Is Fido outside?" (the question of locativeAdverbTemplate)
+            "[locativeAdverbQueryTemplate->is-a->template]",
+            "[locativeAdverbQueryTemplate->hasWords->^??.copula ??.nounPhrase ??.locativeAdverb]",
+            "[locativeAdverbQueryTemplate->means->[??.nounPhrase->located.?->??.locativeAdverb]]",
             // "Is Fido chasing the cat?" (chases.ongoing.?)
             "[ongoingActionQueryTemplate->is-a->template]",
             "[ongoingActionQueryTemplate->hasWords->^??.copula ??.nounPhrase.subjectRole ??.actionVerb.presentParticiple ??.nounPhrase.complementRole]",
@@ -269,7 +287,7 @@ public sealed partial class ModuleInterpret
             "[whereEventQueryTemplate->is-a->template]",
             "[whereEventQueryTemplate->hasWords->^w:where ??.doAuxiliary ??.nounPhrase.subjectRole ??.actionVerb ??.nounPhrase.complementRole]",
             "[whereEventQueryTemplate->means->[[??.nounPhrase.subjectRole->??.actionVerb->??.nounPhrase.complementRole]->located.?->??]]",
-            // "Where did Fido go?" (did lends the past: goes.past.?) / "Where has Fido gone?"
+            // "Where did Fido go?" (did lends the past: was.goes.?) / "Where has Fido gone?"
             "[whereMotionQueryTemplate->is-a->template]",
             "[whereMotionQueryTemplate->hasWords->^w:where ??.doAuxiliary ??.nounPhrase ??.motionVerb]",
             "[whereMotionQueryTemplate->means->[??.nounPhrase->??.motionVerb->??]]",
@@ -302,6 +320,18 @@ public sealed partial class ModuleInterpret
             "[wildcardClassificationQueryTemplate->is-a->template]",
             "[wildcardClassificationQueryTemplate->hasWords->^w:what ??.copula ??.nounPhrase]",
             "[wildcardClassificationQueryTemplate->means->[??.nounPhrase->is-a.?->??]]",
+            // "What color is Fido?" The noun names the class of the answer: a word in the asked role
+            // means the query variable of its class (Recognition: Bind, ??.color), and Execute keeps
+            // only answers of that class (the UKS's filterBy).
+            "[askedRole->is-a->templateRole]",
+            "[askedClassQueryTemplate->is-a->template]",
+            "[askedClassQueryTemplate->hasWords->^w:what ??.noun.askedRole ??.copula ??.nounPhrase.subjectRole]",
+            "[askedClassQueryTemplate->means->[??.nounPhrase.subjectRole->is.?->??.noun.askedRole]]",
+            // "Where was Fido before?" "before" modifies the relationship (BasicWords): the latest of
+            // what is remembered (Execute).
+            "[whereBeforeQueryTemplate->is-a->template]",
+            "[whereBeforeQueryTemplate->hasWords->^w:where ??.copula ??.nounPhrase ??.timeAdverb]",
+            "[whereBeforeQueryTemplate->means->[??.nounPhrase->located.?->??]]",
             // "What is a dog?" The fixed phrase "is a" is recognized before the copula can be.
             "[wildcardClassificationPhraseQueryTemplate->is-a->template]",
             "[wildcardClassificationPhraseQueryTemplate->hasWords->^w:what ??.classificationPhrase ??.noun]",
@@ -334,6 +364,72 @@ public sealed partial class ModuleInterpret
             Define($"[{name}->hasWords->^??.nounPhrase.subjectRole ??.possessionVerb w:{digit} ??.noun.complementRole]");
             Define($"[{name}->means->[??.nounPhrase.subjectRole->has.{digit}.!->??.noun.complementRole]]");
         }
+
+        // Phrases that compose with every template instead of multiplying them. A wordPhrase stands
+        // where a word of its head's class stands (headRole; Recognition: FitsClass): "is not" where a
+        // copula does, "does chase" where an action verb does, "has gone" where a motion verb does.
+        // What their other words add (a tense an auxiliary lends, "not", "should") goes to the
+        // relationship of the reading they are in (Recognition: Lent). A phrase that distributes
+        // means each of its conjuncts, and the relationship is meant of each.
+        foreach (string definition in new[]
+        {
+            "[headRole->is-a->templateRole]",
+            "[secondConjunctRole->is-a->templateRole]",
+            "[distributes->is-a->Property]",
+            "[wordPhrase->is-a->template]",
+            // "is not", "does not", "can not" (and isn't, doesn't, can't: contractions)
+            "[negatedAuxiliary->is-a->wordPhrase]",
+            "[negatedAuxiliary->hasWords->^??.auxiliary.headRole ??.negationWord]",
+            "[negatedAuxiliary->means->??.auxiliary.headRole]",
+            // "does chase", "did go", "should play", "can chase", "is going", "has gone": after an
+            // auxiliary the verb is never its plain third person ("is chases"), so it must have an
+            // inflection (any: inflection itself is required).
+            "[auxiliaryVerb->is-a->wordPhrase]",
+            "[auxiliaryVerb->hasWords->^??.auxiliary ??.verb.inflection.headRole]",
+            "[auxiliaryVerb->means->??.verb.inflection.headRole]",
+            // "Is Fido not brown?"
+            "[negatedAdjective->is-a->wordPhrase]",
+            "[negatedAdjective->hasWords->^??.negationWord ??.adjective.headRole]",
+            "[negatedAdjective->means->??.adjective.headRole]",
+            // "small and black", and "small brown" before a noun
+            "[conjoinedAdjective->is-a->wordPhrase]",
+            "[conjoinedAdjective->hasWords->^??.adjective.headRole w:and ??.adjective.secondConjunctRole]",
+            "[conjoinedAdjective->means->??.adjective.headRole]",
+            "[conjoinedAdjective->means->??.adjective.secondConjunctRole]",
+            "[conjoinedAdjective->hasProperty->distributes]",
+            "[stackedAdjectives->is-a->wordPhrase]",
+            "[stackedAdjectives->hasWords->^??.adjective.headRole ??.adjective.secondConjunctRole]",
+            "[stackedAdjectives->means->??.adjective.headRole]",
+            "[stackedAdjectives->means->??.adjective.secondConjunctRole]",
+            "[stackedAdjectives->hasProperty->distributes]",
+            // "the cat and the dog" ("A, B and C" is not read yet)
+            "[conjoinedNounPhrase->is-a->nounPhrase]",
+            "[conjoinedNounPhrase->hasWords->^??.nounPhrase.headRole w:and ??.nounPhrase.secondConjunctRole]",
+            "[conjoinedNounPhrase->means->??.nounPhrase.headRole]",
+            "[conjoinedNounPhrase->means->??.nounPhrase.secondConjunctRole]",
+            "[conjoinedNounPhrase->hasProperty->distributes]",
+            // "No dogs chase cats" means dogs don't: "no" lends its negation to the relationship.
+            "[noNounPhrase->is-a->nounPhrase]",
+            "[noNounPhrase->hasWords->^??.negativeDeterminer ??.noun]",
+            "[noNounPhrase->means->??.noun]",
+            // "Fido's collar", "the dogs' bowls": the thing owned by the owner (a possessive is an
+            // inflection adding the marker w:'s: Inflections.txt). It is definite, as "the" is: one
+            // thing, or a group if its noun is plural (Reference: DescribedReferent). The owner is a
+            // referent too: "the dog" one dog, "the dogs" a group of dogs (namesReferent).
+            "[ownerRole->is-a->templateRole]",
+            "[ownerRole->hasProperty->namesReferent]",
+            "[possessivePhrase->is-a->nounPhrase]",
+            "[possessivePhrase->hasWords->^??.nounPhrase.ownerRole ??.possessiveMarker ??.noun]",
+            "[possessivePhrase->means->??.noun]",
+            "[possessivePhrase->means->[??.noun->owned-by.!->??.nounPhrase.ownerRole]]",
+            "[possessivePhrase->hasProperty->describesReferent]",
+            // "to the yard" says where something goes, as "outside" does.
+            "[destinationPhrase->is-a->wordPhrase]",
+            "[destinationPhrase->is-a->locativeAdverb]",
+            "[destinationPhrase->hasWords->^??.directionWord ??.nounPhrase]",
+            "[destinationPhrase->means->??.nounPhrase]",
+        })
+            Define(definition);
 
         // Clauses: a statement template whose meaning is one relationship can also be a clause of a
         // larger sentence, joined by a word that joinsClauses (BasicWords). A ??.clause element takes
@@ -390,7 +486,7 @@ public sealed partial class ModuleInterpret
             Define(definition);
         foreach (string name in new[]
         {
-            "attributeQueryTemplate", "locativeQueryTemplate", "ongoingActionQueryTemplate", "actionQueryTemplate", "motionQueryTemplate", "perfectMotionQueryTemplate",
+            "attributeQueryTemplate", "locativeQueryTemplate", "locativeAdverbQueryTemplate", "ongoingActionQueryTemplate", "actionQueryTemplate", "motionQueryTemplate", "perfectMotionQueryTemplate",
             "classificationQueryTemplate", "bareClassificationQueryTemplate", "possessionQueryTemplate",
             "negativeAttributeQueryTemplate", "negativeClassificationQueryTemplate",
         })

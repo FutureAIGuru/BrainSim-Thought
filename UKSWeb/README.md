@@ -145,7 +145,7 @@ Target:             [[Fido->is->outside] AND [weather->is->rainy]]
 
 The existing parser makes the conclusion and premises possible Relationships (`gets.?`, `is.?`) and retains IF/AND as structural Relationships with inherited capabilities. Entering the rule does not assert that Fido is outside, that the weather is rainy, or that Fido is wet. The Added message shows the complete nested expression. The content list continues to show stored direct Relationships; inference uses the existing UKS query API.
 
-The same parsing adapter runs first in the quota preview and then in the live UKS. Syntax errors and additions over the allowance are rejected before live parsing.
+A statement that can't be parsed is undone, so it leaves no partial additions.
 
 ## 3D graph explorer
 
@@ -159,9 +159,9 @@ Click **Explore UKS in 3D** on the editor, or open `/graph.html`. The link prese
 - Drag the background to rotate, scroll to zoom, and right-drag to pan. **Fit graph** frames all revealed nodes; expansion also fits after the layout settles.
 - Gold denotes the root, blue denotes unexpanded nodes, green denotes expanded nodes, and purple denotes relationship nodes and their structural connectors. Only the current demo session's content is returned. No inherited relationships are computed.
 
-`GET /api/graph?label=dog&session=<key>` returns the root alone. `GET /api/graph?id=<handle>&expand=true&session=<key>` returns one neighborhood. Returned `nodes` carry labels; `links` carry source/target handles and a `type` label. Opaque graph handles are temporary server-process references, not persistent Thought identities or changes to UKS labels. They also allow unnamed Thoughts and nested Relationships to be explored. Handles from another sandbox return HTTP 404. This is a read-only view; expanding nodes does not consume the Thought allowance.
+The graph pages read through `GET /api/thoughts?labels=dog&include=graph&session=<key>` (described below). Returned `nodes` carry labels; `links` carry source/target IDs and a `type` label. The IDs are the Thoughts' labels, including generated `unl_…` labels, so unnamed Thoughts and nested Relationships can be explored. This is a read-only view; expanding nodes does not consume the Thought allowance.
 
-`GET /api/graph?ids=<handle>,<handle>&session=<key>` refreshes up to 256 expanded neighborhoods in one request and returns `snapshots` plus `missingIds` for deleted or inaccessible nodes. Larger revealed graphs are refreshed in batches. No descendants are fetched unless their nodes were explicitly expanded.
+Expanded neighborhoods are refreshed with `separate=true&expand=true`, up to 256 labels per request (larger graphs in batches); Thoughts deleted meanwhile come back in `missing`. No descendants are fetched unless their nodes were explicitly expanded.
 
 Expanded neighborhoods refresh through the shared graph component's batch API. HTML and JavaScript responses require cache revalidation. Reload the page after changing static files; restart the service after changing server code. An already-open tab continues using the scripts it loaded until reloaded.
 
@@ -223,9 +223,11 @@ $env:ThoughtLimitPerUser = '2000'
 dotnet run --project UKSWeb/UKSWeb.csproj
 ```
 
-The host previews writes in an isolated in-memory copy before applying them to the live sandbox. An addition exceeding the allowance returns HTTP 409 without changing existing content or leaving partial additions. Reads, deletion, and repeating an existing relationship remain available at the limit. Preview copies do not replace the live UKS or invalidate graph handles. Copying adds work to each write; the allowance is intended for small demonstration sandboxes.
+The allowance is approximate: it is checked before each addition, so the addition that crosses it is kept (a text import is at most 1 MB), and later additions return HTTP 409. Reads and deletion remain available at the limit; deleting content makes room again. Statements and text imports that fail partway are undone. The allowance is intended for small demonstration sandboxes.
 
 ## Service interface
+
+The complete reference for every endpoint, its parameters, and its responses is generated from the code: open `/scalar` on a running server (for example `http://localhost:5000/scalar`). The OpenAPI description it reads is at `/openapi/v1.json`, for tools that generate clients. Both are available in production. The viewer's script is served by this host (no CDN), telemetry is off, and "Try it" requests go directly to this host, never through Scalar's proxy. The notes below explain the design.
 
 `POST /api/sandboxes?demo=dogs` creates an XML-loaded sandbox; omit `demo` for standard initialization. Returns `id`, `demo`, `thoughtLimit`, `idleTimeoutMinutes`, and `hasChanges`. Creation is explicit; reading pages or existing sandbox metadata never calls this operation when a session key is supplied.
 
@@ -241,15 +243,20 @@ All content operations below require `session=<key>`. The key grants full access
 
 Calls `StatementInputParser.Add`, which resolves labels and attribute phrases, parses nested Relationships, and calls the existing UKS statement API. Standard sandboxes use `CreateInitialStructure()`; XML sandboxes use `LoadXml()` and establish their allowance baseline after loading. Returns readable `source`, `relationshipType`, and `target` expressions, formatting nested Relationships recursively. Normal UKS relationship rules apply, including inverse normalization.
 
-`GET /api/children?label=dog`:
+`GET /api/thoughts?labels=dog&include=children,linksTo`:
 
 ```json
-{"label":"dog","children":[{"label":"Fido"}],"relationships":[{"id":"unl_1042","source":"dog","relationshipType":"has","target":"fur"}]}
+{"thoughts":[{"label":"dog","children":[{"label":"Fido"}],"linksTo":[{"id":"unl_1042","source":"dog","relationshipType":"has","target":"fur"}]}],"missing":[]}
 ```
 
-Looks up the existing Thought and returns its direct children plus its directly stored outgoing relationships, from the selected sandbox. Children are sorted alphabetically; relationships are sorted by type and target. Missing Thoughts return HTTP 404; blank fields return HTTP 400. Only explicit response data is serialized, never the graph objects. Requests to these operations are serialized within each sandbox.
+Reads Thoughts of the selected sandbox by label: repeat `labels` for several (up to 256). Labels not found are listed in `missing` (not an error). `include` (comma-separated or repeated) chooses what each Thought carries:
 
-`GET /api/graph?label=Fido` returns a graph packet. Add `expand=true` for direct connections. Repeat `labels` to request a combined packet, for example `labels=Fido&labels=weather`. Repeat `ids` to request individual expanded snapshots by label. Either batch accepts up to 256 labels. The packet uses each stored Thought’s label as its string ID, including generated `unl_…` labels. A node's display label can show the Relationship in bracket notation.
+- `children`: its direct children, sorted by label.
+- `linksTo`: its directly stored outgoing relationships, sorted by type and target. No inherited attributes or rules; those come from `/api/attributes`.
+- `history`: the values displaced from it (`AddStatementRecordingHistory`), newest first, each with `relationship`, `validUntil` and `secondsAgo`.
+- `graph`: a graph packet for the 3D pages. Add `expand=true` for direct connections and `sequenceValues=true` for the values of sequence cells. One combined `graph` covers all the Thoughts; with `separate=true` each Thought gets its own `graph`. A node's display label can show the Relationship in bracket notation.
+
+Only explicit response data is serialized, never the graph objects. Requests are serialized within each sandbox.
 
 Sequence detection uses direct `VLU` link identity, then follows `NXT` until the end or a repeated Thought. Each sequence describes its ordered cell labels and optional cycle endpoint. Each cell supplies its `sequenceValue` separately, preserving repeated values as distinct positions.
 
@@ -257,7 +264,7 @@ Both graph pages use `uks-graph.js` for sequence composition, compact rigid rows
 
 `DELETE /api/thoughts?label=Fido` resolves the label in the selected session, then calls `Thought.Delete()`. Use the same endpoint for a Relationship, passing the row’s `id` as the label. A missing label returns HTTP 404 and a blank label returns HTTP 400.
 
-For example, `GET /api/children?label=dog&session=<key>` lists children in that UKS. Use the same session key for POST and DELETE.
+For example, `GET /api/thoughts?labels=dog&include=children&session=<key>` lists children in that UKS. Use the same session key for POST and DELETE.
 
 This project uses the BrainSim Thought API: `Thought`, `Link : Thought`, `LinksTo`, and `LinksFrom`. Every Thought has an immutable containing `Store`. Equality distinguishes containing UKSs, so identical labels in different sandboxes remain distinct. Only response data is sent to the browser, never live UKS objects.
 
@@ -300,7 +307,7 @@ Open `/lab3.html` or `/demo-frame.html?lab=3`. The four steps cover spelling, ma
 
 The page supplies words, fragments, color-order examples, tunes and step text. Shared `experiments.js` handles progression; `uks-sequences.js` handles sequence input/results; all graph behavior remains in `uks-graph.js`. The sequence lab always requests `sequenceValues=true`, including graph expansion and root changes, to include VLU targets and links alongside the NXT chain. Sequence cells remain a rigid row; exposed distinct value Thoughts occupy a separate row and repeated values share their canonical Thought. Graph discovery continues to follow VLU/NXT identities, without requiring SeqElement classification.
 
-`POST /api/sequences` accepts `{kind:"word"|"colors"|"music",label,values:[...]}` within the selected session. Words and music use the existing UKS `AddSequenceAndLink` with compression disabled. Color examples use `CreateFirstElement`/`InsertAfter` to keep remembered cells independent of disposable live input. Writes are previewed in a separate in-memory UKS for the existing Thought allowance. A repeated identical addition reuses its sequence; an occupied name with different content returns 409. `GET /api/sequences?kind=...` lists that sandbox's demo sequences. `GET /api/sequence-matches?kind=...&values=<JSON array>` uses `FindSequencesByActivation` to return complete matches and occurrences within stored sequences, including offset, matched length and the following values. This remainder supplies music completion. Search uses a temporary, unlabelled options Thought that is deleted afterward; it creates no stored query sequence.
+`POST /api/sequences` accepts `{kind:"word"|"colors"|"music",label,values:[...]}` within the selected session. Words and music use the existing UKS `AddSequenceAndLink` with compression disabled. Color examples use `CreateFirstElement`/`InsertAfter` to keep remembered cells independent of disposable live input. Writes are previewed in a separate in-memory UKS for the existing Thought allowance. A repeated identical addition reuses its sequence; an occupied name with different content returns 409. `GET /api/sequences?kind=...` lists that sandbox's demo sequences. `GET /api/sequences?kind=...&match=<JSON array>` uses `FindSequencesByActivation` to return complete matches and occurrences within stored sequences, including offset, matched length and the following values. This remainder supplies music completion. Search uses a temporary, unlabelled options Thought that is deleted afterward; it creates no stored query sequence.
 
 
 The shared graph temporarily disables its global centering force when fixed sequence rows are visible. Otherwise that force can push free referrer nodes far away while trying to balance an immovable row. Links into a sequence start use a shorter, stronger spring (including expanded Relationship target connectors); owners remain free to drag. Ordinary centering resumes when no sequence rows remain.
@@ -347,6 +354,8 @@ This changes which choices are offered, not the stored UKS content. Use Reset Co
 
 
 To remove only selected preset choices while retaining others, use `removeChoices: [0, 1]` on a step. These numbers index the page's facts array, like `choices`. Removal is applied after that step's additions and carries forward; a later step can offer a removed choice again by listing it in `choices`. Neither `removeChoices` nor `inheritChoices` deletes a stored relationship.
+
+To start a step with an empty graph view, set `clearGraph: true` on it. Entering the step (Next, Back or a progress button) clears the view; the UKS keeps its content, unlike `freshUKS`, which starts a new sandbox.
 
 ### Composing a step's content
 
@@ -412,7 +421,7 @@ The temporal-sequence step uses `sequence: 'colors'` with a `color-pad`. Its nin
 
 Remember and Match in the color and music steps clear the input only after success, without clearing the stored/matching graph or result list. Match retains a separate submitted pattern for refresh, page restoration. Include `sequence-finder` after `sequence-input` instead of separate Remember/Match components to keep actions and matching options together.
 
-The finder sends `matchFirst` and `matchLast` booleans to `/api/sequence-matches`. The host adds the existing UKS `mustMatchFirst` / `mustMatchLast` properties to its temporary search-options Thought. Neither checked allows a contiguous match anywhere; first requires a prefix, last requires a suffix, and both require the whole sequence. Changing a checkbox reruns the entered or last submitted pattern without clearing new input. Options survive page refresh.
+The finder sends `matchFirst` and `matchLast` booleans to `/api/sequences?match=`. The host adds the existing UKS `mustMatchFirst` / `mustMatchLast` properties to its temporary search-options Thought. Neither checked allows a contiguous match anywhere; first requires a prefix, last requires a suffix, and both require the whole sequence. Changing a checkbox reruns the entered or last submitted pattern without clearing new input. Options survive page refresh.
 
 
 Guided pages are named `lab1.html`, `lab2.html`, and `lab3.html`; each lab contains numbered experiments. The frame preview selects a lab with `/demo-frame.html?lab=3`. Update embedding URLs to the new page names. Shared `experiments.js` and `experiments.css` retain their names.
