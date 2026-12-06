@@ -301,6 +301,15 @@ Background refresh pauses while a select/input is focused or any dialog is open;
 The query demo opens with no selected Thought or results. The exception step uses the same selector as attribute lookup and shows only the selected Thought's effective attributes. Its suggested add/remove relationships are filtered to that Thought: Tripper's leg count/barking exceptions and robot-dog's food/fur exceptions. `robot-dog is-a dog` is a baseline fact; explicit negative properties are optional. Adding an exception removes the inherited default from effective results; removing it restores the default. Existing sandboxes missing robot-dog receive only its baseline membership via the configurable `seedGroups` bootstrap, without resetting prior edits. Manage attributes places Add and Delete to the right of their dropdown rows.
 
 
+## Algorithms lab (Lab 5)
+
+Open `/lab5.html` or `/demo-frame.html?lab=5`. Five experiments: asking and telling (`.?` asks, `??` matches anything, `.!` writes), a pointer moved by hand with `@` paths, a context block choosing between cases, a program (FollowWord) run step by step or in slow motion, and Alphabetize (which of two words comes first). The programs and their data are the UKS text file `wwwroot/lab5-algorithms.txt` (excerpted from the desktop's Algorithm.xml), imported into a new sandbox through the page's `seedText` option; `UKS.Tests/Lab5AlgorithmsTests.cs` runs them headless. The components are in `uks-algorithms.js`.
+
+- `POST /api/actions` with `{"action":"[Fido->is-a.?->??]"}` carries out an action without storing it (`ApplyTestOrSetAction`): a `.?` type returns the matching links, a `.!` type writes. An `@` path is not followed here; only the runner follows it.
+- `POST /api/runner/execute?instruction=movePointer` executes one stored instruction (`AlgorithmRunner.ExecuteInstruction`).
+- `GET /api/runner/context?block=FollowWord_Responses` lists a context block's cases, their tests and current scores, and the case that would run.
+- `GET /api/runner` also reports `lastWave`, what the last wave executed. The sandbox's runner keeps the links a program writes (`WorkingLinkLifetime` forever), so readers can examine them.
+
 ## Sequences demo
 
 Open `/lab3.html` or `/demo-frame.html?lab=3`. The four steps cover spelling, matching letter fragments, recording order on a 3-by-3 color pad, and recognizing/completing melodies. Words are added by dropdown selection; all sequence VLU links are always shown. Tune examples are short public-domain melody phrases with quarter-second duration units and Web Audio playback. Matching compares ordered values, not timing intervals or rhythm. A partial match is an exact contiguous fragment of a stored sequence, rather than approximate spelling/pitch matching.

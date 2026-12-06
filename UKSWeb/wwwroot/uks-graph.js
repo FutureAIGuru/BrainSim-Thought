@@ -375,6 +375,31 @@ async function createGraphView(container, {
     follow();
   }
   graph.controls().addEventListener('start', onViewChange);
+  // Hidden turntable for screen recordings: Ctrl+Alt+R toggles a slow orbit of
+  // the camera about the screen's vertical axis through the view's center.
+  // Undocumented in the UI on purpose. From the console, uksSpin(degreesPerSecond)
+  // sets the speed (0 stops).
+  let spinRate = 0, spinFrame = 0, spinLast = 0;
+  function spin(now) {
+    const seconds = Math.min(.1, (now - spinLast) / 1000); spinLast = now;
+    const camera = graph.camera(), target = graph.controls().target;
+    const offset = camera.position.clone().sub(target).applyAxisAngle(camera.up.clone().normalize(), spinRate * Math.PI / 180 * seconds);
+    camera.position.copy(target).add(offset); camera.lookAt(target);
+    spinFrame = requestAnimationFrame(spin);
+  }
+  function setSpin(degreesPerSecond) {
+    spinRate = degreesPerSecond; cancelAnimationFrame(spinFrame);
+    if (spinRate) { spinLast = performance.now(); spinFrame = requestAnimationFrame(spin); }
+  }
+  const spinners = (window.__uksSpinners ||= new Set()); spinners.add(setSpin);
+  window.uksSpin ||= degreesPerSecond => { window.__uksSpinRate = degreesPerSecond; for (const set of spinners) set(degreesPerSecond); };
+  if (!window.__uksSpinKey) {
+    window.__uksSpinKey = true;
+    window.addEventListener('keydown', event => {
+      if (!(event.ctrlKey && event.altKey && event.code === 'KeyR')) return;
+      event.preventDefault(); window.uksSpin(window.__uksSpinRate ? 0 : 4);
+    });
+  }
   const centeringForce = graph.d3Force('center');
   const ordinaryLinkStrength = graph.d3Force('link').strength();
   graph.d3Force('link').distance(link => link.sequenceReferrer ? 40 : 65)

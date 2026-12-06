@@ -445,3 +445,13 @@ dialog.floating-window .help-heading { cursor: move; touch-action: none; user-se
 .combo-choices > span { display: block; padding: 8px; white-space: normal; font-size: 12px; }
 /* A dialog clips what overflows it; the list must be able to hang below. */
 #attribute-box { overflow: visible; }
+
+/* Lab 5: algorithm components (uks-algorithms.js). */
+.algorithm-actions { display: flex; flex-direction: column; gap: 7px; }
+.algorithm-actions + .algorithm-actions, .demo-component + .demo-component { margin-top: 10px; }
+.algorithm-answer { margin: 0 0 4px; font-weight: 600; }
+.word-order label { display: flex; flex-direction: column; gap: 4px; }
+.component-results .case-title { display: flex; justify-content: space-between; gap: 8px; }
+.component-results section.chosen-case { border-left: 3px solid var(--blue); padding-left: 8px; }
+.program-source pre { white-space: pre; overflow: auto; max-height: 50vh; margin: 8px 0 0; padding: 8px;
+  font-size: 11px; line-height: 1.35; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }

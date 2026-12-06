@@ -1,6 +1,6 @@
 // Standalone graph.html controls. All graph behavior lives in uks-graph.js.
 import { sandbox, request } from './sandbox.js?v=20261105-resume';
-import { createUKSGraph } from './uks-graph.js?v=20261203-panel2';
+import { createUKSGraph } from './uks-graph.js?v=20261205-spin';
 
 const root = document.querySelector('#root');
 const status = document.querySelector('#status');

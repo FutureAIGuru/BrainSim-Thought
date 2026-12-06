@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Algorithms in the Graph · BrainSim Thought</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="experiments.css?v=20261205-lab5">
+</head>
+<body class="guided-demo relationship-demo">
+    <main>
+        <aside>
+            <div class="chapter">Algorithms in the Graph</div>
+            <div class="progress" aria-label="Experiment progress"></div>
+            <p id="step-number" class="eyebrow"></p>
+            <div class="prompt-content"><h1 id="prompt-title"></h1><div id="prompt-copy"></div></div>
+            <div class="action-zone" role="region" aria-label="Experiment actions" tabindex="0">
+                <div id="choices" role="region" aria-label="Experiment content" tabindex="0"></div>
+            </div>
+            <p id="feedback" role="status" aria-live="polite">Connecting to the UKS…</p>
+            <div class="invitation" role="region" aria-label="Try this" tabindex="0">
+                <span>Try this</span><div id="try-this"></div>
+            </div>
+            <nav aria-label="Experiments">
+                <button id="back">← Back</button>
+                <span class="forward-actions">
+                <button id="quit" type="button">Quit</button>
+                <button id="next" class="primary">Next →</button>
+                </span>
+            </nav>
+        </aside>
+        <section class="workspace" aria-label="Knowledge graph">
+            <div class="graph-toolbar">
+                <form id="root-form">
+                    <label for="root">Root</label>
+                    <input id="root" value="Fido" list="root-options" autocomplete="off" required>
+                    <datalist id="root-options"></datalist>
+                    <button id="load-root">Show</button>
+                </form>
+                <button id="fit" type="button">Fit view</button>
+                <button id="reset-content" type="button" title="Reset demo content and return to the first step">Reset
+                Content</button>
+                <button id="help" type="button" aria-haspopup="dialog" aria-label="Graph help">
+                    <img src="help-icon.svg" width="20" height="20" alt="" aria-hidden="true" style="display:block">
+                </button>
+            </div>
+            <div class="canvas">
+            <div id="graph" aria-label="Interactive knowledge graph">
+            </div>
+            <div id="selection" role="status" aria-live="polite">
+            </div>
+            </div>
+            <div class="graph-key" aria-label="Node color key">
+                <span><i class="gold"></i>Root</span><span><i class="blue"></i>Thought</span>
+                <span><i class="green"></i>Expanded</span>
+                <span><i class="purple"></i>Relationship</span>
+                <small id="counts"></small>
+            </div>
+        </section>
+    </main>
+    <dialog id="help-box" aria-labelledby="help-title"><p id="inactivity-note"></p></dialog>
+    <p id="sandbox-status" role="status"></p>
+    <select id="demo-select" hidden>
+    <option value="__choose">Choose</option>
+    <option value="">Standard UKS</option>
+    </select>
+    <script src="external/3d-force-graph-1.80.1.min.js"></script>
+    <script src="external/dockview-core-8.9.0.min.js"></script>
+
+    <script type="module">
+        import { startExperiment } from './experiments.js?v=20261205-lab5';
+
+        // The programs (FollowWord, Alphabetize) and their data are in lab5-algorithms.txt,
+        // imported into a new sandbox (seedText below).
+        const pointerButtons = {
+            component: 'instruction-buttons', id: 'pointer', variable: 'a1',
+            instructions: [
+                { caption: 'Point at the first letter — [a1 → REF.! → @.^cat spelled]', instruction: 'pointAtFirstLetter' },
+                { caption: 'Move to the next letter — [a1 → REF.! → @.^a1 REF NXT]', instruction: 'movePointer' }
+            ]
+        };
+
+        const steps = [
+            {
+                title: 'Asking and Telling',
+                inheritChoices: false,
+                choices: [{
+                    component: 'action-buttons', id: 'fido', graph: { thoughts: ['Fido'] },
+                    actions: [
+                        { caption: 'Fido is a dog — [Fido → is-a.! → dog]', action: '[Fido->is-a.!->dog]' },
+                        { caption: 'Fido is brown — [Fido → is.! → brown]', action: '[Fido->is.!->brown]' },
+                        { caption: 'What is Fido? — [Fido → is-a.? → ??]', action: '[Fido->is-a.?->??]' },
+                        { caption: 'What is Fido like? — [Fido → is.? → ??]', action: '[Fido->is.?->??]' },
+                        { caption: 'Is Fido a dog? — [Fido → is-a.? → dog]', action: '[Fido->is-a.?->dog]' },
+                        { caption: 'Is Fido a cat? — [Fido → is-a.? → cat]', action: '[Fido->is-a.?->cat]' }
+                    ]
+                }],
+                removeChoices: ['attribute-editor'],
+                copy: `
+                    In earlier labs, a Relationship was a fact to store. A Relationship can also be an action: an
+                    order to carry out or a question to ask. Its relationship type tells which: <em>.!</em> means
+                    "make this so" and <em>.?</em> means "is this so?"
+                    <p>Click <strong>Fido is a dog</strong> to begin.</p>
+                `,
+                try: `
+                    <ol>
+                        <li>Click <strong>Fido is a dog</strong> and <strong>Fido is brown</strong>. The
+                            <em>.!</em> actions write ordinary Relationships, which appear in the graph.</li>
+                        <li>Click <strong>What is Fido?</strong> The wildcard <em>??</em> matches anything, so the
+                            answer is every Relationship of that type: Fido is a dog.</li>
+                        <li>Ask <strong>What is Fido like?</strong> in the same way.</li>
+                        <li>Ask <strong>Is Fido a dog?</strong> With no wildcard the question has a yes-or-no answer:
+                            the matching Relationship, or none.</li>
+                        <li>Ask <strong>Is Fido a cat?</strong> No answer means the UKS doesn't know that Fido is a
+                            cat. As in Lab 4, not knowing is different from knowing that he isn't.</li>
+                    </ol>
+                    <p>An action is itself a Thought. Stored in the UKS, it can be carried out later, again and
+                    again. Algorithms are built from stored actions like these.</p>
+                `
+            },
+            {
+                title: 'A Pointer by Hand',
+                inheritChoices: false,
+                choices: [{ ...pointerButtons, graph: { thoughts: ['a1', 'cat'] } }],
+                removeChoices: ['attribute-editor'],
+                copy: `
+                    A variable is a Thought that points at something with an exclusive <em>REF</em> link. Here the
+                    variable <em>a1</em> will point at one letter of the word <em>cat</em> at a time. The <em>@</em>
+                    operator says where to point: <em>@.^a1 REF NXT</em> is a path, read as "start at a1, follow its
+                    REF link, then follow NXT".
+                    <p>Click <strong>Point at the first letter</strong>.</p>
+                `,
+                try: `
+                    <ol>
+                        <li>Click <strong>Point at the first letter</strong>. The path <em>@.^cat spelled</em> starts
+                            at cat and follows its spelling to the first element, the one holding C.</li>
+                        <li>Find <em>a1 → REF</em> in the graph. A sequence element is shown with the letters from it
+                            to the end, so <em>^c:C c:A c:T</em> is the element holding C.</li>
+                        <li>Click <strong>Move to the next letter</strong>. The path finds the element after the one a1
+                            points at, and REF moves there. Because REF is exclusive, the old link is replaced.</li>
+                        <li>Move again to reach T. Then click once more: there is no next element, so the path leads
+                            nowhere and nothing changes.</li>
+                    </ol>
+                    <p>These two buttons are stored instructions, executed one at a time. To walk a whole word without
+                    help, something must decide each time whether to move on or to stop.</p>
+                `
+            },
+            {
+                title: 'Deciding What to Do: the Context Block',
+                inheritChoices: false,
+                choices: [
+                    { ...pointerButtons, graph: { thoughts: ['FollowWord_Responses', 'a1'] } },
+                    { component: 'context-cases', block: 'FollowWord_Responses' }
+                ],
+                removeChoices: ['attribute-editor'],
+                copy: `
+                    A context block makes the decision. Its children are cases. Each case has tests, which are
+                    yes-or-no questions with weights, and a response: what to do if it is chosen. The case whose tests
+                    score highest runs.
+                    <p>Click <strong>Point at the first letter</strong> and compare the scores.</p>
+                `,
+                try: `
+                    <ol>
+                        <li>Point at the first letter. <em>cFollowContinue</em> asks whether a1's letter has a next
+                            element (<em>NXT.? → ??</em>). It does, so the case scores 1 and is chosen.</li>
+                        <li><em>cFollowDone</em> asks the same question with weight −1, and adds a test that always
+                            holds: a1's letter is the same as itself. While there is a next letter, it scores 0.</li>
+                        <li>Move to the last letter. Now the next-letter test fails: Continue scores 0, Done scores 1,
+                            and the choice changes.</li>
+                        <li>Look for the block and its cases in the graph. They are Thoughts like any others.</li>
+                    </ol>
+                    <p>The UKS can't test that something is missing, so "at the end" is written as "something that is
+                    always true, minus there being a next letter". On a tie, the first case wins.</p>
+                `
+            },
+            {
+                title: 'A Program: the Instruction Block',
+                inheritChoices: false,
+                choices: [{ component: 'runner-controls', task: 'FollowWord', intervalMs: 800,
+                    graph: { thoughts: ['FollowWord', 'a1'] } }],
+                removeChoices: ['attribute-editor'],
+                copy: `
+                    An instruction block is a sequence of steps: the Task <em>FollowWord</em> has a
+                    <em>steps</em> link to its first step. Its steps point at the first letter, then go to the context
+                    block. The block's Continue response is another instruction block: move to the next letter, then
+                    the context block again.
+                    <p>Click <strong>Single step</strong> to begin.</p>
+                `,
+                try: `
+                    <ol>
+                        <li>Click <strong>Single step</strong> repeatedly. Each click runs a wave: everything that
+                            fired since the last wave executes, and what it fires waits for the next.</li>
+                        <li>There is no program counter. A step that executes fires its instruction and its next
+                            step, and those execute in the next wave. The highlighted node is the step executed
+                            last.</li>
+                        <li>Watch <em>a1 → REF</em> in the graph move along cat.</li>
+                        <li>Click <strong>Start over</strong>, then <strong>Run in slow motion</strong>. The program
+                            stops by itself at the last letter, when the context block chooses Done: a wave with
+                            nothing to execute ends the run.</li>
+                    </ol>
+                    <p>Experiments 2 and 3 did by hand what this program does: the same instructions and the same
+                    context block, now firing one another.</p>
+                `
+            },
+            {
+                title: 'Which Word Comes First?',
+                inheritChoices: false,
+                clearGraph: true,
+                choices: [
+                    { component: 'word-order', task: 'Alphabetize', words: ['cat', 'car', 'cart', 'apple', 'zebra'] },
+                    { component: 'program-source', file: 'lab5-algorithms.txt', from: '# Alphabetize' }
+                ],
+                removeChoices: ['attribute-editor'],
+                copy: `
+                    A longer program decides which of two words comes first in alphabetical order. Its pieces are
+                    the same as before: variables, paths, context blocks and instruction blocks.
+                    <p>Choose two words and click <strong>Which comes first?</strong></p>
+                `,
+                try: `
+                    <ol>
+                        <li>Compare <strong>zebra</strong> and <strong>apple</strong>, then the same words in the
+                            other order.</li>
+                        <li>Try <strong>car</strong> and <strong>cart</strong>. Their letters agree until car runs
+                            out, so a different case of the context block decides.</li>
+                        <li>Try a word with itself.</li>
+                        <li>Click <strong>Show the program</strong>. The program walks both words together
+                            (<em>cWords</em>). At the first pair of different letters, it walks the alphabet from A
+                            (<em>cLetters</em>): whichever word's letter it reaches first comes first.</li>
+                    </ol>
+                    <p>The answer is written as a Relationship: <em>[zebra → GT → apple]</em> says zebra comes after
+                    apple. The program is stored as Thoughts, so another program could read it, or change it.</p>
+                `
+            }
+        ];
+
+        await startExperiment({
+            facts: [], steps,
+            seedText: [{ thought: 'FollowWord', file: 'lab5-algorithms.txt' }],
+            // Starting panel layout (lab-dock.js). These are the defaults, stated so they can be changed.
+            // Panels: experiment, actions, tryThis, graph. Each row is [panel, share of the column's height];
+            // the last row takes the rest. [['experiment', 'tryThis'], 0.5] stacks panels as tabs.
+            // A panel left out starts closed (the Panels menu reopens it).
+            layout: {
+                leftWidth: 0.30,   // the left column's share of the page width
+                left: [['experiment', 0.20], ['actions', 0.50], ['tryThis']],
+                right: [['graph']]
+            },
+            // First position of the floating windows, measured from a corner of an area.
+            // panel: 'graph' (its drawing area) | 'experiment' | 'actions' | 'tryThis' | 'page' (the browser window);
+            //   a closed or hidden panel falls back to the graph.
+            // corner: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'; x, y: pixels in from that corner.
+            // Readers can drag them; Reset layout puts them back here.
+            windows: {
+                attributeEditor: { panel: 'graph', corner: 'top-left', x: 12, y: 12, width: 600 },
+                graphHelp:       { panel: 'graph', corner: 'top-right', x: 12, y: 12 }
+            }
+        });
+    </script>
+
+</body>
+</html>

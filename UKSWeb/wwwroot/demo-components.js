@@ -1,17 +1,20 @@
 import { createQueryPanel } from './uks-query.js?v=20261203-start';
 import { createSequencePanel } from './uks-sequences.js?v=20261203-float';
+import { createAlgorithmPanel, algorithmNames } from './uks-algorithms.js?v=20261205-lab5';
 
 const queryNames=new Set(['thought-selector','attribute-editor','attribute-choices','attribute-search','attribute-results','candidate-results']);
 const sequenceNames=new Set(['word-input','color-pad','note-keyboard','sequence-input','sequence-actions','sequence-finder','sequence-match','remember-sequence','tune-selector','playback','sequence-library','sequence-results']);
 
 // Components share the page's UKS and graph, but own their controls/results.
 // A page lists component names in steps[].choices. createComponent() below routes
-// query/editor names to uks-query.js and sequence/music names to uks-sequences.js.
+// query/editor names to uks-query.js, sequence/music names to uks-sequences.js and
+// algorithm names (Lab 5) to uks-algorithms.js.
 // Labels and actual control markup are created in those two files, not here.
 export function createDemoComponents({request,graph,perform,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps}) {
   const specs=steps.flatMap(step=>step.choices || []).filter(entry=>entry && typeof entry==='object');
   const queryNeeded=!!query || specs.some(spec=>queryNames.has(spec.component));
   const sequenceNeeded=!!sequence || specs.some(spec=>sequenceNames.has(spec.component));
+  const algorithmsNeeded=specs.some(spec=>algorithmNames.has(spec.component));
   const unique=values=>[...new Set(values.filter(Boolean))];
   const label=fact=>(fact.target.startsWith('"')?JSON.parse(fact.target):fact.target);
   const defaults={root:'Thought',subjects:unique(facts.filter(fact=>fact.sourceFact===undefined).map(fact=>fact.source)),
@@ -50,6 +53,7 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
   const eventGraphViews = new Map();
   const seenEventSequences = new Set();
   const q=queryNeeded?createQueryPanel({request,graph,perform,feedback,onSubject,onStoreChange,placeEditor:windows?.attributeEditor,config:{...defaults,...query},controls:document.createElement('div'),results:queryResults,dialog}):null;
+  const a=algorithmsNeeded?createAlgorithmPanel({request,graph,perform,feedback}):null;
   const s=sequenceNeeded?createSequencePanel({request,graph,perform,feedback,config:{words:[],fragments:[],notes:['C4','D4','E4','F4','G4','A4','B4','C5'],tunes:[],...sequence},controls:document.createElement('div'),results:sequenceResults}):null;
   for(const id of ['#query-controls','#query-results']) {const legacy=document.querySelector(id);if(legacy)legacy.style.display='none';}
   let mode='attributes',active=new Set(),mounted=[];
@@ -58,6 +62,7 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
       mode=next || 'attributes';active=new Set();mounted=[];
       q?.showStep(['attributes','candidates','exceptions'].includes(mode)?mode:'attributes');
       s?.showStep(['spelling','letters','colors','music'].includes(mode)?mode:'spelling');
+      a?.showStep();
     },
     createComponent(spec) {
       const host=document.createElement('div');host.className='demo-component';
@@ -164,7 +169,7 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
         active.add({ activate: refresh, refresh });
         return host;
       }
-      let panel=queryNames.has(spec.component)?q:sequenceNames.has(spec.component)?s:null;
+      let panel=queryNames.has(spec.component)?q:sequenceNames.has(spec.component)?s:algorithmNames.has(spec.component)?a:null;
       if(spec.component==='results')panel=['spelling','letters','colors','music'].includes(mode)?s:q;
       if(!panel)throw new Error(`Unknown or unconfigured demo component: ${spec.component}`);
       const node=panel.createComponent(spec);
@@ -184,7 +189,7 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
     async activate(){for(const panel of active)await panel.activate();return false;},
     async refresh(options={}){for(const panel of active)await panel.refresh(options);},
     setBusy(busy){
-      q?.setBusy(busy);s?.setBusy(busy);
+      q?.setBusy(busy);s?.setBusy(busy);a?.setBusy(busy);
       for(const host of mounted)for(const node of host.querySelectorAll('button,input,select')) {
         const unavailable=busy || node.dataset.unavailable==='true';if(node.disabled!==unavailable)node.disabled=unavailable;
       }

@@ -1,7 +1,7 @@
 import { sandbox, request } from './sandbox.js?v=20261105-resume';
-import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261203-panel2';
+import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261205-spin';
 import { dockLab } from './lab-dock.js?v=20261203-panel2';
-import { createDemoComponents } from './demo-components.js?v=20261203-start';
+import { createDemoComponents } from './demo-components.js?v=20261205-lab5';
 
 // Common guided-demo engine. A page supplies facts, steps, and its HTML layout.
 // No chapter-specific content, graph rendering, or expansion state lives here.
@@ -17,7 +17,8 @@ export async function startExperiment({
   layout,
   windows,
   seedIfMissing,
-  seedGroups = []
+  seedGroups = [],
+  seedText = []
 }) {
   const $ = selector => document.querySelector(selector);
   // Panels first, so the graph is created in its final container.
@@ -456,6 +457,18 @@ export async function startExperiment({
       catch (error) {
         if (error.status !== 404 || error.code === 'sandbox_unavailable') throw error;
         for (const index of group.facts) await addFact(index);
+      }
+    }
+    // seedText: [{ thought, file }] imports a UKS text file from wwwroot when its Thought is missing.
+    for (const seed of seedText) {
+      try { await graph.readThought(seed.thought); }
+      catch (error) {
+        if (error.status !== 404 || error.code === 'sandbox_unavailable') throw error;
+        const response = await fetch(seed.file, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`Could not load ${seed.file}.`);
+        // === WEB SERVICE: POST /api/text-import — merge the lab's knowledge file into the sandbox. ===
+        await request('/api/text-import', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: await response.text() }) });
       }
     }
     queryPanel = createDemoComponents({request,graph,perform:run,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps});

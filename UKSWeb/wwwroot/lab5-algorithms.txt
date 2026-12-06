@@ -1,0 +1,107 @@
+# Lab 5: algorithms made of Thoughts. Excerpted from Algorithm.xml: FollowWord (FollowSequence,
+# walking a word instead of the alphabet) and Alphabetize (GetInputParameters inlined).
+# Load after CreateInitialStructure and EnsureAlgorithmStructure (REF exclusive, @ followPath, same isEqual).
+#
+# An instruction is a labeled TYPE.! link; a Task's steps are a sequence of instruction labels and
+# blocks. A path such as @.^a1 REF NXT starts at a1 and follows REF, then NXT.
+# A context block is a Thought whose children are cases: each case has weighted tests (TYPE.? links)
+# and a response; the case scoring highest (above 0) runs. First case wins a tie, so order matters.
+# "End of sequence" = an always-true test (x same x) minus "has a next element".
+
+# Data
+[alphabet->order->^a b c d e f g h i j k l m n o p q r s t u v w x y z]
+[cat->spelled->^c a t]
+[car->spelled->^c a r]
+[cart->spelled->^c a r t]
+[apple->spelled->^a p p l e]
+[zebra->spelled->^z e b r a]
+[a1->is-a->variable]
+[p1->is-a->variable]
+[p2->is-a->variable]
+[param1->is-a->variable]
+[param2->is-a->variable]
+
+# FollowWord: point at the first letter of cat, then let the context block decide each time.
+[FollowWord->is-a->Task]
+pointAtFirstLetter [a1->REF.!->@.^cat spelled]
+[FollowWord->steps->^pointAtFirstLetter FollowWord_Responses]
+[FollowWord_Responses->is-a->FollowWord]
+[FollowWord_Continue->is-a->FollowWord]
+[FollowWord_Done->is-a->FollowWord]
+movePointer [a1->REF.!->@.^a1 REF NXT]
+[FollowWord_Continue->steps->^movePointer FollowWord_Responses]
+[cFollowContinue->is-a->FollowWord_Responses]
+[cFollowContinue->has->[@.^a1 REF->NXT.?->??]]
+[cFollowContinue->response->FollowWord_Continue]
+[cFollowDone->is-a->FollowWord_Responses]
+[cFollowDone->has->[@.^a1 REF->NXT.?->??]] -1
+[cFollowDone->has->[@.^a1 REF->same.?->@.^a1 REF]]
+[cFollowDone->response->FollowWord_Done]
+
+# Alphabetize: which of the words in param1 and param2 comes first. Writes [first GT second] when
+# second comes first, [first EQ second] when they are the same.
+[Alphabetize->is-a->Task]
+p1AtWord1 [p1->REF.!->@.^param1 REF spelled]
+p2AtWord2 [p2->REF.!->@.^param2 REF spelled]
+[Alphabetize->steps->^p1AtWord1 p2AtWord2 cWords]
+
+# cWords: compare the words letter by letter.
+[cWords->is-a->Alphabetize]
+[advanceWordLetters->is-a->Alphabetize]
+[w1First->is-a->Alphabetize]
+[w2First->is-a->Alphabetize]
+[wordsEqual->is-a->Alphabetize]
+[compare2Letters->is-a->Alphabetize]
+[cWordsContinue->is-a->cWords]
+[cWordsContinue->has->[@.^p1 REF VLU->same.?->@.^p2 REF VLU]]
+[cWordsContinue->has->[@.^p1 REF->NXT.?->??]]
+[cWordsContinue->has->[@.^p2 REF->NXT.?->??]]
+[cWordsContinue->response->advanceWordLetters]
+[cWordsP1Ends->is-a->cWords]
+[cWordsP1Ends->has->[@.^p1 REF VLU->same.?->@.^p2 REF VLU]]
+[cWordsP1Ends->has->[@.^p1 REF->NXT.?->??]] -1
+[cWordsP1Ends->has->[@.^p2 REF->NXT.?->??]]
+[cWordsP1Ends->has->[@.^p1 REF->same.?->@.^p1 REF]]
+[cWordsP1Ends->response->w1First]
+[cWordsP2Ends->is-a->cWords]
+[cWordsP2Ends->has->[@.^p1 REF VLU->same.?->@.^p2 REF VLU]]
+[cWordsP2Ends->has->[@.^p1 REF->NXT.?->??]]
+[cWordsP2Ends->has->[@.^p2 REF->NXT.?->??]] -1
+[cWordsP2Ends->has->[@.^p2 REF->same.?->@.^p2 REF]]
+[cWordsP2Ends->response->w2First]
+[cWordsBothEnd->is-a->cWords]
+[cWordsBothEnd->has->[@.^p1 REF VLU->same.?->@.^p2 REF VLU]]
+[cWordsBothEnd->has->[@.^p1 REF->NXT.?->??]] -1
+[cWordsBothEnd->has->[@.^p2 REF->NXT.?->??]] -1
+[cWordsBothEnd->has->[@.^p1 REF->same.?->@.^p1 REF]]
+[cWordsBothEnd->has->[@.^p2 REF->same.?->@.^p2 REF]]
+[cWordsBothEnd->response->wordsEqual]
+[cDifferent->is-a->cWords]
+[cDifferent->has->[@.^p1 REF VLU->same.not.?->@.^p2 REF VLU]] 3
+[cDifferent->response->compare2Letters]
+
+advanceP1 [p1->REF.!->@.^p1 REF NXT]
+advanceP2 [p2->REF.!->@.^p2 REF NXT]
+[advanceWordLetters->steps->^advanceP1 advanceP2 cWords]
+word2AfterWord1 [@.^param2 REF->GT.!->@.^param1 REF]
+[w1First->steps->^word2AfterWord1]
+word1AfterWord2 [@.^param1 REF->GT.!->@.^param2 REF]
+[w2First->steps->^word1AfterWord2]
+wordsAreEqual [@.^param1 REF->EQ.!->@.^param2 REF]
+[wordsEqual->steps->^wordsAreEqual]
+
+# compare2Letters: walk the alphabet until it reaches one of the two letters.
+[cLetters->is-a->Alphabetize]
+[advanceLetter->is-a->Alphabetize]
+pointAtA [a1->REF.!->@.^alphabet order]
+[compare2Letters->steps->^pointAtA cLetters]
+[cLettersP1First->is-a->cLetters]
+[cLettersP1First->has->[@.^a1 REF VLU->same.?->@.^p1 REF VLU]]
+[cLettersP1First->response->w1First]
+[cLettersP2First->is-a->cLetters]
+[cLettersP2First->has->[@.^a1 REF VLU->same.?->@.^p2 REF VLU]]
+[cLettersP2First->response->w2First]
+[cLettersContinue->is-a->cLetters]
+[cLettersContinue->has->[@.^a1 REF->NXT.?->??]]
+[cLettersContinue->response->advanceLetter]
+[advanceLetter->steps->^movePointer cLetters]
