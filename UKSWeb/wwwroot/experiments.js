@@ -22,14 +22,21 @@ export async function startExperiment({
 }) {
   const $ = selector => document.querySelector(selector);
   // Panels first, so the graph is created in its final container.
-  dockLab(layout);
+  // The Thought Manager is a floating window, listed in the Panels menu too so
+  // it can be opened in any step.
+  dockLab(layout, [{
+    title: 'Thought Manager',
+    isOpen: () => !!$('#attribute-box')?.open,
+    open: () => queryPanel?.openEditor(),
+    close: () => $('#attribute-box')?.close()
+  }]);
   const created = new Map();
   const completed = new Set();
   const resolvedFacts = new Map();
 
-  // Give every step access to the Attribute Editor, including steps that reset
+  // Give every step access to the Thought Manager, including steps that reset
   // the choice list. Keep an explicitly placed editor where the author put it.
-  const editor = { component: 'attribute-editor', label: 'Manage Attributes…' };
+  const editor = { component: 'attribute-editor', label: 'Thought Manager…' };
   const steps = labSteps.map(step => {
     const choices = step.choices || [];
     return choices.some(choice => choice?.component === editor.component)
@@ -303,7 +310,7 @@ export async function startExperiment({
     });
   }
   const onSubject = () => { inspect(); feedback(''); showStep(); };
-  // Manage Attributes changed the UKS: preset buttons show it at once
+  // Thought Manager changed the UKS: preset buttons show it at once
   // (Add becomes Delete), not at the next automatic refresh.
   const onStoreChange = async () => { await synchronize(); showStep(); };
   async function run(action) {
@@ -367,9 +374,10 @@ export async function startExperiment({
     for (let index = 0; index < facts.length; index++) await resolve(index);
     created.clear(); for (const [index, { link }] of found) created.set(index, link.id);
     await graph.refresh({ automatic });
-    // A step with a fresh UKS keeps the graph focused on its visible presets.
+    // A step with a fresh UKS keeps the graph focused on its visible presets,
+    // plus any setup facts it names in graphFacts (e.g. to connect them).
     const current = steps[step];
-    const seeds = [...found].filter(([index]) => !current.freshUKS || current.choices.includes(index))
+    const seeds = [...found].filter(([index]) => !current.freshUKS || current.choices.includes(index) || current.graphFacts?.includes(index))
       .map(([, { data, link }]) => selectRelationship(data, link));
     // Keep the focused event sequence when a location preset records a move.
     const { expandRoots, showSequenceValues } = graph.getState();
@@ -503,7 +511,7 @@ export async function startExperiment({
   window.addEventListener('pagehide',saveState);
   // Native select menus close when their controls are disabled/recreated.
   // Poll quietly and defer updates while the user is choosing or editing.
-  // Floating windows (Manage Attributes, help) are not modal and don't pause it.
+  // Floating windows (Thought Manager, help) are not modal and don't pause it.
   const interacting = () => document.activeElement?.matches('select,input,textarea');
   let needsStepRender = false;
   const timer = setInterval(async () => {

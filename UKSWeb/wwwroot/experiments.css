@@ -233,7 +233,7 @@ dialog li { margin: 10px 0; }
 
 .demo-component[data-component="attribute-editor"] > button { width: 100%; }
 
-/* Attribute editor: consistent fields and equally sized row actions. */
+/* Thought Manager: consistent fields and equally sized row actions. */
 #attribute-box > .attribute-field { margin: 14px 0; }
 #attribute-box .attribute-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 #attribute-box .attribute-dialog-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px; gap: 10px; align-items: end; }
@@ -259,7 +259,7 @@ dialog li { margin: 10px 0; }
    long candidate list can be scrolled past to reach later selectors/results. */
 #attribute-box .attribute-field [hidden] { display: none; }
 
-/* Manage Attributes introduction: prompt on the left, menu/text toggle on the right.
+/* Thought Manager introduction: prompt on the left, menu/text toggle on the right.
    Action messages appear at the bottom so they cannot stretch this row. */
 #attribute-box .attribute-intro { display: flex; align-items: center; gap: 10px; margin: 10px 0 14px; }
 #attribute-box .attribute-intro .query-note { flex: 1; min-width: 0; margin: 0; }
@@ -428,7 +428,7 @@ body.docked { overflow: hidden; }
 .dock-maximize[hidden] { display: none; }
 @media (hover: none) { .dock-maximize { opacity: .8; } }
 
-/* Floating windows (floating-window.js): Manage Attributes and help are
+/* Floating windows (floating-window.js): Thought Manager and help are
    non-modal dialogs placed with left/top and dragged by their heading. */
 dialog.floating-window { position: fixed; margin: 0; right: auto; bottom: auto; box-shadow: 0 14px 40px rgba(0, 0, 0, .55); }
 dialog.floating-window .help-heading { cursor: move; touch-action: none; user-select: none; }
@@ -455,3 +455,4 @@ dialog.floating-window .help-heading { cursor: move; touch-action: none; user-se
 .component-results section.chosen-case { border-left: 3px solid var(--blue); padding-left: 8px; }
 .program-source pre { white-space: pre; overflow: auto; max-height: 50vh; margin: 8px 0 0; padding: 8px;
   font-size: 11px; line-height: 1.35; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.docked .panels-menu .window-item { border-top: 1px solid var(--border); border-radius: 0 0 5px 5px; margin-top: 4px; padding-top: 8px; }

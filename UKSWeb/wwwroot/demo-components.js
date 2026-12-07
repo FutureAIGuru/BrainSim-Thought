@@ -25,7 +25,7 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
     const node=document.createElement('div');node.className='component-results';node.setAttribute('role','region');node.setAttribute('aria-label',name);node.tabIndex=0;return node;
   }
   let dialog=document.querySelector('#attribute-box');
-  if(queryNeeded && !dialog){dialog=document.createElement('dialog');dialog.id='attribute-box';dialog.setAttribute('aria-label','Manage Attributes');document.body.append(dialog);}
+  if(queryNeeded && !dialog){dialog=document.createElement('dialog');dialog.id='attribute-box';dialog.setAttribute('aria-label','Thought Manager');document.body.append(dialog);}
   const queryResults=results('Attribute results'),sequenceResults=results('Sequence results');
   const openDisclosures = new Set();
   function addDisclosure(host, key, label, output, onOpen) {
@@ -58,6 +58,8 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
   for(const id of ['#query-controls','#query-results']) {const legacy=document.querySelector(id);if(legacy)legacy.style.display='none';}
   let mode='attributes',active=new Set(),mounted=[];
   return {
+    // The Thought Manager window, also opened from the Panels menu.
+    openEditor() { q?.openEditor(); },
     showStep(next) {
       mode=next || 'attributes';active=new Set();mounted=[];
       q?.showStep(['attributes','candidates','exceptions'].includes(mode)?mode:'attributes');

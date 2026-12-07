@@ -3,7 +3,7 @@ import { showFloating, placeFrom } from './floating-window.js?v=20261203-panel2'
 import { createComboBox } from './combo-box.js?v=20261203-combo';
 // Navigation guide:
 //   render()                 builds Show Attributes / search controls.
-//   openAttributeDialog()    builds Manage Attributes; includes a visual row map.
+//   openAttributeDialog()    builds Thought Manager; includes a visual row map.
 //   execute()                calls UKS queries and fills the result panes.
 //   createComponent()        maps names in a page's choices list to these controls.
 // Visible wording is beside the element creation; dialog placement is in its
@@ -100,7 +100,7 @@ export function createQueryPanel({ request, graph, perform, config, feedback, on
     const paneStream = stream === 'attributes' && mode === 'candidates' && !resultSources.has('attributes') ? 'candidates' : stream;
     const results = resultPanes.get(paneStream), resultSource = resultSources.get(stream);
     let data;
-    // An open Manage Attributes window doesn't pause refreshes (it is not modal);
+    // An open Thought Manager window doesn't pause refreshes (it is not modal);
     // a focused menu or field does, so a refresh can't close it under the user.
     const paused = () => automatic && document.activeElement?.matches('select,input,textarea');
     if (paused()) return false;
@@ -234,12 +234,12 @@ export function createQueryPanel({ request, graph, perform, config, feedback, on
       };
       parts.set('thought-selector',choice.field);controls.append(choice.field);
     }
-    const add = element('button','Manage Attributes…'); add.type = 'button';
+    const add = element('button','Thought Manager…'); add.type = 'button';
     add.onclick = () => openAttributeDialog();parts.set('attribute-editor',add); controls.append(add);
   }
-  // MANAGE ATTRIBUTES DIALOG
+  // THOUGHT MANAGER DIALOG
   // Visual order (assembled near the end of this function):
-  //   Manage Attributes                              [?]  [close]
+  //   Thought Manager                              [?]  [close]
   //   Add/delete prompt
   //   Source Thought   Relationship type   Target            [Add]
   //   Existing direct attribute                            [Delete]
@@ -269,15 +269,15 @@ export function createQueryPanel({ request, graph, perform, config, feedback, on
     const close = element('button','×'); close.type = 'button'; close.setAttribute('aria-label','Close attribute window'); close.onclick = () => dialog.close();
     const help = element('button'); help.type = 'button';
     // Shared question-circle artwork, also used by graph Help.
-    help.innerHTML = '<img src="help-icon.svg" width="20" height="20" alt="" aria-hidden="true" style="display:block">'; help.title = 'Attribute editor help';
-    help.setAttribute('aria-label','Attribute editor help'); help.setAttribute('aria-haspopup','dialog');
+    help.innerHTML = '<img src="help-icon.svg" width="20" height="20" alt="" aria-hidden="true" style="display:block">'; help.title = 'Thought Manager help';
+    help.setAttribute('aria-label','Thought Manager help'); help.setAttribute('aria-haspopup','dialog');
     help.onclick = () => {
       let helpDialog = document.querySelector('#attribute-help-box');
       if (!helpDialog) {
         helpDialog = element('dialog'); helpDialog.id = 'attribute-help-box';
-        helpDialog.setAttribute('aria-label','Attribute editor help'); document.body.append(helpDialog);
+        helpDialog.setAttribute('aria-label','Thought Manager help'); document.body.append(helpDialog);
       }
-      // ATTRIBUTE EDITOR HELP CONTENT: editable HTML, in visible reading order.
+      // THOUGHT MANAGER HELP CONTENT: editable HTML, in visible reading order.
       // All examples are sent to the existing server parser when Add is pressed.
       helpDialog.innerHTML = `
         <div class="help-heading">
@@ -345,7 +345,7 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
     };
     const headingActions = element('div', undefined, 'attribute-heading-actions');
     headingActions.append(help,close);
-    title.append(element('h2','Manage Attributes'),headingActions);
+    title.append(element('h2','Thought Manager'),headingActions);
     // The introduction stays fixed; action feedback has its own line below the fields.
     const prompt = element('p','Add an attribute or delete a direct relationship.','query-note');
     const introduction = element('div', undefined, 'attribute-intro');
@@ -463,6 +463,7 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
     if (!attributes.some(item => key(item) === key(attribute))) attributes.push(attribute);
   }
   return {
+    openEditor: openAttributeDialog,
     createComponent(spec) {
       const name=spec.component;
       if(['attribute-results','candidate-results','results'].includes(name)) {

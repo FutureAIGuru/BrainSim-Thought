@@ -290,7 +290,7 @@ Open `/lab2.html` for the second guided demo, or `/demo-frame.html?lab=2` to tes
 `GET /api/attributes?label=Fido&session=<key>` calls `GetAttributes` and returns effective relationships with inheritance depth/category. These are query values, not stored Relationship handles. `GET /api/candidates?root=animal&types=has&targets=fur&types=is&targets=brown&session=<key>` accepts up to 16 attribute pairs, calls `SearchByAttributes`, and returns up to 100 positive-score candidates with graph handles and effective match counts. The graph displays the first 32 together; individual candidates can be inspected. Query patterns are temporary unlabeled Thoughts, detached in a `finally` block. All query calls use the sandbox lock; no underlying UKS changes are required.
 
 
-Query-demo results now live in the wider left column. Thought selection loads attributes immediately; it needs no submit button. Manage attributes lists direct relationships using the existing children endpoint and deletes the chosen stored handle through the relationship endpoint. Inherited results are managed at their originating Thought.
+Query-demo results now live in the wider left column. Thought selection loads attributes immediately; it needs no submit button. The Thought Manager lists direct relationships using the existing children endpoint and deletes the chosen stored handle through the relationship endpoint. Inherited results are managed at their originating Thought.
 
 Attribute responses include `evidenceLinkIds` and `evidenceThoughtIds`. They come from `UKS.GetEvidence`: the inheritable links from the source up to the Thought that stores the attribute, nearest first, then the stored attribute. `depth` is the number of inheritance links in that evidence, not a candidate search score. If a computed result has no matching stored support, its evidence arrays are empty. The evidence is supporting stored links, not an internal search execution trace. Candidate responses include the effective attributes matching their search criteria with the same evidence metadata. The shared graph controller's `setEvidence(attributes, {fit, automatic})` displays and highlights those stored links in orange, including structural connectors if a highlighted Relationship is expanded. Clicking an attribute focuses its support; polling refreshes the selected explanation without refitting the camera.
 
@@ -298,7 +298,7 @@ Attribute responses include `evidenceLinkIds` and `evidenceThoughtIds`. They com
 Background refresh pauses while a select/input is focused or any dialog is open; polling no longer disables controls. The attribute dialog opens beside the left edge of the graph and is clamped to the viewport. Experiment instructions follow query results immediately above navigation. Supporting relationships change color to orange without changing line/arrow size. Emphasis expires after two seconds; automatic polling updates evidence without renewing the timeout. The supporting graph remains visible after its colors return to normal.
 
 
-The query demo opens with no selected Thought or results. The exception step uses the same selector as attribute lookup and shows only the selected Thought's effective attributes. Its suggested add/remove relationships are filtered to that Thought: Tripper's leg count/barking exceptions and robot-dog's food/fur exceptions. `robot-dog is-a dog` is a baseline fact; explicit negative properties are optional. Adding an exception removes the inherited default from effective results; removing it restores the default. Existing sandboxes missing robot-dog receive only its baseline membership via the configurable `seedGroups` bootstrap, without resetting prior edits. Manage attributes places Add and Delete to the right of their dropdown rows.
+The query demo opens with no selected Thought or results. The exception step uses the same selector as attribute lookup and shows only the selected Thought's effective attributes. Its suggested add/remove relationships are filtered to that Thought: Tripper's leg count/barking exceptions and robot-dog's food/fur exceptions. `robot-dog is-a dog` is a baseline fact; explicit negative properties are optional. Adding an exception removes the inherited default from effective results; removing it restores the default. Existing sandboxes missing robot-dog receive only its baseline membership via the configurable `seedGroups` bootstrap, without resetting prior edits. The Thought Manager places Add and Delete to the right of their dropdown rows.
 
 
 ## Algorithms lab (Lab 5)
@@ -368,7 +368,7 @@ To start a step with an empty graph view, set `clearGraph: true` on it. Entering
 
 ### Composing a step's content
 
-A step's `choices` array accepts fact indices and reusable component entries in display order. All controls and results live in the scrollable action area; Try This remains below it. Experiment 1's fifth step now includes a Thought selector, attribute editor, and attribute results. Experiments 2 and 3 use the same component mechanism.
+A step's `choices` array accepts fact indices and reusable component entries in display order. All controls and results live in the scrollable action area; Try This remains below it. Experiment 1's fifth step now includes a Thought selector, Thought Manager, and attribute results. Experiments 2 and 3 use the same component mechanism.
 
 ```js
 {
@@ -377,13 +377,13 @@ A step's `choices` array accepts fact indices and reusable component entries in 
   choices: [
     14, 15,
     { component: 'thought-selector', id: 'subject' },
-    { component: 'attribute-editor', label: 'Manage attributes…' },
+    { component: 'attribute-editor', label: 'Thought Manager…' },
     { component: 'attribute-results', source: 'subject', height: '12rem' }
   ]
 }
 ```
 
-`demo-components.js` mounts the components; `uks-query.js` and `uks-sequences.js` own their behavior and state. The experiment HTML supplies facts, steps, selectable vocabulary (`query`), words, and tunes (`sequence`). For an attribute editor without a `query` configuration, vocabulary defaults to the page's facts. Supply `query.subjects`, `query.types`, and `query.targets` to offer additional selections.
+`demo-components.js` mounts the components; `uks-query.js` and `uks-sequences.js` own their behavior and state. The experiment HTML supplies facts, steps, selectable vocabulary (`query`), words, and tunes (`sequence`). For a Thought Manager without a `query` configuration, vocabulary defaults to the page's facts. Supply `query.subjects`, `query.types`, and `query.targets` to offer additional selections.
 
 | Component | Purpose / step mode |
 | --- | --- |
@@ -409,7 +409,7 @@ Use the step's existing `query: 'attributes' | 'candidates' | 'exceptions'` or `
 Components carry forward like fact choices. An `id` identifies a component across steps; otherwise its component name does. Repeating its ID/name updates it in place. Use `inheritChoices: false` to start fresh, or `removeChoices: [14, 'attribute-editor', 'subject']` to remove selected fact indices, component names, or explicit IDs. These settings affect the offered UI only, never delete UKS data.
 
 
-The Manage Attributes dialog has a **Use menus** checkbox. Checked, Source Thought, Relationship type, and Target offer preset identities without a NEW item. Unchecked, they become text fields sent unchanged to the same `/api/statements` parser as the table page. Examples include `big dog`, `have 3`, a sequence such as `^c a t`, and bracketed nested Relationships or IF/AND expressions. Menu mode quotes noun choices to retain exact identities; text mode leaves parsing to the server. The selected mode is retained in the tab's saved demo state.
+The Thought Manager dialog has a **Use menus** checkbox. Checked, Source Thought, Relationship type, and Target offer preset identities without a NEW item. Unchecked, they become text fields sent unchanged to the same `/api/statements` parser as the table page. Examples include `big dog`, `have 3`, a sequence such as `^c a t`, and bracketed nested Relationships or IF/AND expressions. Menu mode quotes noun choices to retain exact identities; text mode leaves parsing to the server. The selected mode is retained in the tab's saved demo state.
 
 
 Preset facts have a single `target` field. There is no separate `targetLabel`. Quote a literal target in `target` when required by the parser; English wording belongs in `caption`. The statement endpoint returns the actual Relationship and endpoint handles, and the guided engine retains that result to recognize parsed facts and restore their state after refresh.
@@ -421,7 +421,7 @@ Candidate results use compact list rows. Each row shows matched/selected attribu
 Results components default to their natural content height. They do not stretch to fill leftover space or have an internal height cap. The action/content area scrolls the entire ordered choices list, including any candidate results, later Thought selectors, and attribute results. Try This and Back/Next remain outside this scroller.
 
 
-Input shortcuts: choosing a graph root displays it immediately; Enter also commits a typed root or highlighted root suggestion. Enter in the Attribute editor's Target textbox performs Add and leaves the dialog open. Selecting a preset word stores/displays it directly; Enter in the custom Word textbox performs Add. The Show/Add buttons remain available. IME composition Enter does not trigger these shortcuts.
+Input shortcuts: choosing a graph root displays it immediately; Enter also commits a typed root or highlighted root suggestion. Enter in the Thought Manager's Target textbox performs Add and leaves the dialog open. Selecting a preset word stores/displays it directly; Enter in the custom Word textbox performs Add. The Show/Add buttons remain available. IME composition Enter does not trigger these shortcuts.
 
 Graph JavaScript libraries are snapshotted in wwwroot/external and served locally. See [external/README.md](wwwroot/external/README.md) for pinned versions, licenses, download sources, and update instructions. No JavaScript CDN is required; Google Fonts and the WordPress preview logo remain external resources.
 

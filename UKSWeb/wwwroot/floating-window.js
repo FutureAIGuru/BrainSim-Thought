@@ -1,4 +1,4 @@
-// Floating, non-modal windows built from <dialog> elements (Manage Attributes
+// Floating, non-modal windows built from <dialog> elements (Thought Manager
 // and the help windows). The page behind stays usable, so a change made in a
 // window shows in the graph and results at once. A window is dragged by its
 // heading (.help-heading), comes to the front when touched, and closes with

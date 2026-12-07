@@ -38,7 +38,9 @@ const ICON_MAX = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" str
 const ICON_RESTORE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M5.5 5.5V3.8c0-.7.6-1.3 1.3-1.3h5.9c.7 0 1.3.6 1.3 1.3v5.9c0 .7-.6 1.3-1.3 1.3H10.5"/></svg>';
 
 // Returns the Dockview API, or null when the page stays undocked.
-export function dockLab(layout = DEFAULT_LAYOUT) {
+// windows: floating windows the Panels menu also opens and closes, each
+// { title, isOpen(), open(), close() }.
+export function dockLab(layout = DEFAULT_LAYOUT, windows = []) {
   const DV = window['dockview-core'];
   const main = document.querySelector('main'), aside = main?.querySelector('aside');
   const workspace = main?.querySelector('.workspace');
@@ -212,6 +214,14 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
       label.append(box, title);
       return label;
     }));
+    for (const window of windows) {
+      const label = document.createElement('label'), box = document.createElement('input');
+      label.className = 'window-item';
+      box.type = 'checkbox'; box.checked = window.isOpen();
+      box.onchange = () => { if (box.checked) window.open(); else window.close(); closeMenu(); };
+      label.append(box, window.title);
+      menu.append(label);
+    }
     const hint = document.createElement('p');
     hint.className = 'hint'; hint.textContent = 'Closed panels come back here.';
     menu.append(hint);
@@ -219,6 +229,7 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
   function closeMenu() { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); }
   menuButton.onclick = event => {
     event.stopPropagation();
+    if (menu.hidden) renderMenu();  // a floating window may have opened or closed since
     menu.hidden = !menu.hidden;
     menuButton.setAttribute('aria-expanded', String(!menu.hidden));
   };

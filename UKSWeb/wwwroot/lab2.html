@@ -80,7 +80,7 @@
             </div>
         </section>
     </main>
-    <dialog id="attribute-box" aria-label="Manage Attributes"></dialog>
+    <dialog id="attribute-box" aria-label="Thought Manager"></dialog>
     <dialog id="help-box" aria-labelledby="help-title"><p id="inactivity-note"></p></dialog>
     <p id="sandbox-status" role="status"></p>
     <!-- Existing session management is shared with the editor; XML selection is not part of this guided demo. -->
@@ -211,7 +211,7 @@
                 query: 'candidates',
                 inheritChoices: false,
                 choices: [
-                    { component: 'attribute-editor', label: 'Manage Attributes…' },
+                    { component: 'attribute-editor', label: 'Thought Manager…' },
                     { component: 'attribute-search', id: 'search' },
                     { component: 'candidate-results', source: 'search' }
                 ],
@@ -241,7 +241,7 @@
                 query: 'attributes',
                 inheritChoices: false,
                 choices: [
-                    { component: 'attribute-editor', label: 'Manage Attributes…' },
+                    { component: 'attribute-editor', label: 'Thought Manager…' },
                     { component: 'attribute-search', id: 'search' },
                     { component: 'candidate-results', source: 'search' },
                     { component: 'thought-selector', id: 'subject' },
@@ -250,7 +250,7 @@
                 copy: `
                     Build some knowledge of your own. Create a new Thought, make it a member of an existing category,
                     and see what it inherits.
-                    <p>Click <strong>Manage Attributes</strong> to begin.</p>
+                    <p>Click <strong>Thought Manager</strong> to begin.</p>
                 `,
                 try: `
                     <ol>
