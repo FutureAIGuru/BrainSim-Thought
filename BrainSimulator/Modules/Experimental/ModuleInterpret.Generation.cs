@@ -107,7 +107,11 @@ public sealed partial class ModuleInterpret
                     Thought? Bound(Thought value) => bindings.TryGetValue(value, out Thought? bound) ? bound : null;
                     foreach (List<Thought> words in ExpressTemplate(pattern, template, Bound, allowChoices))
                         if (FollowsWordOrder(words) && (lentInflection is null || words.Any(word => ReferenceEquals(InflectionOfForm(word), lentInflection))))
-                            return Format(words);
+                        {
+                            string sentence = Format(words);
+                            templatesSaid.Add((sentence, template));
+                            return sentence;
+                        }
                 }
             }
         return null;
@@ -193,26 +197,31 @@ public sealed partial class ModuleInterpret
             }
             // A phrase class: use a phrase whose own MEANS is the element bound to the concept.
             // A phrase needing free choices is offered only if no phrase can do without them.
-            Thought? articleChoice = asked ? askedArticle : theUKS.Labeled("a");
+            // Another noun: "a" first, else bare; "the" last, for a noun that can take neither (a common
+            // noun not known to be countable, "the barn").
+            Thought?[] articleChoices = asked ? [askedArticle] : [theUKS.Labeled("a"), theUKS.Labeled("the")];
             bool offered = false;
             foreach (bool allowChoices in new[] { false, true })
             {
                 if (offered) break;
-                foreach (Thought phrase in wordClass.Children)
-                {
-                    if (phrase.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement pattern || ContainsItsClass(pattern, wordClass) || ModifiesRelationship(pattern)) continue;
-                    Thought? slot = phrase.LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To;
-                    if (slot is null) continue;
-                    // The question's noun phrase had an article, or had none: say it the same way.
-                    if (asked && HasArticleElement(pattern) != askedArticle is not null) continue;
-                    Thought? Bound(Thought value) => ReferenceEquals(value, slot) ? concept :
-                        articleChoice is not null && IsArticleElement(value) ? articleChoice : null;
-                    foreach (List<Thought> words in ExpressTemplate(pattern, phrase, Bound, allowChoices))
+                foreach (Thought? articleChoice in articleChoices)
+                    foreach (Thought phrase in wordClass.Children)
                     {
-                        offered = true;
-                        yield return words;
+                        if (phrase.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement pattern || ContainsItsClass(pattern, wordClass) || ModifiesRelationship(pattern)) continue;
+                        Thought? slot = phrase.LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To;
+                        if (slot is null) continue;
+                        // The question's noun phrase had an article, or had none: say it the same way.
+                        if (asked && HasArticleElement(pattern) != askedArticle is not null) continue;
+                        // A phrase without an article was offered with the first choice.
+                        if (!ReferenceEquals(articleChoice, articleChoices[0]) && !HasArticleElement(pattern)) continue;
+                        Thought? Bound(Thought value) => ReferenceEquals(value, slot) ? concept :
+                            articleChoice is not null && IsArticleElement(value) ? articleChoice : null;
+                        foreach (List<Thought> words in ExpressTemplate(pattern, phrase, Bound, allowChoices))
+                        {
+                            offered = true;
+                            yield return words;
+                        }
                     }
-                }
             }
         }
     }
@@ -368,7 +377,9 @@ public sealed partial class ModuleInterpret
         return classes;
     }
 
-    private Thought? FirstLetter(Thought word) => (word.GetTargetOfFirstLinkOfType(spelled) as SeqElement)?.VLU;
+    private Thought? FirstLetter(Thought word) => ruleForms.TryGetValue(word, out RuleForm? made)
+        ? theUKS.Labeled(UKS.UKS.GetCharacterLabel(made.Spelling[0]))
+        : (word.GetTargetOfFirstLinkOfType(spelled) as SeqElement)?.VLU;
 
     /// <summary>
     /// A word meaning expresses a concept when it is that concept, or when it is a write action
@@ -427,13 +438,14 @@ public sealed partial class ModuleInterpret
             .Where(filter)
             .OrderBy(Spelling, StringComparer.Ordinal).ToList();
         IEnumerable<Thought> forms = baseWords.SelectMany(word => FormsOf(word, inflection))
-            .Where(form => form.GetTargetOfFirstLinkOfType(spelled) is SeqElement)
+            .Where(form => ruleForms.ContainsKey(form) || form.GetTargetOfFirstLinkOfType(spelled) is SeqElement)
             .OrderBy(Spelling, StringComparer.Ordinal);
         return inflection is null ? baseWords.Concat(forms) : forms;
     }
 
     // A word's text comes from its spelling sequence, not from its label.
     private string Spelling(Thought word) =>
+        ruleForms.TryGetValue(word, out RuleForm? made) ? made.Spelling :
         word.GetTargetOfFirstLinkOfType(spelled) is SeqElement spelling
             ? string.Concat(theUKS.EnumerateSequenceElements(spelling)
                 .Select(letter => letter.VLU.Label[UKS.UKS.CharacterPrefix.Length..])).ToLowerInvariant()
@@ -450,6 +462,7 @@ public sealed partial class ModuleInterpret
         foreach (Thought word in words)
         {
             string spelling = Spelling(word);
+            if (ruleForms.TryGetValue(word, out RuleForm? made) && !rulesSaid.Contains(made)) rulesSaid.Add(made);
             if (previous is not null && spelling.StartsWith('\'') && CliticAdding(word) is Thought clitic)
                 parts[^1] = Written(previous, inflector?.ApplyRules(Spelling(previous), clitic, out _) ?? Spelling(previous) + spelling);
             else parts.Add(Written(word, spelling));
@@ -469,6 +482,13 @@ public sealed partial class ModuleInterpret
     private static string Capitalized(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     private bool formatAsClause;
+
+    // The sentences generation said for the current input's answer, each with the template that said it (for the report).
+    private readonly List<(string Sentence, Thought Template)> templatesSaid = new();
+
+    private string TemplatesSaidReport() => templatesSaid.Count == 0 ? "" : "\n\nAnswer generated by\n" +
+        string.Join("\n", templatesSaid.Distinct().Select(said =>
+            $"{said.Sentence}    {said.Template.Label}    {said.Template.GetTargetOfFirstLinkOfType(hasWords)}"));
 
     /// <summary>A relationship said as a clause of a larger sentence ("Fido is outside"), or null.</summary>
     private string? GenerateClause(Link fact)

@@ -5,7 +5,8 @@ using UKS.Helpers;
 namespace UKS.Tests;
 
 /// <summary>
-/// Inflected forms are stored words linked from their base word ([w:dog->hasPlural->w:dogs]).
+/// Irregular forms are stored words linked from their base word ([w:foot->hasPlural->w:feet]); regular
+/// plurals come from the spelling rules and are never stored (PluralsByRule).
 /// Meanings belong to the base word, singular and present tense; a form carries only its spelling.
 /// A sentence holds the base word, marked with the inflection the form adds.
 /// </summary>
@@ -20,7 +21,9 @@ public class ModuleInterpretInflectionTests
         return (store, module);
     }
 
+    // A template's pattern ([??.noun.baseFormRole->hasPlural.!->...]) is not a word's inflection.
     private static List<Link> InflectionLinks(UKS store) => store.Labeled("word").Descendants
+        .Where(word => !word.HasProperty("isWildcard"))
         .SelectMany(word => word.LinksTo)
         .Where(link => link.LinkType.HasAncestor(store.Labeled("hasInflection"))).ToList();
 
@@ -35,7 +38,7 @@ public class ModuleInterpretInflectionTests
     {
         var (store, _) = FreshInterpreter();
         List<Link> inflections = InflectionLinks(store);
-        Assert.Contains(inflections, link => link.From.Label == "w:dog" && link.To.Label == "w:dogs");
+        Assert.Contains(inflections, link => link.From.Label == "w:foot" && link.To.Label == "w:feet");
         Assert.Contains(inflections, link => link.From.Label == "w:is" && link.To.Label == "w:are");
 
         foreach (Link inflection in inflections)
@@ -44,7 +47,7 @@ public class ModuleInterpretInflectionTests
             Assert.Null(form.GetTargetOfFirstLinkOfType("means"));
             Assert.NotNull(form.GetTargetOfFirstLinkOfType("spelled"));
             Assert.False(form.HasAncestor(store.Labeled("wordType")), $"{form.Label} has a word class of its own.");
-            Assert.NotNull(inflection.From.GetTargetOfFirstLinkOfType("means"));
+            Assert.True(inflection.From.GetTargetOfFirstLinkOfType("means") is not null, $"{inflection.From.Label} has no meaning.");
         }
     }
 
@@ -85,7 +88,7 @@ public class ModuleInterpretInflectionTests
         string output = module.Input("Dogs have tails.");
 
         Assert.Contains("Sentence input: ^w:dog w:has w:tail", output);
-        Assert.Contains("w:dog (countNoun, plural)", output);
+        Assert.Contains("w:dog (countNoun, plural by sDefault)", output);
         Assert.Contains("[dog→has.!→tail]", output);
     }
 
@@ -134,27 +137,165 @@ public class ModuleInterpretInflectionTests
     }
 
     [Fact]
-    public void GenerationSpellsAPluralThroughTheStoredForm()
+    public void GenerationSpellsARegularPluralByRule()
     {
         var (store, module) = FreshInterpreter();
         var fact = new Link(store.Labeled("cat"), store.Labeled("has.2"), store.Labeled("tail"));
 
-        // w:2 precedes a plural word: w:tails is plural through its inflection, a noun through w:tail.
+        // w:2 precedes a plural word: "tails" is plural through its inflection, a noun through w:tail.
         Assert.Equal("A cat has 2 tails.", module.GenerateSentence(fact));
+    }
+
+    // Regular plurals come from the spelling rules (PluralsByRule): BasicWords stores none of them.
+    [Fact]
+    public void BasicWordsStoresNoRegularPlural()
+    {
+        string vocabulary = string.Join("\n", File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "UKSContent", "BasicWords.txt"))
+            .Where(line => !line.StartsWith('#')));
+        Assert.DoesNotContain("w:dogs", vocabulary);
+        Assert.Contains("[w:foot->hasPlural->w:feet]", vocabulary);
+    }
+
+    [Fact]
+    public void RegularPluralsAreReadAndSaidByRule()
+    {
+        var (store, module) = FreshInterpreter();
+
+        module.Input("Fido is a dog.");
+        Assert.Equal("OK.", module.Answer);
+        module.Input("Dogs have tails.");
+        Assert.Equal("OK.", module.Answer);
+        string report = module.Input("Do dogs have tails?");
+        Assert.Equal("Dogs have tails.", module.Answer);
+        // The report shows the rule that read each plural, and the rule that spelled each one in the answer.
+        Assert.Contains("w:dog (countNoun, plural by sDefault)", report);
+        Assert.Contains("Spelled by rule\ndogs: plural of w:dog (sDefault)\ntails: plural of w:tail (sDefault)", report);
+        // Neither is stored.
+        Assert.Null(store.Labeled("w:dogs"));
+        Assert.Null(store.Labeled("w:tails"));
+        Assert.DoesNotContain(store.Labeled("w:tail").LinksTo, link => link.LinkType == store.Labeled("hasPlural"));
+    }
+
+    [Fact]
+    public void ANounLearnedInTheSingularIsReadInThePluralByRule()
+    {
+        var (store, module) = FreshInterpreter();
+        module.Input("The dog is chasing the pig.", rememberUnknownWords: true);
+        Assert.True(store.Labeled("w:pig").HasAncestor(store.Labeled("noun")));
+
+        Assert.Contains("Sentence input: ^w:pig w:is w:animal", module.Input("Pigs are animals."));
+        Assert.NotNull(store.GetLink(store.Labeled("pig"), store.Labeled("is-a"), store.Labeled("animal")));
+        Assert.Null(store.Labeled("w:pigs")?.GetTargetOfFirstLinkOfType("means"));
+        Assert.Equal("Pigs are animals.", module.GenerateSentence(new Link(store.Labeled("pig"), store.Labeled("is-a"), store.Labeled("animal")),
+            module.GetSequenceFromText("Are pigs animals?")));
+    }
+
+    [Theory]
+    [InlineData("Fido goes outside.")]   // goes: a stored verb form, never a plural of "go"
+    [InlineData("The dogs are chasing the cats.")]
+    public void ReadingByRuleLeavesOtherWordsAlone(string sentence)
+    {
+        var (_, module) = FreshInterpreter();
+        module.Input(sentence);
+        Assert.Equal("OK.", module.Answer);
+    }
+
+    [Fact]
+    public void WithPluralsByRuleOffOnlyStoredPluralsAreKnown()
+    {
+        var store = new UKS();
+        store.CreateInitialStructure();
+        var module = new ModuleInterpret { theUKS = store, PluralsByRule = false };
+        module.Initialize();
+
+        Assert.Null(store.Labeled("w:dogs"));
+        // Not a known word: "dogs" is new, or a misspelling of "dog".
+        Assert.ThrowsAny<Exception>(() => module.GetSequenceFromText("dogs"));
+        Assert.Equal("w:foot", Assert.Single(SentenceElements(store, module, "feet")).VLU.Label);
     }
 
     [Fact]
     public void InitializationRemovesTheClassesAndMeaningsAnEarlierVersionGaveAForm()
     {
         var (store, module) = FreshInterpreter();
-        Thought dogs = store.Labeled("w:dogs");
-        dogs.AddParent(store.Labeled("noun"));
-        dogs.AddLink(store.Labeled("means"), store.Labeled("dog"));
+        Thought feet = store.Labeled("w:feet");
+        feet.AddParent(store.Labeled("noun"));
+        feet.AddLink(store.Labeled("means"), store.Labeled("foot"));
 
         module.Initialize();
 
-        Assert.False(dogs.HasAncestor(store.Labeled("noun")));
-        Assert.Null(dogs.GetTargetOfFirstLinkOfType("means"));
-        Assert.Equal("w:dog", Assert.Single(SentenceElements(store, module, "dogs")).VLU.Label);
+        Assert.False(feet.HasAncestor(store.Labeled("noun")));
+        Assert.Null(feet.GetTargetOfFirstLinkOfType("means"));
+        Assert.Equal("w:foot", Assert.Single(SentenceElements(store, module, "feet")).VLU.Label);
+    }
+
+    [Fact]
+    public void AnUnknownPluralOfAnUnknownNounIsReadAsTheNewNounsPlural()
+    {
+        var (store, module) = FreshInterpreter();
+
+        // "horse" is close to "house", so that is asked first (as for "A horse is an animal").
+        module.Input("Horses are in the barn.", rememberUnknownWords: true);
+        Assert.Equal("Did you mean \"houses\"?", module.Answer);
+        string report = module.Input("no", rememberUnknownWords: true);
+
+        Assert.Equal("OK.", module.Answer);
+        Assert.Null(store.Labeled("w:horses"));
+        Assert.True(store.Labeled("w:horse").HasAncestor(store.Labeled("noun")), report);
+        Assert.Contains(store.Labeled("horse").LinksTo, link => link.LinkType.Label.StartsWith("located") && link.To.Label == "barn");
+        Assert.Null(store.Labeled("horses"));
+        Assert.Contains("plural by sDefault, guessed", report);
+
+        // (Generation can't yet say a newly learned place, "the barn", so the answer is asked about the yard.)
+        module.Input("Horses are in the yard.", rememberUnknownWords: true);
+        module.Input("Are horses in the yard?");
+        Assert.Equal("Horses are in the yard.", module.Answer);
+    }
+
+    [Fact]
+    public void AnUnknownWordThatIsNoNounIsNotReadAsAPlural()
+    {
+        var (store, module) = FreshInterpreter();
+
+        module.Input("Fido glorps Rover.", rememberUnknownWords: true);
+
+        Assert.Null(store.Labeled("w:glorp"));
+    }
+
+    [Fact]
+    public void TheReportSaysHowEachTypedWordWasRead()
+    {
+        var (_, module) = FreshInterpreter();
+
+        module.Input("Horses are animals.", rememberUnknownWords: true);  // "Did you mean "houses"?"
+        string report = module.Input("no", rememberUnknownWords: true);
+
+        Assert.Contains("horses → w:horse + plural (not known: guessed the plural of a new word horse, by the rule sDefault)", report);
+        Assert.Contains("are → w:is + plural (a stored form: [w:is→hasPlural→w:are])", report);
+        Assert.Contains("animals → w:animal + plural (the regular plural of a known word, by the rule sDefault)\nSentence input: ^w:horse w:is w:animal", report);
+        Assert.StartsWith("horses → ", report);
+        report = module.Input("Fdio isn't chasing Rover.", rememberUnknownWords: true);
+        Assert.Contains("fdio → w:fido (a misspelling of a known word)\nisn't → is + not (a contraction", report);
+    }
+
+    [Fact]
+    public void ALearnedNounIsToldApartByHowTheSentenceUsesIt()
+    {
+        var (store, module) = FreshInterpreter();
+
+        module.Input("Horses are in the barn.", rememberUnknownWords: true);
+        module.Input("no", rememberUnknownWords: true);  // not "houses"
+        Assert.Equal("OK.", module.Answer);
+
+        // A plural: a count noun. After "the": a common noun.
+        Assert.Contains(store.Labeled("countNoun"), store.Labeled("w:horse").Parents);
+        Assert.Contains(store.Labeled("commonNoun"), store.Labeled("w:barn").Parents);
+        Assert.DoesNotContain(store.Labeled("noun"), store.Labeled("w:barn").Parents);
+        // So an article can be said with them.
+        module.Input("Where are the horses?");
+        Assert.Equal("The horses are in the barn.", module.Answer);
+        // "a barn" tells more: a count noun.
+        module.Input("A barn is a building.", rememberUnknownWords: true);
+        Assert.Contains(store.Labeled("countNoun"), store.Labeled("w:barn").Parents);
     }
 }

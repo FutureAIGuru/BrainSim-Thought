@@ -57,6 +57,7 @@ public sealed partial class ModuleInterpret : ModuleBase
     private Thought? inMatch;
     private Thought? isA;
     private Thought? spelled;
+    private Thought? wordForm;
 
     public override void Fire() => Init();
 
@@ -107,11 +108,19 @@ public sealed partial class ModuleInterpret : ModuleBase
     /// After "Did you mean...?", a lone yes or no is the answer, and the sentence is read again.
     /// An input written as relationships ([fido->is-a->dog]) explains the sentence that was not
     /// understood, in place of sentences that say it another way.
+    /// A blank input drops any such question, so the next input is read as new.
     /// </summary>
     /// <returns>A diagnostic report of each stage. The reply itself is in Answer.</returns>
     public string Input(string sentence, bool rememberUnknownWords = false)
     {
         corrections.Clear();
+        if (string.IsNullOrWhiteSpace(sentence) && (pendingSentence is not null || pendingCorrection is not null))
+        {
+            pendingSentence = null;
+            pendingCorrection = null;
+            Answer = "OK, never mind.";
+            return "Dropped the sentence waiting to be explained.";
+        }
         if (IsRelationshipText(sentence)) return ExplainWithRelationships(sentence, rememberUnknownWords);
         if (TryToAnswerCorrection(sentence, rememberUnknownWords, out string answered)) return answered;
         string report = ReadInput(sentence, rememberUnknownWords);
@@ -149,19 +158,31 @@ public sealed partial class ModuleInterpret : ModuleBase
     {
         string report = "";
         bool kept = false;
-        theUKS.TryChange(sentence, () =>
+        notPlural.Clear();
+        // An unknown plural is read as a new noun's plural ("horses": horse) only if the winning reading takes
+        // it as a noun; else the sentence is read again with that word as a word of its own ("glorps").
+        for (bool again = true; again;)
         {
-            report = InterpretOnce(sentence, rememberUnknownWords, out bool keep);
-            return kept = keep;
-        });
+            again = false;
+            theUKS.TryChange(sentence, () =>
+            {
+                guessPlurals = true;
+                pluralGuesses.Clear();
+                try { report = InterpretOnce(sentence, rememberUnknownWords, out bool keep, out List<string> refused); kept = keep;
+                    if (refused.Count > 0) { notPlural.UnionWith(refused); again = true; pendingSentence = null; return kept = false; } }
+                finally { guessPlurals = false; }
+                return kept;
+            });
+        }
         (lastSentence, lastSentenceKept) = (sentence, kept);
         return report;
     }
 
     // Interprets the sentence; keep is true for a statement that stored something.
-    private string InterpretOnce(string sentence, bool rememberUnknownWords, out bool keep)
+    private string InterpretOnce(string sentence, bool rememberUnknownWords, out bool keep, out List<string> refusedPlurals)
     {
         keep = false;
+        refusedPlurals = [];
         try
         {
             // 1. Words: the sentence as a sequence of base words (inflections marked on its elements).
@@ -175,6 +196,7 @@ public sealed partial class ModuleInterpret : ModuleBase
             // 3. Competition: readings of the whole sentence compete; only the strongest is acted on.
             List<Thought> readings = CoveringMatches(sentenceThought);
             Thought? winner = readings.FirstOrDefault();
+            if ((refusedPlurals = RefusedPluralGuesses(winner is not null)).Count > 0) return "";
             if (winner is not null) meanings = meanings.Except(LosingMeanings(readings, winner)).ToList();
             string report = RecognitionReport(sentenceThought, templates, meanings, readings);
             if (winner is null)
@@ -192,6 +214,8 @@ public sealed partial class ModuleInterpret : ModuleBase
             if (antecedent is not null) report += PronounReport(antecedent);
             bool isQuery = said.Any(IsQuery);
             evidence.Clear();
+            rulesSaid.Clear();
+            templatesSaid.Clear();
             assumption = null;
             refutation = null;
             List<Link> executed = isQuery
@@ -213,7 +237,7 @@ public sealed partial class ModuleInterpret : ModuleBase
                 Answer = executed.Count == 0 && refutation is not null ? string.Format(NoFrame, Clause(refutation)) :
                     executed.Count == 0 ? ("I don't know. " + WhyNotKnown()).TrimEnd() : string.Join("\n",
                     executed.Select(result => Answered(result, sentenceThought)).Distinct());
-                return report + QueryReport(executed, Answer);
+                return report + QueryReport(executed, Answer) + TemplatesSaidReport() + RulesSaidReport();
             }
             // A statement that stated nothing was not understood after all: the next input may explain it.
             if (executed.Count == 0) pendingSentence = sentence;
@@ -298,22 +322,72 @@ public sealed partial class ModuleInterpret : ModuleBase
     // Each successful input is retained under a new SentenceIn Thought for inspection.
     public Thought? GetSequenceFromText(string sentence, bool rememberUnknownWords = false)
     {
-        IEnumerable<string> words = Tokens(sentence).SelectMany(Contracted);
+        var words = new List<string>();
+        var contractions = new Dictionary<int, string>();  // for the report, by the index of its first word
+        wordsRead.Clear();
+        foreach (string token in Tokens(sentence))
+        {
+            List<string> parts = Contracted(token).ToList();
+            if (parts.Count > 1) contractions[words.Count] = $"{token} → {string.Join(" + ", parts)} (a contraction: read as the words it stands for)";
+            words.AddRange(parts);
+        }
         HashSet<string> names = CapitalizedWithin(sentence);
         var wordThoughts = new List<Thought>();
         var inflections = new List<Thought?>(); // The inflection each word was read with, in sentence order.
+        var rules = new List<string?>();         // The rule it was read by, if a rule read it (a regular plural).
         var unknown = new List<string>();
 
-        foreach (string spelling in words)
+        foreach (var (spelling, index) in words.Select((spelling, index) => (spelling, index)))
         {
-            // No exact match: perhaps a misspelling of a known word ("fdio").
-            Thought? word = ModuleWord.FindWordsBySpelling(theUKS, spelling).FirstOrDefault() ?? CorrectedSpelling(spelling);
+            if (contractions.TryGetValue(index, out string? contraction)) wordsRead.Add(contraction);
+            Thought? word = ModuleWord.FindWordsBySpelling(theUKS, spelling).FirstOrDefault();
+            Thought? inflection = null;
+            string? rule = null;
+            string how = word is null ? "" : "a known word";
+            // No exact match: perhaps the regular plural of a known noun ("tails"), read by rule.
+            if (word is null && RegularPluralOf(spelling) is ModuleInflect.Analysis analysis)
+            {
+                word = analysis.Base;
+                inflection = plural;
+                rule = analysis.Source;
+                how = $"the regular plural of a known word, by the rule {rule}";
+            }
+            // Else perhaps a misspelling of a known word ("fdio").
+            if (word is null && CorrectedSpelling(spelling) is Thought corrected)
+            {
+                word = corrected;
+                how = "a misspelling of a known word";
+            }
             // A stored inflected form is read as its base word, marked with the inflection it adds:
             // meanings belong to the singular, present-tense base word.
-            Thought? inflection = null;
-            if (word is not null && BaseWordOf(word, out inflection) is Thought baseWord) word = baseWord;
+            if (word is not null && inflection is null && BaseWordOf(word, out inflection) is Thought baseWord)
+            {
+                string form = ruleForms.TryGetValue(word, out RuleForm? made)
+                    ? $"the regular plural {made.Spelling}, by the rule {made.Rule}"
+                    : word.LinksFrom.FirstOrDefault(link => link.LinkType?.HasAncestor(hasInflection) == true) is Link formLink
+                        ? $"a stored form: [{baseWord.Label}→{formLink.LinkType.Label}→{word.Label}]"
+                        : $"a form of {baseWord.Label}";
+                how = how == "a misspelling of a known word" ? $"a misspelling of {form}" : form;
+                if (made is not null) rule = made.Rule;
+                word = baseWord;
+            }
+            string heard = spelling;  // the base word's spelling, for its concept
+            // Still unknown: perhaps the regular plural of a noun not known yet either ("horses": horse), a
+            // guess kept only if the winning reading takes the word as a noun (Interpret).
+            if (word is null && rememberUnknownWords && PluralGuessOf(spelling) is ModuleInflect.Analysis guess)
+            {
+                word = ModuleWord.RememberSpelling(theUKS, heard = guess.Stem, out _);
+                inflection = plural;
+                rule = guess.Source + ", guessed";
+                pluralGuesses[word] = spelling;
+                how = $"not known: guessed the plural of a new word {heard}, by the rule {guess.Source}";
+            }
             // Remember the spelling now. Grammatical classification is a separate action.
-            if (word is null && rememberUnknownWords) word = ModuleWord.RememberSpelling(theUKS, spelling, out _);
+            if (word is null && rememberUnknownWords)
+            {
+                word = ModuleWord.RememberSpelling(theUKS, spelling, out _);
+                how = "not known: a new word, its class to be guessed from the templates it fits";
+            }
 
             if (word is not null && !word.Parents.Any(parent => parent != wordType &&
                 parent != unknownWordType && parent.HasAncestor(wordType)))
@@ -330,7 +404,10 @@ public sealed partial class ModuleInterpret : ModuleBase
                 word.AddParent(properNoun);
                 word.RemoveParent(unknownWordType!);
                 word.RemoveParent(noun!);
+                how += "; capitalized, so a name";
             }
+            if (word is not null)
+                wordsRead.Add($"{spelling} → {word.Label}" + (inflection is null ? "" : $" + {inflection.Label}") + $" ({how})");
 
             if (word is null) unknown.Add(spelling);
             else
@@ -338,9 +415,10 @@ public sealed partial class ModuleInterpret : ModuleBase
                 // Resolve spelling to a named concept at the text boundary. Recognition
                 // below works entirely with Thoughts, including a newly heard word.1
                 if (word.GetTargetOfFirstLinkOfType(means) is null)
-                    word.AddLink(means!, theUKS.GetOrAddThought(spelling));
+                    word.AddLink(means!, theUKS.GetOrAddThought(heard));
                 wordThoughts.Add(word);
                 inflections.Add(inflection);
+                rules.Add(rule);
             }
         }
 
@@ -363,9 +441,10 @@ public sealed partial class ModuleInterpret : ModuleBase
             }
         // Mark each sentence element with its inflection, walking the elements and the words together.
         SeqElement? element = sequence;
-        foreach (Thought? inflection in inflections)
+        foreach (var (inflection, rule) in inflections.Zip(rules))
         {
             if (inflection is not null) element!.AddLink(inflectedAs!, inflection);
+            if (rule is not null) rulesRead[element!] = rule; else rulesRead.Remove(element!);
             element = element!.NXT;
         }
 
@@ -419,6 +498,11 @@ public sealed partial class ModuleInterpret : ModuleBase
     /// </summary>
     private Thought? BaseWordOf(Thought form, out Thought? inflection)
     {
+        if (ruleForms.TryGetValue(form, out RuleForm? made))
+        {
+            inflection = made.Inflection;
+            return made.BaseWord;
+        }
         Link? link = form.LinksFrom.FirstOrDefault(link => link.LinkType?.HasAncestor(hasInflection) == true);
         inflection = link?.LinkType.GetTargetOfFirstLinkOfType(marksInflection);
         return link?.From;
@@ -429,11 +513,119 @@ public sealed partial class ModuleInterpret : ModuleBase
     /// present participle). With no inflection given, the forms whose inflection adds no meaning
     /// (w:dogs for w:dog): those express the base word's own meaning.
     /// </summary>
-    private IEnumerable<Thought> FormsOf(Thought word, Thought? inflection = null) => word.LinksTo
+    private IEnumerable<Thought> FormsOf(Thought word, Thought? inflection = null)
+    {
+        IEnumerable<Thought> stored = StoredFormsOf(word, inflection);
+        // A regular plural is no stored form: the rules make it (RegularPlural).
+        return (inflection is null || ReferenceEquals(inflection, plural)) && RegularPlural(word) is Thought made ? stored.Append(made) : stored;
+    }
+
+    private IEnumerable<Thought> StoredFormsOf(Thought word, Thought? inflection) => word.LinksTo
         .Where(link => link.LinkType?.HasAncestor(hasInflection) == true && link.To is not null)
         .Where(link => link.LinkType.GetTargetOfFirstLinkOfType(marksInflection) is Thought marked &&
             (inflection is null ? AddedMeaning(marked) is null && !marked.HasAncestor("clitic") && !marked.HasAncestor("contraction") : ReferenceEquals(marked, inflection)))
         .Select(link => link.To);
+
+    /// <summary>
+    /// Regular plurals come from the spelling rules (ModuleInflect) and are never stored, so BasicWords
+    /// and the UKS hold only irregular ones ([w:foot->hasPlural->w:feet]). Off: only stored plurals are known.
+    /// </summary>
+    public bool PluralsByRule { get; set; } = true;
+
+    // A form the rules make: its base word, inflection, spelling and the rule that spelled it.
+    private sealed record RuleForm(Thought BaseWord, Thought Inflection, string Spelling, string Rule);
+
+    // Generation works with words as Thoughts, so a regular plural stands in as an unlabeled Thought: the UKS
+    // stores a Thought only once it is labeled, so it is never in the UKS. Each is known here only, by what
+    // it is a form of (BaseWordOf) and how it is spelled (Spelling), one per base word.
+    private readonly Dictionary<Thought, RuleForm> ruleForms = new();
+    private readonly Dictionary<Thought, Thought> regularPlurals = new();
+    // How each typed word became a word of the sentence (for the report).
+    private readonly List<string> wordsRead = new();
+    // The sentence elements read by a rule, with the rule (for the report).
+    private readonly Dictionary<SeqElement, string> rulesRead = new();
+    // The forms generation spelled by rule for the current sentence's answer (for the report).
+    private readonly List<RuleForm> rulesSaid = new();
+
+    // Reading: the known noun a spelling is the regular plural of ("tails": w:tail by sDefault), if any. The
+    // rules run forward from the noun must give the spelling back, so a word with a stored plural, a class that
+    // takes none (a proper noun, a mass noun) or a verb form ("goes") is never read so.
+    private ModuleInflect.Analysis? RegularPluralOf(string spelling) => !PluralsByRule || inflector is null || plural is null ? null :
+        inflector.Analyze(spelling).FirstOrDefault(analysis => analysis.Base is not null && ReferenceEquals(analysis.Inflection, plural));
+
+    // Reading a word not known in any form: the singular the plural rules give back, if no word is spelled so
+    // ("horses": horse by sDefault). Only while guessPlurals (Interpret) and not refused for this sentence.
+    private ModuleInflect.Analysis? PluralGuessOf(string spelling) =>
+        !guessPlurals || !PluralsByRule || inflector is null || plural is null || notPlural.Contains(spelling) ? null :
+        inflector.Guesses(spelling).FirstOrDefault(guess => ReferenceEquals(guess.Inflection, plural) && guess.Stem != spelling &&
+            !ModuleWord.FindWordsBySpelling(theUKS, guess.Stem).Any());
+
+    // An unknown plural is guessed only while a sentence is read for itself (not while teaching reads one).
+    private bool guessPlurals;
+    // Spellings whose plural guess the sentence's reading refused (read again as words of their own).
+    private readonly HashSet<string> notPlural = new();
+    // The base words guessed this reading (w:horse for "horses").
+    private readonly Dictionary<Thought, string> pluralGuesses = new();
+
+    // The plurals heard whose guess the winning reading did not take as a noun ("Fido glorps Rover": glorp
+    // is no noun), or all of them if nothing read the sentence.
+    private List<string> RefusedPluralGuesses(bool understood) =>
+        pluralGuesses.Where(guess => !understood || noun is null || !guess.Key.HasAncestor(noun)).Select(guess => guess.Value).ToList();
+
+    // Generation: a noun's regular plural as the rules spell it (w:dog: "dogs" by sDefault). None for a word
+    // with a stored plural or whose classes take none.
+    private Thought? RegularPlural(Thought word)
+    {
+        if (!PluralsByRule || inflector is null || plural is null || ruleForms.ContainsKey(word)) return null;
+        if (word.GetTargetOfFirstLinkOfType(spelled) is null || (wordForm is not null && word.HasAncestor(wordForm)) ||
+            word.HasProperty(closedClass) || StoredFormsOf(word, plural).Any()) return null;
+        if (!inflector.InflectionsOf(word).Contains(plural)) return null;
+        // Only a count noun has a plural ([plural->impliesClass->countNoun]): a noun not known to be one ("the
+        // barn": only a common noun, perhaps a mass noun) is not said in the plural. Reading still takes one
+        // ("barns"), which tells that it is (RefineNounClasses).
+        List<Thought> implied = plural.LinksTo.Where(link => link.LinkType?.Label == "impliesClass" && link.To is not null).Select(link => link.To).ToList();
+        if (implied.Count > 0 && !implied.Any(kind => word.HasAncestor(kind))) return null;
+        if (inflector.Forms(word, plural).FirstOrDefault() is not { form: string spelling, source: string rule }) return null;
+        if (regularPlurals.TryGetValue(word, out Thought? made) && ruleForms[made].Spelling == spelling) return made;
+        made = new Thought(theUKS);
+        regularPlurals[word] = made;
+        ruleForms[made] = new RuleForm(word, plural, spelling, rule);
+        return made;
+    }
+
+    // A word as told: a form the rules make ("The plural of dog is dogs") is stored as a word form.
+    private Thought Told(Thought word)
+    {
+        if (!ruleForms.TryGetValue(word, out RuleForm? made) || wordForm is null) return word;
+        Thought form = ModuleWord.RememberSpelling(theUKS, made.Spelling, out bool isNew);
+        if (isNew)
+        {
+            form.AddParent(wordForm);
+            form.RemoveParent(wordRoot!);
+        }
+        return form;
+    }
+
+    /// <summary>
+    /// A word just told to be a form of another ("mice", heard here for the first time and guessed a
+    /// noun) carries only its spelling, like every form: its guessed class and the meaning it was given
+    /// when read go. A word known before keeps what it has (one spelling can be a word and a form).
+    /// </summary>
+    private void BecomeForm(Thought word)
+    {
+        if (wordForm is null || word.HasAncestor(wordForm) || !(guessedWords.Contains(word) || word.HasAncestor(unknownWordType))) return;
+        foreach (Link meaning in word.LinksTo.Where(link => link.LinkType == means).ToList())
+        {
+            word.RemoveLink(meaning);
+            if (meaning.To is Thought concept && theUKS.CreatedInCurrentChange(concept) && concept.LinksTo.Count == 0 && concept.LinksFrom.Count == 0)
+                concept.Delete();
+        }
+        foreach (Thought wordClass in word.Parents.Where(parent => parent.HasAncestor(wordType)).ToList()) word.RemoveParent(wordClass);
+        word.AddParent(wordForm);
+    }
+
+    private string RulesSaidReport() => rulesSaid.Count == 0 ? "" : "\n\nSpelled by rule\n" +
+        string.Join("\n", rulesSaid.Select(form => $"{form.Spelling}: {form.Inflection.Label} of {form.BaseWord.Label} ({form.Rule})"));
 
     /// <summary>
     /// For the report: what a sentence word is known to be. Its word classes (more than one when the
@@ -445,7 +637,8 @@ public sealed partial class ModuleInterpret : ModuleBase
         foreach (Thought wordClass in word.Parents) yield return wordClass.Label;
         foreach (Link property in word.LinksTo.Where(link => link.LinkType?.Label == "hasProperty" && link.To is not null))
             yield return property.To.Label;
-        if (InflectionOf(element) is Thought inflection) yield return inflection.Label;
+        if (InflectionOf(element) is Thought inflection)
+            yield return rulesRead.TryGetValue(element, out string? rule) ? $"{inflection.Label} by {rule}" : inflection.Label;
     }
 
     // The inflection a sentence element was read with, if any.
@@ -543,6 +736,14 @@ public sealed partial class ModuleInterpret : ModuleBase
             Thought type = action.LinkType;
             Thought? sooner = question ? Without(type, theUKS.Labeled("before")) : null;
             if (sooner is not null) type = sooner;
+            // "The plural of mouse is mice": a statement about words. A form the rules make is stored
+            // once it is told, and the form is a form only (BecomeForm).
+            bool aboutWords = !question && theUKS.GetPlainLinkType(type)?.HasAncestor(hasInflection) == true;
+            if (aboutWords)
+            {
+                from = Told(from);
+                to = Told(to);
+            }
             Link executed = ReferenceEquals(from, action.From) && ReferenceEquals(to, action.To) && ReferenceEquals(type, action.LinkType)
                 ? action : new Link(from, type, to);
             // "What color is Fido?": the UKS's filterBy keeps only answers of the class asked about.
@@ -552,6 +753,7 @@ public sealed partial class ModuleInterpret : ModuleBase
                 executed.AddLink(theUKS.GetOrAddThought("filterBy", "Property")!, answerClass);
             }
             IEnumerable<Link> applied = theUKS.ApplyTestOrSetAction(executed).ToList();
+            if (aboutWords) BecomeForm(to);
             // A yes/no question: keep what the UKS evaluated to answer it, before anything else queries.
             if (question && !IsOpen(executed.From) && !IsOpen(executed.To))
             {

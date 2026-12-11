@@ -112,12 +112,12 @@ not cats.") first, and the query then returns it.
 6. LEARNING AN UNKNOWN NOUN
 
 With a fresh vocabulary, enter:
-Pigs are animals.                     Learns w:pigs is-a noun and w:pigs means pigs,
-                                      then asserts [pigs->is-a->animal].
-Pigs are brown.                       Asserts [pigs->is->brown].
+Pigs are animals.                     Learns w:pig is-a noun and w:pig means pig,
+                                      then asserts [pig->is-a->animal].
+Pigs are brown.                       Asserts [pig->is->brown].
 
-No spelling rule relates an unknown plural to its singular yet (the English-only
-singularizer was removed), so "pigs" is learned as a word with its own concept.
+The plural rules (Inflections.txt) read "pigs" back to pig, and the reading takes
+it as a noun, so the new word is pig and "pigs" is its plural, spelled by rule.
 
 The UI permits remembering unknown words. Their grammatical class is learned
 directly from the longest winning template. New interpreter words inherit

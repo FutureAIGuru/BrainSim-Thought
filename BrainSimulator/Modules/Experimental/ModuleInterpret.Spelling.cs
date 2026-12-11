@@ -41,7 +41,7 @@ public sealed partial class ModuleInterpret
         if (notMisspelled.Contains(spelling)) return null;
         if (!acceptedCorrections.TryGetValue(spelling, out Thought? word))
         {
-            List<(Thought word, float confidence)> close = ModuleWord.FindWordsCloseTo(theUKS, spelling);
+            List<(Thought word, float confidence)> close = CloseWords(spelling);
             if (close.Count == 0 || close[0].confidence < PossibleCorrection) return null;
             bool clear = close[0].confidence >= SureCorrection && (close.Count == 1 || close[1].confidence < SureCorrection);
             if (!clear) throw new UncertainSpellingException(spelling, close[0].word);
@@ -49,6 +49,24 @@ public sealed partial class ModuleInterpret
         }
         corrections.Add((spelling, word));
         return word;
+    }
+
+    // The words a spelling may be a misspelling of, most likely first, one per base word. Regular plurals
+    // are not stored, so a misspelled plural ("anaimals") is also looked up by its singular as the plural
+    // rules give it ("anaimal"), and a word close to that stands for its regular plural (the rule form,
+    // read as the word + plural).
+    private List<(Thought word, float confidence)> CloseWords(string spelling)
+    {
+        var close = ModuleWord.FindWordsCloseTo(theUKS, spelling);
+        if (PluralsByRule && inflector is not null && plural is not null)
+            foreach (string stem in inflector.Guesses(spelling)
+                .Where(guess => ReferenceEquals(guess.Inflection, plural) && guess.Stem != spelling).Select(guess => guess.Stem).Distinct())
+                foreach (var (word, confidence) in ModuleWord.FindWordsCloseTo(theUKS, stem))
+                    if (RegularPlural(word) is Thought form) close.Add((form, confidence));
+        return close
+            .OrderByDescending(candidate => candidate.confidence)
+            .DistinctBy(candidate => BaseWordOf(candidate.word, out _) ?? candidate.word)
+            .ToList();
     }
 
     // The note added to a reply when a spelling was read as another word.

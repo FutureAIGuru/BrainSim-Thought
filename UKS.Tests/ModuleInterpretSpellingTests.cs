@@ -53,6 +53,22 @@ public class ModuleInterpretSpellingTests
     }
 
     [Fact]
+    public void AMisspelledRegularPluralIsReadAsThePluralOfTheWordItIsCloseTo()
+    {
+        // Regular plurals are not stored, so "anaimals" is looked up by its singular, "anaimal".
+        var (store, module) = FreshInterpreter();
+
+        module.Input("Dogs are anaimals.", rememberUnknownWords: true);
+        Assert.Equal("Did you mean \"animals\"?", module.Answer);
+
+        string report = module.Input("yes", rememberUnknownWords: true);
+        Assert.Equal("OK. (I read \"anaimals\" as \"animals\".)", module.Answer);
+        Assert.Contains("anaimals → w:animal + plural (a misspelling of the regular plural animals, by the rule sDefault)", report);
+        Assert.NotNull(store.GetLink(store.Labeled("dog"), store.Labeled("is-a"), store.Labeled("animal")));
+        Assert.Null(store.Labeled("w:anaimals"));
+    }
+
+    [Fact]
     public void ADoubtfulMisspellingIsAskedAboutAndYesReadsItThatWay()
     {
         var (store, module) = FreshInterpreter();

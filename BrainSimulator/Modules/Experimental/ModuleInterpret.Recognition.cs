@@ -110,7 +110,11 @@ public sealed partial class ModuleInterpret
                 allowClauses = added = true;
             else if (deferred && !allowLoneUnknownWords) allowLoneUnknownWords = added = true;
         } while (added);
-        if (classifyUnknownWords) ClassifyUnknownWords(first);
+        if (classifyUnknownWords)
+        {
+            ClassifyUnknownWords(first);
+            RefineNounClasses(first);
+        }
         PhraseFacets(first);
 
         for (SeqElement? element = first; element is not null; element = element.NXT)
@@ -290,6 +294,35 @@ public sealed partial class ModuleInterpret
             }
     }
 
+    /// <summary>
+    /// A noun learned from a sentence is only a noun, so no article can be said with it ("the horses").
+    /// How a sentence uses it tells which kind it is, by the grammar's own data read the other way: the
+    /// word before it (modifiers skipped) precedesWord a kind of noun ("a barn": countNoun; "the barn":
+    /// commonNoun), or its inflection impliesClass one ("horses": countNoun). A class is only ever made
+    /// more specific (noun → commonNoun → countNoun), never changed to another.
+    /// </summary>
+    private void RefineNounClasses(SeqElement first)
+    {
+        if (noun is null || precedesWord is null) return;
+        Thought? before = null;  // the previous word that is not a modifier
+        for (SeqElement? element = first; element is not null; element = element.NXT)
+        {
+            Thought word = element.VLU;
+            IEnumerable<Thought> evidence = (before?.AncestorsWithSelf() ?? [])
+                .SelectMany(ancestor => ancestor.LinksTo.Where(link => link.LinkType == precedesWord).Select(link => link.To));
+            if (InflectionOf(element) is Thought inflection)
+                evidence = evidence.Concat(inflection.LinksTo.Where(link => link.LinkType?.Label == "impliesClass").Select(link => link.To));
+            foreach (Thought kind in evidence.Where(kind => kind is not null && kind.HasAncestor(noun)).Distinct().ToList())
+                foreach (Thought general in word.Parents.Where(parent => !ReferenceEquals(parent, kind) &&
+                    parent.HasAncestor(noun) && kind.HasAncestor(parent)).ToList())
+                {
+                    word.AddParent(kind);
+                    word.RemoveParent(general);
+                }
+            if (!IsModifier(word)) before = word;
+        }
+    }
+
     // The sentence word a match starts at.
     private SeqElement? MatchStart(Thought match) =>
         match.LinksFrom.FirstOrDefault(link => link.LinkType == startsMatch)?.From as SeqElement;
@@ -464,7 +497,7 @@ public sealed partial class ModuleInterpret
     /// <summary>
     /// How well a reading's meanings agree with what is known: each relationship (nested ones too)
     /// whose type, or a type it inherits from, expectsTarget a class (BasicWords: located expects a
-    /// location) counts +1 if its target is of that class and -1 if not. "Fido is outside" as
+    /// location) counts +1 if its target is of that class and -1 if not; likewise expectsSource. "Fido is outside" as
     /// located.! scores 1 (outside is a location); as the attribute is.! it scores 0.
     /// </summary>
     private int Fit(Thought reading, Thought? expectsTarget) =>
@@ -474,10 +507,12 @@ public sealed partial class ModuleInterpret
     {
         if (relationship is null || IsReferentDescriptor(relationship)) return 0;
         int fit = Fit(relationship.From as Link, expectsTarget) + Fit(relationship.To as Link, expectsTarget);
+        if (Expected(relationship.LinkType, "expectsSource") is Thought source && relationship.From is Thought from and not Link)
+            fit += IsOfClass(from, source) ? 1 : -1;
         Thought? expected = relationship.LinkType?.AncestorsWithSelf()
             .Select(type => type.GetTargetOfFirstLinkOfType(expectsTarget)).FirstOrDefault(target => target is not null);
         if (expected is null || relationship.To is null || relationship.To is Link) return fit;
-        return fit + (relationship.To.AncestorsWithSelf().Contains(expected) ? 1 : -1);
+        return fit + (IsOfClass(relationship.To, expected) ? 1 : -1);
     }
 
     /// <summary>
@@ -534,10 +569,55 @@ public sealed partial class ModuleInterpret
     private List<Thought> BindPattern(Thought? operand, SeqElement pattern, SeqElement start, SeqElement last, Thought match)
     {
         if (operand is not Link relationship) return Bind(operand, pattern, start, last, match);
-        List<Thought> froms = BindPattern(relationship.From, pattern, start, last, match);
+        List<Thought> froms = BindOperand(relationship.From, Expected(relationship.LinkType, "expectsSource"), pattern, start, last, match);
         List<Thought> types = BindPattern(relationship.LinkType, pattern, start, last, match);
-        List<Thought> tos = BindPattern(relationship.To, pattern, start, last, match);
+        List<Thought> tos = BindOperand(relationship.To, Expected(relationship.LinkType, "expectsTarget"), pattern, start, last, match);
         return (from source in froms from type in types from target in tos select (Thought)new Link(source, type, target)).ToList();
+    }
+
+    // What a relationship type, or a type it inherits from, expects of its source or target (BasicWords:
+    // located expectsTarget location; an inflection link expects words), if anything.
+    private Thought? Expected(Thought? type, string expectation) => theUKS.Labeled(expectation) is not Thought link ? null :
+        type?.AncestorsWithSelf().Select(ancestor => ancestor.GetTargetOfFirstLinkOfType(link)).FirstOrDefault(expected => expected is not null);
+
+    /// <summary>
+    /// Use or mention: a word normally stands for what it means, but where the relationship expects a
+    /// word ("The plural of mouse is mice": hasPlural relates words) and what the word means isn't one,
+    /// the word itself is the operand (Mentioned). Only the type decides; the template says nothing.
+    /// </summary>
+    private List<Thought> BindOperand(Thought? operand, Thought? expected, SeqElement pattern, SeqElement start, SeqElement last, Thought match)
+    {
+        List<Thought> values = BindPattern(operand, pattern, start, last, match);
+        if (expected is null || operand is Link || values.Any(value => IsOfClass(value, expected))) return values;
+        List<Thought> words = Mentioned(operand, pattern, start, last, match);
+        return words.Count > 0 && words.All(word => IsOfClass(word, expected)) ? words : values;
+    }
+
+    // A form the rules make (never stored, no parents) is a word form.
+    private bool IsOfClass(Thought value, Thought wordClass) =>
+        ruleForms.ContainsKey(value) ? wordForm?.HasAncestor(wordClass) == true : value.HasAncestor(wordClass);
+
+    /// <summary>
+    /// The word filling an operand's element in this match, as it was said: the base word, or for an
+    /// inflected one ("mice" read as mouse + plural) its form, stored or made by the rules. None if
+    /// the element is filled by a phrase of several words.
+    /// </summary>
+    private List<Thought> Mentioned(Thought? operand, SeqElement pattern, SeqElement start, SeqElement last, Thought match)
+    {
+        for (SeqElement? element = pattern; element is not null; element = element.NXT)
+        {
+            if (!ReferenceEquals(operand, element.VLU)) continue;
+            for (SeqElement? word = start; word is not null && word != last.NXT; word = word.NXT)
+            {
+                if (!Fills(word, element, match)) continue;
+                if (word.NXT is SeqElement next && Fills(next, element, match)) return [];
+                if (InflectionOf(word) is not Thought inflection) return [word.VLU];
+                Thought? form = FormsOf(word.VLU, inflection).FirstOrDefault();
+                return form is null ? [] : [form];
+            }
+            return [];
+        }
+        return [];
     }
 
     /// <summary>

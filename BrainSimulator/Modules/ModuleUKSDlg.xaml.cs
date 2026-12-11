@@ -922,7 +922,9 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
                 _isTextChangingInternally = false;
             }
         }
-        CommitRoot(comboRoot.Text);
+        // While typing, the text stays as typed: labels match regardless of case, so writing the
+        // matched label back ("No" finds NO) would replace the text and move the caret to the start.
+        CommitRoot(comboRoot.Text, keepTypedText: true);
     }
 
     private void ComboRoot_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -937,7 +939,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         CommitRoot(selectedRoot);
     }
 
-    private void CommitRoot(string root)
+    private void CommitRoot(string root, bool keepTypedText = false)
     {
         ModuleUKS parent = ParentModule as ModuleUKS;
         if (parent is null) return;
@@ -955,9 +957,12 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
             }
             AddRootToHistory(root);
         }
-        _isTextChangingInternally = true;
-        comboRoot.Text = root;
-        _isTextChangingInternally = false;
+        if (!keepTypedText)
+        {
+            _isTextChangingInternally = true;
+            comboRoot.Text = root;
+            _isTextChangingInternally = false;
+        }
         RootBackButton.IsEnabled = _previousRoots.Count > 0;
         parent.SetSavedDlgAttribute("Root", root);
         RequestUpdate();

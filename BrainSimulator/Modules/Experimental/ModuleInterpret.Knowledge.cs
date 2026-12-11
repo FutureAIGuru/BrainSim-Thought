@@ -26,7 +26,7 @@ public sealed partial class ModuleInterpret
         string vocabularyFile = Path.Combine(AppContext.BaseDirectory, "UKSContent", "BasicWords.txt");
         theUKS.ImportTextFile(vocabularyFile);
         foreach (string file in ExtraVocabularyFiles) theUKS.ImportTextFile(file);
-        // The inflection rules; only the contraction rules are used here so far (Contracted).
+        // The inflection rules: contractions and possessives (Contracted) and regular plurals (PluralsByRule).
         theUKS.ImportTextFile(Path.Combine(AppContext.BaseDirectory, "UKSContent", "Inflections.txt"));
         inflector = new ModuleInflect { theUKS = theUKS, KnowledgeFiles = [] };
         inflector.Initialize();
@@ -61,6 +61,7 @@ public sealed partial class ModuleInterpret
         inMatch = theUKS.GetOrAddThought("inMatch", "LinkType");
         isA = theUKS.Labeled("is-a");
         spelled = theUKS.Labeled("spelled");
+        wordForm = theUKS.Labeled("wordForm");
         hasInflection = theUKS.Labeled("hasInflection");
         marksInflection = theUKS.Labeled("marksInflection");
         inflectedAs = theUKS.Labeled("inflectedAs");
@@ -364,6 +365,29 @@ public sealed partial class ModuleInterpret
             Define($"[{name}->hasWords->^??.nounPhrase.subjectRole ??.possessionVerb w:{digit} ??.noun.complementRole]");
             Define($"[{name}->means->[??.nounPhrase.subjectRole->has.{digit}.!->??.noun.complementRole]]");
         }
+
+        // Words about words: "The plural of mouse is mice", "Mice is the plural of mouse", and the same
+        // with "singular". hasPlural relates words (BasicWords: an inflection link expects words), so
+        // its operands are the words themselves, not what they mean (Recognition: Mentioned), and the
+        // form becomes a form of the base word (Execute: BecomeForm).
+        foreach (string definition in new[]
+        {
+            "[baseFormRole->is-a->templateRole]",
+            "[inflectedFormRole->is-a->templateRole]",
+            "[pluralOfTemplate->is-a->template]",
+            "[pluralOfTemplate->hasWords->^w:the w:plural w:of ??.noun.baseFormRole w:is ??.noun.inflectedFormRole]",
+            "[pluralOfTemplate->means->[??.noun.baseFormRole->hasPlural.!->??.noun.inflectedFormRole]]",
+            "[isPluralOfTemplate->is-a->template]",
+            "[isPluralOfTemplate->hasWords->^??.noun.inflectedFormRole w:is w:the w:plural w:of ??.noun.baseFormRole]",
+            "[isPluralOfTemplate->means->[??.noun.baseFormRole->hasPlural.!->??.noun.inflectedFormRole]]",
+            "[singularOfTemplate->is-a->template]",
+            "[singularOfTemplate->hasWords->^w:the w:singular w:of ??.noun.inflectedFormRole w:is ??.noun.baseFormRole]",
+            "[singularOfTemplate->means->[??.noun.baseFormRole->hasPlural.!->??.noun.inflectedFormRole]]",
+            "[isSingularOfTemplate->is-a->template]",
+            "[isSingularOfTemplate->hasWords->^??.noun.baseFormRole w:is w:the w:singular w:of ??.noun.inflectedFormRole]",
+            "[isSingularOfTemplate->means->[??.noun.baseFormRole->hasPlural.!->??.noun.inflectedFormRole]]",
+        })
+            Define(definition);
 
         // Phrases that compose with every template instead of multiplying them. A wordPhrase stands
         // where a word of its head's class stands (headRole; Recognition: FitsClass): "is not" where a

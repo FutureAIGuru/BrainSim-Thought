@@ -112,21 +112,12 @@
 [w:has->is-a->possessionVerb] 1.00
 [w:does->is-a->doAuxiliary] 1.00
 
-# Plural forms. Every form is stored; no spelling rule is applied (yet).
-[w:dogs->is-a->wordForm]
-[w:cats->is-a->wordForm]
-[w:animals->is-a->wordForm]
-[w:tails->is-a->wordForm]
-[w:legs->is-a->wordForm]
+# Plural forms. Regular noun plurals (dogs) come from the spelling rules in Inflections.txt
+# (ModuleInterpret.PluralsByRule); only irregular ones (feet) and verb agreement forms are stored.
 [w:are->is-a->wordForm]
 [w:have->is-a->wordForm]
 [w:do->is-a->wordForm]
 [w:chase->is-a->wordForm]
-[w:dog->hasPlural->w:dogs]
-[w:cat->hasPlural->w:cats]
-[w:animal->hasPlural->w:animals]
-[w:tail->hasPlural->w:tails]
-[w:leg->hasPlural->w:legs]
 [w:is->hasPlural->w:are]
 [w:has->hasPlural->w:have]
 [w:does->hasPlural->w:do]
@@ -171,15 +162,10 @@
 [w:chasing->spelled->^c h a s i n g]
 [w:fido->spelled->^f i d o]
 [w:dog->spelled->^d o g]
-[w:dogs->spelled->^d o g s]
 [w:cat->spelled->^c a t]
-[w:cats->spelled->^c a t s]
 [w:animal->spelled->^a n i m a l]
-[w:animals->spelled->^a n i m a l s]
 [w:tail->spelled->^t a i l]
-[w:tails->spelled->^t a i l s]
 [w:leg->spelled->^l e g]
-[w:legs->spelled->^l e g s]
 [w:fur->spelled->^f u r]
 [w:is->spelled->^i s]
 [w:has->spelled->^h a s]
@@ -231,6 +217,19 @@
 # outside": located at a location, rather than an attribute "outside"). ModuleInterpret.Fit.
 [expectsTarget->is-a->LinkType]
 [located->expectsTarget->location]
+# And its source. A relationship between words (an inflection link) expects words, so a sentence
+# about one is about the words themselves, not what they mean: "The plural of mouse is mice"
+# means [w:mouse->hasPlural->w:mice] (use vs. mention; ModuleInterpret.Mentioned).
+[expectsSource->is-a->LinkType]
+[hasInflection->expectsSource->word]
+[hasInflection->expectsTarget->word]
+# Words that appear only as literal words of templates ("the plural of"): no wildcard takes them.
+[w:plural->is-a->phraseWord]
+[w:singular->is-a->phraseWord]
+[w:of->is-a->phraseWord]
+[w:plural->spelled->^p l u r a l]
+[w:singular->spelled->^s i n g u l a r]
+[w:of->spelled->^o f]
 # A thing has one location at a time; a new one displaces the old, which is kept in the
 # thing's events sequence as was.located (UKS.History.cs, as in UKSWeb Lab 4).
 [location->hasProperty->isExclusive]
@@ -563,6 +562,11 @@
 # "the black dog". precedesWordStartingWith is about the adjacent word: "a black dog", "an old dog".
 [adjective->hasProperty->isModifier]
 [numberWord->precedesWord->noun]
+# A noun learned from a sentence is only a noun; how the sentence uses it tells which kind (ModuleInterpret
+# RefineNounClasses): the word order rules above read the other way ("a barn": a count noun; "the barn": a
+# common noun), and an inflection that implies a class: only a count noun has a plural ("horses").
+[impliesClass->is-a->LinkType]
+[plural->impliesClass->countNoun]
 # A base word is singular (a form adds plural). A verb agrees in number with the subject:
 # "a dog has", "dogs have".
 [singular->is-a->inflection]

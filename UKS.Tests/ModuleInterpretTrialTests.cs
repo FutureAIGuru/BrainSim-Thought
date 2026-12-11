@@ -253,16 +253,16 @@ public class ModuleInterpretTrialTests
         var (store, module) = FreshInterpreter();
         Assert.Null(store.Labeled("w:pigs"));
 
-        // No spelling rule relates an unknown plural to a singular (there is no English-only
-        // singularizer), so "pigs" is learned as a noun of its own, with its own concept.
-        AssertStored(store, module.Input("Pigs are animals.", rememberUnknownWords: true), "[pigs->is-a->animal]");
-        Thought pigs = store.Labeled("w:pigs");
-        Assert.NotNull(pigs);
-        Assert.True(pigs.HasAncestor("noun"));
-        Assert.Same(store.Labeled("pigs"), pigs.GetTargetOfFirstLinkOfType("means"));
-        Assert.Null(store.Labeled("w:pig"));
+        // Neither pig nor pigs is known: the plural rules give pig back, and the reading takes it as a
+        // noun, so "pigs" is learned as the plural of a new noun pig (never stored: PluralsByRule).
+        AssertStored(store, module.Input("Pigs are animals.", rememberUnknownWords: true), "[pig->is-a->animal]");
+        Thought pig = store.Labeled("w:pig");
+        Assert.NotNull(pig);
+        Assert.True(pig.HasAncestor("noun"));
+        Assert.Same(store.Labeled("pig"), pig.GetTargetOfFirstLinkOfType("means"));
+        Assert.Null(store.Labeled("w:pigs"));
 
-        AssertStored(store, module.Input("Pigs are brown.", rememberUnknownWords: true), "[pigs->is->brown]");
+        AssertStored(store, module.Input("Pigs are brown.", rememberUnknownWords: true), "[pig->is->brown]");
     }
 
     [Fact]
@@ -364,7 +364,8 @@ public class ModuleInterpretTrialTests
         module.Input("The globular cluster", rememberUnknownWords: true);
 
         Assert.Same(store.Labeled("adjective"), Assert.Single(store.Labeled("w:globular").Parents));
-        Assert.Same(store.Labeled("noun"), Assert.Single(store.Labeled("w:cluster").Parents));
+        // A noun after "the" (the adjective skipped) is a common noun (RefineNounClasses).
+        Assert.Same(store.Labeled("commonNoun"), Assert.Single(store.Labeled("w:cluster").Parents));
     }
 
     // 7. ANSWERS

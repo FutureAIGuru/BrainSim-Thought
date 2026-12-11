@@ -45,6 +45,24 @@ public class ModuleInterpretTeachingTests
         Assert.NotNull(fido.HasLink(store.Labeled("statedBy"), template));
     }
 
+    [Fact]
+    public void ABlankLineDropsTheSentenceWaitingToBeExplained()
+    {
+        var (store, module) = FreshInterpreter();
+
+        module.Input(Sentence, rememberUnknownWords: true);
+        module.Input("", rememberUnknownWords: true);
+        Assert.Equal("OK, never mind.", module.Answer);
+        // Read as a new statement, not as a (partial) explanation of the sentence.
+        string report = module.Input("The cat chased Fido.", rememberUnknownWords: true);
+        Assert.True(module.Answer.StartsWith("OK."), module.Answer + "\n\n" + report);
+        Assert.NotNull(Chase(store, "cat", "fido"));
+        Assert.Null(store.Labeled("learnedTemplate0"));
+        // With nothing waiting, a blank line asks for a sentence as before.
+        module.Input("   ", rememberUnknownWords: true);
+        Assert.Equal("Enter a sentence.", module.Answer);
+    }
+
     [Theory]
     [InlineData("[cat->was.chases->fido] [cat->was.chases->rover]")]
     [InlineData("[cat→was.chases.!→fido]\n[cat→was.chases.!→rover]")]

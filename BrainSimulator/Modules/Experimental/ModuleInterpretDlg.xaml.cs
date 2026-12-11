@@ -1,3 +1,7 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 
 namespace BrainSimulator.Modules;
@@ -12,9 +16,64 @@ public partial class ModuleInterpretDlg : ModuleBaseDlg
     {
         if (e.Key != Key.Enter) return;
         e.Handled = true;
+        Remember(EnglishInput.Text);
         var module = (ModuleInterpret)ParentModule;
         Output.Text = module.Input(EnglishInput.Text, rememberUnknownWords: true);
         Answer.Text = module.Answer;
+    }
+
+    // Inputs entered this session, newest first; historyIndex is the one shown (-1: none, the text being typed).
+    private readonly List<string> history = new();
+    private int historyIndex = -1;
+
+    private void Remember(string input)
+    {
+        historyIndex = -1;
+        if (string.IsNullOrWhiteSpace(input)) return;
+        history.Remove(input);  // entered again: it moves to the front
+        history.Insert(0, input);
+    }
+
+    // Down arrow shows the previous input, then earlier ones, cycling back to the newest; Up goes the
+    // other way. The caret goes to the end, ready to edit or press Enter.
+    private void EnglishInputPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (history.Count == 0 || e.Key != Key.Down && e.Key != Key.Up) return;
+        e.Handled = true;
+        // The input just entered stays in the box, so the entry equal to what is shown is skipped:
+        // otherwise the first press would show the same text again.
+        for (int tries = 0; tries < history.Count; tries++)
+        {
+            historyIndex = e.Key == Key.Down
+                ? (historyIndex + 1) % history.Count
+                : historyIndex <= 0 ? history.Count - 1 : historyIndex - 1;
+            if (history[historyIndex] != EnglishInput.Text) break;
+        }
+        EnglishInput.Text = history[historyIndex];
+        EnglishInput.CaretIndex = EnglishInput.Text.Length;
+    }
+
+    // Ctrl + mouse wheel changes the font size of the input, answer and details (useful for demos),
+    // remembered with the dialog's other settings.
+    private void DialogMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+        e.Handled = true;  // zoom, don't scroll
+        double size = EnglishInput.FontSize + (e.Delta > 0 ? 1 : -1);
+        if (size < 6) return;
+        SetTextSize(size);
+        ParentModule?.SetSavedDlgAttribute("fontSize", size.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private void DialogLoaded(object sender, RoutedEventArgs e)
+    {
+        if (double.TryParse(ParentModule?.GetSavedDlgAttribute("fontSize"), NumberStyles.Float, CultureInfo.InvariantCulture, out double size) && size >= 6)
+            SetTextSize(size);
+    }
+
+    private void SetTextSize(double size)
+    {
+        foreach (TextBox box in new[] { EnglishInput, Answer, Output }) box.FontSize = size;
     }
 
     // Undoes the most recent statement that changed the UKS.

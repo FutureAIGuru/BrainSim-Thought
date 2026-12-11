@@ -362,7 +362,7 @@ public class ModuleInterpretTests
         Thought sentence = module.GetSequenceFromText("the black dog is chasing the cat");
         Assert.Contains(store.Labeled("Sentence"), sentence.Parents);
         Assert.True(sentence.HasAncestor("LanguageElement"));
-        Assert.StartsWith("Sentence input: ^w:the w:black w:dog w:is w:chases w:the w:cat", module.Input("the black dog is chasing the cat"));
+        Assert.Contains("\nSentence input: ^w:the w:black w:dog w:is w:chases w:the w:cat", module.Input("the black dog is chasing the cat"));
         Assert.Equal(2, store.Labeled("Sentence").Children.Count);
 
         Thought remembered = module.GetSequenceFromText("quux", rememberUnknownWords: true);
@@ -472,35 +472,48 @@ public class ModuleInterpretTests
     }
 
     [Theory]
-    [InlineData("pigs are animals", false, "is-a", "animal")]
-    [InlineData("pigs are animals", true, "is-a", "animal")]
-    [InlineData("pigs are brown", false, "is", "brown")]
-    public void FreshPluralInputIsLearnedAsAWordOfItsOwnAndExecutesTheMeaning(
-        string input, bool pluralAlreadyRemembered, string relationshipType, string target)
+    [InlineData("pigs are animals", "is-a", "animal")]
+    [InlineData("pigs are brown", "is", "brown")]
+    public void FreshPluralInputIsLearnedAsTheNewNounsPluralAndExecutesTheMeaning(
+        string input, string relationshipType, string target)
     {
         var store = new UKS();
         store.CreateInitialStructure();
         var module = new ModuleInterpret { theUKS = store };
         module.Initialize();
-        if (pluralAlreadyRemembered) ModuleWord.RememberSpelling(store, "pigs", out _);
 
-        // No (English-only) singularizer relates an unknown plural to a singular word.
+        // Neither pig nor pigs is known: the plural rules give pig back, and the reading takes it as a noun.
         string output = module.Input(input, rememberUnknownWords: true);
-        Thought word = store.Labeled("w:pigs");
+        Thought word = store.Labeled("w:pig");
         Assert.NotNull(word);
         Assert.True(word.HasAncestor("noun"));
-        Assert.Same(store.Labeled("pigs"), word.GetTargetOfFirstLinkOfType("means"));
-        Assert.StartsWith("Sentence input: ^w:pigs w:is", output);
-        Assert.Contains($"[pigs→{relationshipType}.!→{target}]", output);
-        Link result = Assert.IsType<Link>(store.GetLink(store.Labeled("pigs"),
+        Assert.Same(store.Labeled("pig"), word.GetTargetOfFirstLinkOfType("means"));
+        Assert.Null(store.Labeled("w:pigs"));
+        Assert.Contains("\nSentence input: ^w:pig w:is", output);
+        Assert.Contains($"[pig→{relationshipType}.!→{target}]", output);
+        Link result = Assert.IsType<Link>(store.GetLink(store.Labeled("pig"),
             store.Labeled(relationshipType), store.Labeled(target)));
         Assert.Contains($"Executed relationships\n{result}", output);
-        Assert.Null(store.Labeled("w:pig"));
 
         module.Input(input, rememberUnknownWords: true);
-        Assert.Same(result, store.GetLink(store.Labeled("pigs"),
+        Assert.Same(result, store.GetLink(store.Labeled("pig"),
             store.Labeled(relationshipType), store.Labeled(target)));
         Assert.Single(word.LinksTo.Where(link => link.LinkType == store.Labeled("means")));
+    }
+
+    [Fact]
+    public void APluralAlreadyRememberedAsAWordIsThatWord()
+    {
+        var store = new UKS();
+        store.CreateInitialStructure();
+        var module = new ModuleInterpret { theUKS = store };
+        module.Initialize();
+        ModuleWord.RememberSpelling(store, "pigs", out _);
+
+        string output = module.Input("pigs are animals", rememberUnknownWords: true);
+        Assert.Contains("\nSentence input: ^w:pigs w:is", output);
+        Assert.NotNull(store.GetLink(store.Labeled("pigs"), store.Labeled("is-a"), store.Labeled("animal")));
+        Assert.Null(store.Labeled("w:pig"));
     }
 
     [Theory]
@@ -515,8 +528,8 @@ public class ModuleInterpretTests
     [InlineData("Cats are large.", "cat", "is", "large")]
     [InlineData("The black dog is brown.", "dog0", "is", "brown")]
     [InlineData("A small cat is an animal.", "cat", "is-a", "animal")]
-    [InlineData("Pigs are animals.", "pigs", "is-a", "animal")]
-    [InlineData("Pigs are brown.", "pigs", "is", "brown")]
+    [InlineData("Pigs are animals.", "pig", "is-a", "animal")]
+    [InlineData("Pigs are brown.", "pig", "is", "brown")]
     public void CurrentSentenceExamplesProduceStoredRelationships(
         string sentence, string source, string relationshipType, string target)
     {
