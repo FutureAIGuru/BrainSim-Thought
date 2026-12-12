@@ -68,6 +68,24 @@ public class ModuleInterpretSpellingTests
         Assert.Null(store.Labeled("w:anaimals"));
     }
 
+    // The dialog shows Yes/No buttons while AsksYesOrNo: only "Did you mean ...?" is such a question.
+    [Fact]
+    public void AsksYesOrNoHoldsWhileADidYouMeanQuestionWaits()
+    {
+        var (store, module) = FreshInterpreter();
+
+        module.Input("Dogs are anaimals.", rememberUnknownWords: true);
+        Assert.True(module.AsksYesOrNo);
+        module.Input("no", rememberUnknownWords: true);
+        Assert.False(module.AsksYesOrNo);
+
+        (_, module) = FreshInterpreter();
+        module.Input("Dogs are anaimals.", rememberUnknownWords: true);
+        Assert.True(module.AsksYesOrNo);
+        module.Input("", rememberUnknownWords: true);
+        Assert.False(module.AsksYesOrNo); // a blank line drops the question
+    }
+
     [Fact]
     public void ADoubtfulMisspellingIsAskedAboutAndYesReadsItThatWay()
     {

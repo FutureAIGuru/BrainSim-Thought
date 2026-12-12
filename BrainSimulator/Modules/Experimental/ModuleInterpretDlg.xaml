@@ -24,9 +24,17 @@
                     ToolTip="Undo the most recent change to the UKS (a statement, with the words it taught, or an edit in another dialog)"/>
             <Label Content="_Answer" Target="{Binding ElementName=Answer}"/>
         </DockPanel>
-        <TextBox x:Name="Answer" Grid.Row="3" Margin="0,3,0,8" IsReadOnly="True" TextWrapping="Wrap"
-                 FontSize="16" FontWeight="SemiBold" AcceptsReturn="True" MaxHeight="96"
-                 VerticalScrollBarVisibility="Auto"/>
+        <DockPanel Grid.Row="3" Margin="0,3,0,8" LastChildFill="True">
+            <!-- Shown while the answer is a yes/no question ("Did you mean ...?"): one click answers it. -->
+            <StackPanel x:Name="YesNoButtons" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top"
+                        Visibility="Collapsed" Margin="6,0,0,0">
+                <Button x:Name="YesButton" Content="_Yes" Padding="12,2" Margin="0,0,4,0" FontSize="16" Click="YesClick"/>
+                <Button x:Name="NoButton" Content="_No" Padding="12,2" FontSize="16" Click="NoClick"/>
+            </StackPanel>
+            <TextBox x:Name="Answer" IsReadOnly="True" TextWrapping="Wrap"
+                     FontSize="16" FontWeight="SemiBold" AcceptsReturn="True" MaxHeight="96"
+                     VerticalScrollBarVisibility="Auto"/>
+        </DockPanel>
         <Label Content="_Details" Grid.Row="4" Target="{Binding ElementName=Output}"/>
         <TextBox x:Name="Output" Grid.Row="5" Margin="0,3,0,0" IsReadOnly="True" TextWrapping="Wrap" FontSize="16"
                  AcceptsReturn="True" VerticalScrollBarVisibility="Auto"

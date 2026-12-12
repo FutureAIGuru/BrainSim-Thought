@@ -136,14 +136,16 @@ public class ModuleInterpretTests
 
         Thought word = store.Labeled("w:hungry");
         Assert.Contains(store.Labeled("adjective"), word.Parents);
-        Assert.Contains(store.Labeled("noun"), word.Parents);
+        // A noun read after "the" is a common noun (RefineNounClasses).
+        Assert.Contains(store.Labeled("commonNoun"), word.Parents);
         Assert.DoesNotContain(store.Labeled("unknownWordType"), word.Parents);
         Assert.DoesNotContain(store.Labeled("word"), word.Parents);
     }
 
     [Theory]
     [InlineData("the hungry dog ate dinner", "adjective", "nounPhrase1")]
-    [InlineData("the hungry should be fed", "noun", "nounPhrase2")]
+    // A noun read after "the" is a common noun (RefineNounClasses).
+    [InlineData("the hungry should be fed", "commonNoun", "nounPhrase2")]
     public void TheWinningReadingClassifiesHungry(string input, string expectedClass, string winner)
     {
         var store = new UKS();
@@ -400,7 +402,8 @@ public class ModuleInterpretTests
             (relationship.To == concept || Describes(store, relationship.To, "pig", "black")));
         module.GetTemplates(sentence);
         Assert.Single(pig.LinksTo.Where(link => link.LinkType == store.Labeled("means")));
-        Assert.Contains("[pig→is-a.!→animal]", module.Input("pig is an animal."));
+        // pig was read after "the", so it is a common noun and a singular one needs a determiner.
+        Assert.Contains("[pig→is-a.!→animal]", module.Input("A pig is an animal."));
     }
 
     [Fact]
@@ -415,7 +418,8 @@ public class ModuleInterpretTests
         module.GetTemplates(sentence);
 
         Assert.Same(store.Labeled("adjective"), Assert.Single(store.Labeled("w:globular").Parents));
-        Assert.Same(store.Labeled("noun"), Assert.Single(store.Labeled("w:cluster").Parents));
+        // A noun read after "the" is a common noun (RefineNounClasses).
+        Assert.Same(store.Labeled("commonNoun"), Assert.Single(store.Labeled("w:cluster").Parents));
     }
     [Fact]
     public void FixedIsAPhraseCombinesWithKnownNounsToProduceAClassificationDirective()
@@ -445,7 +449,8 @@ public class ModuleInterpretTests
     [Theory]
     [InlineData("pigs are animals", "copulaClassificationTemplate", "is-a.!", "animal")]
     [InlineData("pigs are brown", "copulaAttributeTemplate", "is.!", "brown")]
-    [InlineData("pig is brown", "copulaAttributeTemplate", "is.!", "brown")]
+    // pig was read after "the", so it is a common noun: a singular one needs a determiner.
+    [InlineData("the pig is brown", "copulaAttributeTemplate", "is.!", "brown")]
     public void CopulaTemplateUsesTheTargetClassToChooseItsMeaning(
         string input, string expectedTemplate, string relationshipType, string target)
     {

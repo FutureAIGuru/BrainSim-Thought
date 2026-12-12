@@ -326,8 +326,8 @@ copulaClassificationTemplate / copulaAttributeTemplate
     nounPhrase copula nounPhrase / nounPhrase copula adjective
 possessionTemplate / actionTemplate
     nounPhrase possessionVerb nounPhrase / nounPhrase actionVerb nounPhrase
-quantityPossession0 through quantityPossession9
-    nounPhrase possessionVerb the specified digit nounPhrase
+quantityPossession
+    nounPhrase possessionVerb numberWord noun (the number lends its meaning: has.4)
 negativeAttributeTemplate / negativeClassificationTemplate
     nounPhrase copula negationWord adjective / nounPhrase
 attributeQueryTemplate / classificationQueryTemplate

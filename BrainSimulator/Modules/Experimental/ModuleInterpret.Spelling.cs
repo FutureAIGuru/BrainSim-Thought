@@ -24,6 +24,9 @@ public sealed partial class ModuleInterpret
     // The question asked about a doubtful spelling, while the system waits for yes or no.
     private (string Sentence, string Typed, Thought Suggestion)? pendingCorrection;
 
+    /// <summary>The last answer is a yes/no question ("Did you mean ...?") waiting for its reply.</summary>
+    public bool AsksYesOrNo => pendingCorrection is not null;
+
     private sealed class UncertainSpellingException(string typed, Thought suggestion)
         : FormatException($"\"{typed}\" may be a misspelling.")
     {

@@ -140,8 +140,9 @@ public class ModuleInterpretInflectionTests
     public void GenerationSpellsARegularPluralByRule()
     {
         var (store, module) = FreshInterpreter();
-        var fact = new Link(store.Labeled("cat"), store.Labeled("has.2"), store.Labeled("tail"));
+        var fact = new Link(store.Labeled("cat"), store.GetOrAddThought("has.2"), store.Labeled("tail"));
 
+        // has.2 exists once something has 2 of something (the template no longer defines it).
         // w:2 precedes a plural word: "tails" is plural through its inflection, a noun through w:tail.
         Assert.Equal("A cat has 2 tails.", module.GenerateSentence(fact));
     }

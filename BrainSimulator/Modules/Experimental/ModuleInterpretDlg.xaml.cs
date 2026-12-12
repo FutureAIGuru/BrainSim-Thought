@@ -17,9 +17,26 @@ public partial class ModuleInterpretDlg : ModuleBaseDlg
         if (e.Key != Key.Enter) return;
         e.Handled = true;
         Remember(EnglishInput.Text);
+        Interpret(EnglishInput.Text);
+    }
+
+    private void Interpret(string input)
+    {
         var module = (ModuleInterpret)ParentModule;
-        Output.Text = module.Input(EnglishInput.Text, rememberUnknownWords: true);
+        Output.Text = module.Input(input, rememberUnknownWords: true);
         Answer.Text = module.Answer;
+        ShowYesNo(module.AsksYesOrNo);
+    }
+
+    // A yes/no question is answered with one click (typing yes or no still works). The input box
+    // keeps the sentence the question is about.
+    private void YesClick(object sender, RoutedEventArgs e) => Interpret("yes");
+    private void NoClick(object sender, RoutedEventArgs e) => Interpret("no");
+
+    private void ShowYesNo(bool show)
+    {
+        YesNoButtons.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) EnglishInput.Focus(); // back to typing, not left on a button that has gone
     }
 
     // Inputs entered this session, newest first; historyIndex is the one shown (-1: none, the text being typed).
@@ -74,6 +91,7 @@ public partial class ModuleInterpretDlg : ModuleBaseDlg
     private void SetTextSize(double size)
     {
         foreach (TextBox box in new[] { EnglishInput, Answer, Output }) box.FontSize = size;
+        foreach (Button button in new[] { YesButton, NoButton }) button.FontSize = size;
     }
 
     // Undoes the most recent statement that changed the UKS.
@@ -82,5 +100,6 @@ public partial class ModuleInterpretDlg : ModuleBaseDlg
         var module = (ModuleInterpret)ParentModule;
         Answer.Text = module.UndoLastInput();
         Output.Text = "";
+        ShowYesNo(module.AsksYesOrNo);
     }
 }

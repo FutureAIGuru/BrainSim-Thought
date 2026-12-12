@@ -230,6 +230,16 @@
 [w:plural->spelled->^p l u r a l]
 [w:singular->spelled->^s i n g u l a r]
 [w:of->spelled->^o f]
+# Naming: "The black dog is named Rover" / "is called Rover". The name is the word itself (namedAs
+# expects a word, as an inflection link does), which comes to mean the thing named (ModuleInterpret.Name).
+[namedAs->is-a->LinkType]
+[namedAs->expectsTarget->word]
+[namingWord->is-a->wordType]
+[namingWord->hasProperty->closedClass]
+[w:named->is-a->namingWord]
+[w:called->is-a->namingWord]
+[w:named->spelled->^n a m e d]
+[w:called->spelled->^c a l l e d]
 # A thing has one location at a time; a new one displaces the old, which is kept in the
 # thing's events sequence as was.located (UKS.History.cs, as in UKSWeb Lab 4).
 [location->hasProperty->isExclusive]

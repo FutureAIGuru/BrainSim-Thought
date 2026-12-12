@@ -116,6 +116,10 @@ public sealed partial class ModuleInterpret
         // (conjoinedNounPhrase, which distributes: one relationship per subject).
         foreach (string name in new[] { "conjoinedClassificationTemplate", "conjoinedAttributeTemplate" })
             theUKS.Labeled(name)?.Delete();
+        // Each digit had a quantity template of its own until a number word lent its meaning
+        // (quantityPossession, one for every number).
+        foreach (char digit in "0123456789")
+            theUKS.Labeled("quantityPossession" + digit)?.Delete();
         // The past was an addition of its own (chases.past) until it became the UKS's history marker
         // (was.chases, as UKS.History archives a displaced value as was.located): the tenses add was,
         // and each type composed with past is relabeled under was, unless that type exists already.
@@ -354,17 +358,19 @@ public sealed partial class ModuleInterpret
         })
             Define(definition);
 
-        // Initially teach the ten digit quantities explicitly. Each is ordinary UKS knowledge.
-        // This keeps quantity composition out of the interpretation code while we review it.
-        foreach (char digit in "0123456789")
+        // "A dog has 4 legs": one template for every number. A number word lends its meaning to the
+        // relationship of its reading (Recognition: Lent), so has.! + 4 = has.4.!, the type the UKS
+        // counts with (4 feet × 5 toes = has.20). Generation reads it back (GenerateWithLentMeaning).
+        // The number is the noun's determiner, so the noun follows it directly ("1 tail", not the
+        // bare noun phrase "tail", which a singular count noun can't be).
+        foreach (string definition in new[]
         {
-            string name = "quantityPossession" + digit;
-            Define($"[{name}->is-a->template]");
-            // The number is the noun's determiner, so the noun follows it directly ("1 tail", not
-            // the bare noun phrase "tail", which a singular count noun can't be).
-            Define($"[{name}->hasWords->^??.nounPhrase.subjectRole ??.possessionVerb w:{digit} ??.noun.complementRole]");
-            Define($"[{name}->means->[??.nounPhrase.subjectRole->has.{digit}.!->??.noun.complementRole]]");
-        }
+            "[numberWord->hasProperty->lendsMeaning]",
+            "[quantityPossession->is-a->template]",
+            "[quantityPossession->hasWords->^??.nounPhrase.subjectRole ??.possessionVerb ??.numberWord ??.noun.complementRole]",
+            "[quantityPossession->means->[??.nounPhrase.subjectRole->has.!->??.noun.complementRole]]",
+        })
+            Define(definition);
 
         // Words about words: "The plural of mouse is mice", "Mice is the plural of mouse", and the same
         // with "singular". hasPlural relates words (BasicWords: an inflection link expects words), so
@@ -386,6 +392,17 @@ public sealed partial class ModuleInterpret
             "[isSingularOfTemplate->is-a->template]",
             "[isSingularOfTemplate->hasWords->^??.noun.baseFormRole w:is w:the w:singular w:of ??.noun.inflectedFormRole]",
             "[isSingularOfTemplate->means->[??.noun.baseFormRole->hasPlural.!->??.noun.inflectedFormRole]]",
+        })
+            Define(definition);
+
+        // "The black dog is named Rover" / "is called Rover": namedAs expects a word (BasicWords), so the
+        // name is the word itself (Mentioned), and Execute makes it mean the thing named (Name).
+        foreach (string definition in new[]
+        {
+            "[nameRole->is-a->templateRole]",
+            "[namingTemplate->is-a->template]",
+            "[namingTemplate->hasWords->^??.nounPhrase.subjectRole ??.copula ??.namingWord ??.noun.nameRole]",
+            "[namingTemplate->means->[??.nounPhrase.subjectRole->namedAs.!->??.noun.nameRole]]",
         })
             Define(definition);
 
@@ -492,8 +509,8 @@ public sealed partial class ModuleInterpret
             "sentenceTemplate", "classificationTemplate", "copulaClassificationTemplate", "copulaAttributeTemplate",
             "locativeTemplate", "locativeAdverbTemplate", "possessionTemplate", "actionTemplate",
             "eventLocationTemplate", "eventLocationAdverbTemplate", "motionTemplate", "negativeAttributeTemplate", "negativeClassificationTemplate",
-            "compoundTemplate",
-        }.Concat("0123456789".Select(digit => "quantityPossession" + digit)))
+            "compoundTemplate", "quantityPossession", "namingTemplate",
+        })
             Define($"[{name}->is-a->clause]");
         // "Is Fido green if Fido is outside?" A question asked on an assumption: Execute states the
         // condition, then asks (a question's changes are always undone). The yes/no questions are

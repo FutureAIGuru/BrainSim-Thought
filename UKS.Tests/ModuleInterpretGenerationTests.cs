@@ -46,7 +46,7 @@ public class ModuleInterpretGenerationTests
     // The plural-agreement forms (have, chase) are passed over for a singular subject.
     [InlineData("dog", "has", "tail", "A dog has a tail.")]
     [InlineData("fido", "chases", "cat", "Fido chases a cat.")]
-    // A fixed MEANS type selects the template: quantityPossession4 says has.4. Digits other than 1
+    // A number lends its meaning: quantityPossession says has.4 with has and the word 4. Digits other than 1
     // precede a plural noun.
     [InlineData("dog", "has.4", "leg", "A dog has 4 legs.")]
     [InlineData("cat", "has.2", "tail", "A cat has 2 tails.")]

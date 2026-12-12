@@ -34,9 +34,45 @@ public sealed partial class ModuleInterpret
         if (fact.LinkType.HasProperty(setRelationship) || fact.LinkType.HasProperty("isPossible")) return null;
 
         questionNouns = NounsOf(question);
-        try { return Generate(fact) ?? GenerateWithLentInflection(fact); }
+        try { return Generate(fact) ?? GenerateWithLentInflection(fact) ?? GenerateWithLentMeaning(fact); }
         finally { questionNouns = null; }
     }
+
+    // While set, a free choice of a class that lends its meaning (a number word) must mean this; while
+    // null, such a class is never a free choice (it would say a number the fact doesn't have).
+    private Thought? lentMeaning;
+
+    /// <summary>
+    /// Reading in reverse what a word lends by its meaning (Recognition: Lent): "A dog has 4 legs" is
+    /// has.4, but no word says has.4; the number lends the 4. So a type with a part some lending word
+    /// means is said without that part, by a template whose free choice of the lending class is that
+    /// word; a sentence without it doesn't count.
+    /// </summary>
+    private string? GenerateWithLentMeaning(Link fact)
+    {
+        string[] parts = fact.LinkType!.Label.Split('.');
+        if (parts.Length < 2) return null;
+        foreach (string part in parts)
+        {
+            if (theUKS.Labeled(part) is not Thought addition || !LentBySomeWord(addition)) continue;
+            string plain = string.Join(".", parts.Where(other => !other.Equals(part, StringComparison.OrdinalIgnoreCase)));
+            if (theUKS.Labeled(plain) is not Thought type) continue;
+            lentMeaning = addition;
+            try
+            {
+                if (Generate(new Link(fact.From, type, fact.To)) is string sentence) return sentence;
+            }
+            finally { lentMeaning = null; }
+        }
+        return null;
+    }
+
+    private bool LentBySomeWord(Thought concept) => concept.LinksFrom.Any(link => link.LinkType == means &&
+        link.From is Thought word && word.HasProperty("lendsMeaning"));
+
+    // A word sequence says the lent meaning, if one is being said.
+    private bool SaysLentMeaning(List<Thought> words) => lentMeaning is null ||
+        words.Any(word => word.HasProperty("lendsMeaning") && ReferenceEquals(word.GetTargetOfFirstLinkOfType(means), lentMeaning));
 
     // While set, a free choice of a class that lends its inflection (the copula) must be said in it.
     private Thought? lentInflection;
@@ -106,7 +142,8 @@ public sealed partial class ModuleInterpret
 
                     Thought? Bound(Thought value) => bindings.TryGetValue(value, out Thought? bound) ? bound : null;
                     foreach (List<Thought> words in ExpressTemplate(pattern, template, Bound, allowChoices))
-                        if (FollowsWordOrder(words) && (lentInflection is null || words.Any(word => ReferenceEquals(InflectionOfForm(word), lentInflection))))
+                        if (FollowsWordOrder(words) && SaysLentMeaning(words) &&
+                            (lentInflection is null || words.Any(word => ReferenceEquals(InflectionOfForm(word), lentInflection))))
                         {
                             string sentence = Format(words);
                             templatesSaid.Add((sentence, template));
@@ -268,7 +305,9 @@ public sealed partial class ModuleInterpret
             if (wordClass.HasAncestor(wordType))
             {
                 Thought? inflection = lentInflection is not null && wordClass.HasProperty("lendsInflection") ? lentInflection : null;
-                foreach (Thought word in WordsOf(wordClass, _ => true, inflection))
+                bool lendsMeaning = wordClass.HasProperty("lendsMeaning");
+                if (lendsMeaning && lentMeaning is null) continue;
+                foreach (Thought word in WordsOf(wordClass, word => !lendsMeaning || ReferenceEquals(word.GetTargetOfFirstLinkOfType(means), lentMeaning), inflection))
                     yield return new List<Thought> { word };
                 continue;
             }

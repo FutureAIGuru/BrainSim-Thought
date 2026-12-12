@@ -647,6 +647,8 @@ public sealed partial class ModuleInterpret
                     continue;
                 }
                 if (LendsInflection(step.First) && AddedMeaning(InflectionOf(step.First)) is Thought tense) lent.Add(tense);
+                // A word whose class lendsMeaning (a number) adds what it means: "has 4 legs" is has.4.
+                if (step.First.VLU.HasProperty("lendsMeaning") && step.First.VLU.GetTargetOfFirstLinkOfType(means) is Thought meant) lent.Add(meant);
                 // The word's own modifier, else that of the class it fills here: "no" modifies as a
                 // negativeDeterminer, not where it is read as an adjective.
                 if ((step.First.VLU.GetTargetOfFirstLinkOfType("modifiesRelationship") ??

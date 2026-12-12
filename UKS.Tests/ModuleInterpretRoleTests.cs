@@ -33,7 +33,7 @@ public class ModuleInterpretRoleTests
         var templates = store.Labeled("languagePattern").Descendants
             .Where(template => template.LinksTo.Any(link => link.LinkType == means)).ToList();
         Assert.Contains(store.Labeled("sentenceTemplate"), templates);
-        Assert.Contains(store.Labeled("quantityPossession4"), templates);
+        Assert.Contains(store.Labeled("quantityPossession"), templates);
 
         foreach (Thought template in templates)
         {

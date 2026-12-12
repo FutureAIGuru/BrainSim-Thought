@@ -624,6 +624,48 @@ public sealed partial class ModuleInterpret : ModuleBase
         word.AddParent(wordForm);
     }
 
+    /// <summary>
+    /// "The black dog is named Rover": the name word becomes a proper noun meaning the thing (dog0),
+    /// which is relabeled by it (rover), so answers say "Rover". The concept a new word was given when
+    /// read goes. Only a thing made from a description can be named, and only a name not in use: a
+    /// second name, or a name something else has, would need two things merged (not done).
+    /// </summary>
+    private Link Name(Thought thing, Thought word)
+    {
+        // "The black dog is Fido" with Fido known: two things that are one, which would need a merge.
+        if (word.LinksTo.Any(link => link.LinkType == means && link.To is Thought known && !ReferenceEquals(known, thing) &&
+            !theUKS.CreatedInCurrentChange(known)) && word.HasAncestor("properNoun"))
+            throw new FormatException($"I already know {Capitalized(Spelling(word))}; I can't yet make two things one.");
+        string name = word.Label.StartsWith("w:", StringComparison.OrdinalIgnoreCase) ? word.Label[2..] : word.Label;
+        if (!word.HasAncestor(wordRoot!) || word.HasAncestor(wordForm!) || word is SeqElement)
+            throw new FormatException($"\"{name}\" can't be a name.");
+        if (!HasOwnProperty(thing, theUKS.GetOrAddThought("isInstance", "Property")) ||
+            thing.LinksFrom.Any(link => link.LinkType == means && !ReferenceEquals(link.From, word)))
+            throw new FormatException($"I can only name something I know by a description, like \"the black dog\".");
+        // What the word meant: a concept made for it while reading this sentence goes (only words and
+        // this sentence's matches mean it); one known before (another Rover) stays, and the name is refused.
+        foreach (Link meaning in word.LinksTo.Where(link => link.LinkType == means).ToList())
+        {
+            if (ReferenceEquals(meaning.To, thing)) continue;
+            if (meaning.To is not Thought concept || !theUKS.CreatedInCurrentChange(concept) ||
+                concept.LinksFrom.Any(link => link.LinkType != means) || concept.LinksTo.Any(link => link.LinkType != theUKS.Labeled("is-a")))
+                throw new FormatException($"I already know a {Capitalized(name)}.");
+            word.RemoveLink(meaning);
+            concept.Delete();
+        }
+        if (theUKS.Labeled(name) is Thought other && !ReferenceEquals(other, thing))
+            throw new FormatException($"I already know a {Capitalized(name)}.");
+        foreach (Thought wordClass in word.Parents.Where(parent => parent.HasAncestor(wordType)).ToList()) word.RemoveParent(wordClass);
+        if (theUKS.Labeled("properNoun") is Thought properNoun) word.AddParent(properNoun);
+        thing.Label = name;
+        return word.AddLink(means!, thing)!;
+    }
+
+    // The proper noun meaning a concept, if one does: what makes "Rover" in "The black dog is Rover" a name.
+    private Thought? NameWordOf(Thought concept) => concept.LinksFrom
+        .Where(link => link.LinkType == means && link.From is Thought word && word.HasAncestor("properNoun"))
+        .Select(link => link.From).FirstOrDefault();
+
     private string RulesSaidReport() => rulesSaid.Count == 0 ? "" : "\n\nSpelled by rule\n" +
         string.Join("\n", rulesSaid.Select(form => $"{form.Spelling}: {form.Inflection.Label} of {form.BaseWord.Label} ({form.Rule})"));
 
@@ -738,6 +780,18 @@ public sealed partial class ModuleInterpret : ModuleBase
             if (sooner is not null) type = sooner;
             // "The plural of mouse is mice": a statement about words. A form the rules make is stored
             // once it is told, and the form is a form only (BecomeForm).
+            // "The black dog is named Rover": the word comes to mean the thing (Name). "The black dog is
+            // Rover" too: a proper noun names one thing, so an is-a to it is a name, not a class.
+            if (!question && theUKS.GetPlainLinkType(type)?.HasAncestor("namedAs") == true)
+            {
+                results.Add(Name(from, to));
+                continue;
+            }
+            if (!question && ReferenceEquals(theUKS.GetPlainLinkType(type), theUKS.Labeled("is-a")) && NameWordOf(to) is Thought nameWord)
+            {
+                results.Add(Name(from, nameWord));
+                continue;
+            }
             bool aboutWords = !question && theUKS.GetPlainLinkType(type)?.HasAncestor(hasInflection) == true;
             if (aboutWords)
             {
