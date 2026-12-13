@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="experiments.css?v=20261203-windows">
+    <link rel="stylesheet" href="experiments.css?v=20261212-windows">
 </head>
 <body class="guided-demo relationship-demo">
     <main>
@@ -73,7 +73,7 @@
             </div>
         </section>
     </main>
-    <dialog id="help-box" aria-labelledby="help-title"><p id="inactivity-note"></p></dialog>
+    <p id="inactivity-note" hidden></p>
     <p id="sandbox-status" role="status"></p>
     <!-- Existing session management is shared with the editor; XML selection is not part of this guided demo. -->
     <select id="demo-select" hidden>
@@ -83,7 +83,7 @@
     <script src="external/3d-force-graph-1.80.1.min.js"></script>
     <script src="external/dockview-core-8.9.0.min.js"></script>
     <script type="module">
-        import { startExperiment } from './experiments.js?v=20261203-start';
+        import { startExperiment } from './experiments.js?v=20261212-windows';
 
         const steps = [
             {

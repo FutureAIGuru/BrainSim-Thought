@@ -1,7 +1,7 @@
 // Shared graph composition and presentation. Pages supply snapshots and actions;
 // this module knows nothing about chapters, choices, or particular DOM element IDs.
 // Repeated parameters preserve labels containing commas, spaces, and punctuation.
-import { showFloating, placeFrom } from './floating-window.js?v=20261203-panel2';
+import { createHelpWindow } from './lab-window.js?v=20261212-windows';
 const isLabel = value => typeof value === 'string' && value.length > 0;
 const graphBatchSize = 32;
 
@@ -210,7 +210,6 @@ export function arrangeSequences(nodes, sequences, previous = new Map()) {
 
 function graphHelp(container, supplied = {}) {
   const button = supplied.button || document.createElement('button');
-  const dialog = supplied.dialog || document.createElement('dialog');
   button.innerHTML = '<img src="help-icon.svg" width="20" height="20" alt="" aria-hidden="true" style="display:block">'; button.title = 'Graph help'; button.setAttribute('aria-label', 'Graph help');
   button.setAttribute('aria-haspopup','dialog');
   if (!supplied.button) {
@@ -218,25 +217,9 @@ function graphHelp(container, supplied = {}) {
     Object.assign(button.style, { position: 'absolute', right: '12px', top: '12px', zIndex: 5 });
     container.parentElement.append(button);
   }
-  if (!supplied.dialog) document.body.append(dialog);
-  const note = dialog.querySelector('#inactivity-note');
-  if (note) { note.hidden = true; dialog.after(note); }
-  dialog.removeAttribute('aria-labelledby'); dialog.setAttribute('aria-label', 'Graph commands');
-  Object.assign(dialog.style, { maxWidth: '480px', background: '#160c29', color: '#f3eef9', border: '1px solid #833ecf', borderRadius: '12px', padding: '24px' });
   // Shared graph Help content. Edit the HTML below; each <li> is one instruction.
   // Backticks allow this HTML template to span multiple lines.
-  dialog.innerHTML = `
-    <div class="help-heading"
-         style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-      <h2 style="margin:0;font-size:19px">Graph commands</h2>
-      <button type="button"
-              id="close-help"
-              aria-label="Close help"
-              style="flex-shrink:0;font-size:22px;padding:0 9px">
-        &times;
-      </button>
-    </div>
-
+  const html = `
     <ul>
       <li>Click a node to expand or collapse its connections.</li>
       <li>Click an edge to reveal the Relationship and its source, type, and target. Component connectors do not expand.</li>
@@ -246,12 +229,11 @@ function graphHelp(container, supplied = {}) {
       <li>Use Fit view to see everything, or select another root.</li>
     </ul>
   `;
-  // A floating window, first placed from a corner of the graph (the page's
-  // windows.graphHelp; default top right); the graph stays usable.
-  const { width, ...place } = { corner: 'top-right', x: 12, y: 12, ...supplied.place };
-  if (width) dialog.style.width = `min(${width}px, calc(100vw - 24px))`;
-  button.onclick = () => showFloating(dialog, placeFrom(container, place));
-  dialog.querySelector('button').onclick = () => dialog.close();
+  // A window (lab-window.js), first placed from a corner of the graph (the
+  // page's windows.graphHelp; default top right); the graph stays usable.
+  const { width = 440, ...place } = { corner: 'top-right', x: 12, y: 12, ...supplied.place };
+  const help = createHelpWindow('help-box', 'Graph help', html, { place, width, anchor: container });
+  button.onclick = () => help.open();
 }
 
 async function createGraphView(container, {

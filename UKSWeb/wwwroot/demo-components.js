@@ -1,4 +1,4 @@
-import { createQueryPanel } from './uks-query.js?v=20261203-start';
+import { createQueryPanel } from './uks-query.js?v=20261212-windows';
 import { createSequencePanel } from './uks-sequences.js?v=20261203-float';
 import { createAlgorithmPanel, algorithmNames } from './uks-algorithms.js?v=20261205-lab5';
 
@@ -24,8 +24,6 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
   function results(name) {
     const node=document.createElement('div');node.className='component-results';node.setAttribute('role','region');node.setAttribute('aria-label',name);node.tabIndex=0;return node;
   }
-  let dialog=document.querySelector('#attribute-box');
-  if(queryNeeded && !dialog){dialog=document.createElement('dialog');dialog.id='attribute-box';dialog.setAttribute('aria-label','Thought Manager');document.body.append(dialog);}
   const queryResults=results('Attribute results'),sequenceResults=results('Sequence results');
   const openDisclosures = new Set();
   function addDisclosure(host, key, label, output, onOpen) {
@@ -52,7 +50,7 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
   }
   const eventGraphViews = new Map();
   const seenEventSequences = new Set();
-  const q=queryNeeded?createQueryPanel({request,graph,perform,feedback,onSubject,onStoreChange,placeEditor:windows?.attributeEditor,config:{...defaults,...query},controls:document.createElement('div'),results:queryResults,dialog}):null;
+  const q=queryNeeded?createQueryPanel({request,graph,perform,feedback,onSubject,onStoreChange,placeEditor:windows?.attributeEditor,config:{...defaults,...query},controls:document.createElement('div'),results:queryResults}):null;
   const a=algorithmsNeeded?createAlgorithmPanel({request,graph,perform,feedback}):null;
   const s=sequenceNeeded?createSequencePanel({request,graph,perform,feedback,config:{words:[],fragments:[],notes:['C4','D4','E4','F4','G4','A4','B4','C5'],tunes:[],...sequence},controls:document.createElement('div'),results:sequenceResults}):null;
   for(const id of ['#query-controls','#query-results']) {const legacy=document.querySelector(id);if(legacy)legacy.style.display='none';}

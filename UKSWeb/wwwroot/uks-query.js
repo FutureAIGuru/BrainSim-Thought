@@ -1,17 +1,34 @@
 // Reusable query controls and result panes. Demo pages supply selectable content.
-import { showFloating, placeFrom } from './floating-window.js?v=20261203-panel2';
+import { createWindow, createHelpWindow } from './lab-window.js?v=20261212-windows';
 import { createComboBox } from './combo-box.js?v=20261203-combo';
 // Navigation guide:
 //   render()                 builds Show Attributes / search controls.
-//   openAttributeDialog()    builds Thought Manager; includes a visual row map.
+//   buildAttributeDialog()   builds Thought Manager contents; includes a visual row map.
 //   execute()                calls UKS queries and fills the result panes.
 //   createComponent()        maps names in a page's choices list to these controls.
-// Visible wording is beside the element creation; dialog placement is in its
-// LAYOUT ASSEMBLY block. Corresponding CSS is grouped under #attribute-box.
-export function createQueryPanel({ request, graph, perform, config, feedback, onSubject = () => {}, onStoreChange = async () => {}, placeEditor, controls:controlHost, results:resultHost, dialog:dialogHost }) {
+// Visible wording is beside the element creation; the window's row order is in
+// its LAYOUT ASSEMBLY block. Corresponding CSS is grouped under #attribute-box.
+export function createQueryPanel({ request, graph, perform, config, feedback, onSubject = () => {}, onStoreChange = async () => {}, placeEditor, controls:controlHost, results:resultHost }) {
   const controls = controlHost || document.querySelector('#query-controls');
   const results = resultHost || document.querySelector('#query-results');
-  const dialog = dialogHost || document.querySelector('#attribute-box');
+  // THOUGHT MANAGER WINDOW (lab-window.js): a floating window, first placed
+  // from a corner of the graph (the page's windows.attributeEditor; default
+  // top left, 600 wide); later it reopens where the reader left it. Its
+  // contents are built again each time it is opened.
+  const dialog = document.createElement('div');
+  dialog.id = 'attribute-box';
+  const { width: editorWidth = 600, ...editorPlace } = { corner: 'top-left', x: 12, y: 12, ...placeEditor };
+  const editorWindow = createWindow({ id: 'attribute-box', title: 'Thought Manager', content: dialog,
+    place: editorPlace, width: editorWidth, onOpen: buildAttributeDialog });
+  // Its help, beside it (right if there is room, else left).
+  const helpWindow = createHelpWindow('attribute-help-box', 'Thought Manager help', attributeHelpHtml(), {
+    width: 600,
+    place: ({ width }) => {
+      const box = (dialog.closest('.dv-resize-container, dialog') ?? dialog).getBoundingClientRect();
+      const left = box.right + 12 + width <= innerWidth ? box.right + 12 : Math.max(8, box.left - width - 12);
+      return { left, top: box.top };
+    }
+  });
   const parts = new Map();
   // Candidate searches and subject inspection can coexist in one step.
   const resultPanes = new Map([
@@ -235,17 +252,16 @@ export function createQueryPanel({ request, graph, perform, config, feedback, on
       parts.set('thought-selector',choice.field);controls.append(choice.field);
     }
     const add = element('button','Thought Manager…'); add.type = 'button';
-    add.onclick = () => openAttributeDialog();parts.set('attribute-editor',add); controls.append(add);
+    add.onclick = () => editorWindow.open();parts.set('attribute-editor',add); controls.append(add);
   }
-  // THOUGHT MANAGER DIALOG
+  // THOUGHT MANAGER CONTENTS (the window's title bar holds its title and ×)
   // Visual order (assembled near the end of this function):
-  //   Thought Manager                              [?]  [close]
-  //   Add/delete prompt
+  //   Add/delete prompt                                    [?]
   //   Source Thought   Relationship type   Target            [Add]
   //   Existing direct attribute                            [Delete]
   //   Operation status
   // Styles for these rows are grouped under #attribute-box in experiments.css.
-  function openAttributeDialog() {
+  function buildAttributeDialog() {
     // FIELD CREATION: each field is a combo box: type anything, or pick a known
     // label from its ▾ list. A known source or target label is sent quoted (that
     // exact Thought); other text goes to the server's parser (dog.big, [a->b->c]).
@@ -265,91 +281,15 @@ export function createQueryPanel({ request, graph, perform, config, feedback, on
     const sourceField = comboField(config.subjects, 'Source Thought', subject || config.subjects[0]);
     const type = comboField(config.types, 'Relationship type');
     const target = comboField(config.targets, 'Target');
-    const title = element('div', undefined, 'help-heading');
-    const close = element('button','×'); close.type = 'button'; close.setAttribute('aria-label','Close attribute window'); close.onclick = () => dialog.close();
-    const help = element('button'); help.type = 'button';
+    const help = element('button'); help.type = 'button'; help.className = 'attribute-help-button';
     // Shared question-circle artwork, also used by graph Help.
     help.innerHTML = '<img src="help-icon.svg" width="20" height="20" alt="" aria-hidden="true" style="display:block">'; help.title = 'Thought Manager help';
     help.setAttribute('aria-label','Thought Manager help'); help.setAttribute('aria-haspopup','dialog');
-    help.onclick = () => {
-      let helpDialog = document.querySelector('#attribute-help-box');
-      if (!helpDialog) {
-        helpDialog = element('dialog'); helpDialog.id = 'attribute-help-box';
-        helpDialog.setAttribute('aria-label','Thought Manager help'); document.body.append(helpDialog);
-      }
-      // THOUGHT MANAGER HELP CONTENT: editable HTML, in visible reading order.
-      // All examples are sent to the existing server parser when Add is pressed.
-      helpDialog.innerHTML = `
-        <div class="help-heading">
-          <h2>Creating Thoughts and Relationships</h2>
-          <button type="button" aria-label="Close attribute help">&times;</button>
-        </div>
-        <p>
-          Type into Source Thought, Relationship type, and Target, or press &#9662; in a field
-          to choose a label you've used before. A chosen label means exactly that Thought.
-          Press <strong>Add</strong> to parse the fields and create any new Thoughts needed.
-        </p>
-        <h3>Names and attributes</h3>
-        <ul>
-          <li>A single name such as <code>fred</code> creates or reuses that Thought.</li>
-          <li>
-            Noun attributes come first: <code>big dog</code> becomes <code>dog.big</code>.
-            Lowercase plural nouns are singularized: <code>legs</code> becomes <code>leg</code>.
-          </li>
-          <li>
-            Type attributes follow the verb: <code>has 2</code> becomes <code>has.2</code>.
-            <code>have 2</code> also becomes <code>has.2</code>.
-          </li>
-          <li>
-            Double quotes preserve an exact label, including spaces or plurals:
-            <code>"personal experience"</code> or <code>"legs"</code>.
-          </li>
-          <li>
-            Dot notation such as <code>dog.big</code> creates a Thought inheriting
-            from both <code>dog</code> and <code>big</code>.
-          </li>
-          <li>For a negative attribute, use a type such as <code>needs.NOT</code> with target <code>food</code>.</li>
-        </ul>
-        <h3>Sequences</h3>
-        <p>
-          Start a field with <code>^</code>, followed by space-separated values.
-          For example, Source <code>Fido</code>, Type <code>spelled</code>,
-          Target <code>^f i d o</code> creates a spelling sequence.
-        </p>
-        <h3>Relationships as Thoughts</h3>
-        <p>
-          Use brackets and arrows to put a whole Relationship in Source or Target.
-          Both <code>-&gt;</code> and <code>→</code> arrows are accepted.
-        </p>
-        <pre>Source: [Fido-&gt;plays-&gt;fetch]
-Type:   using
-Target: frisbee</pre>
-        <h3>Conditions and combined Relationships</h3>
-        <p>Use <code>IF</code> as the Type and bracketed Relationships in the other fields. Conditions can be combined with <code>AND</code>:</p>
-        <pre>Source: [Fido-&gt;gets-&gt;wet]
-Type:   IF
-Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
-        <p>The parser applies the possible (<code>.?</code>) property to conditional operands automatically.</p>
-        <p>
-          <strong>Delete</strong> removes the selected direct Relationship for the source.
-          To delete an inherited attribute, choose the category where it is stored.
-          Add and Delete leave the editor open for further changes.
-        </p>
-      `;
-      helpDialog.querySelector('button').onclick = () => helpDialog.close();
-      showFloating(helpDialog, window => {
-        const box = dialog.getBoundingClientRect();
-        const left = box.right + 12 + window.offsetWidth <= innerWidth ? box.right + 12 : Math.max(8, box.left - window.offsetWidth - 12);
-        window.style.left = left + 'px'; window.style.top = box.top + 'px';
-      });
-    };
-    const headingActions = element('div', undefined, 'attribute-heading-actions');
-    headingActions.append(help,close);
-    title.append(element('h2','Thought Manager'),headingActions);
+    help.onclick = () => helpWindow.open();
     // The introduction stays fixed; action feedback has its own line below the fields.
     const prompt = element('p','Add an attribute or delete a direct relationship.','query-note');
     const introduction = element('div', undefined, 'attribute-intro');
-    introduction.append(prompt);
+    introduction.append(prompt, help);
     const message = element('p','', 'attribute-status'); message.setAttribute('role','status');
     let storedSource = null; // Canonical source returned by the server for typed phrases.
     const existing = select([], 'Existing direct attribute');
@@ -434,7 +374,7 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
     const use = button('Use in search', async () => {
       const attribute = {relationshipType:type.value(),target:target.value()};
       if (!attribute.relationshipType || !attribute.target) { message.textContent = 'Enter a relationship type and target.'; return false; }
-      remember(attribute); selected.set(key(attribute),attribute); dialog.close(); render();onSubject(subject);
+      remember(attribute); selected.set(key(attribute),attribute); editorWindow.close(); render();onSubject(subject);
       await execute({mode:'candidates',attributes:[...selected.values()]});
     });
     use.hidden = mode !== 'candidates';
@@ -442,28 +382,20 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
     const deleteRow = element('div',undefined,'attribute-dialog-row'); deleteRow.append(existing.field,remove);
     const addRow = element('div',undefined,'attribute-dialog-row attribute-add-row'); addRow.append(sourceField.field,type.field,target.field,save);
     dialog.replaceChildren(
-      title,          // Heading and close button.
-      introduction,   // Prompt and menu/text toggle on the same row.
+      introduction,   // Prompt and the help button on the same row.
       addRow,         // Source, type, target, Add on one line.
       element('hr'),
       deleteRow,      // Existing relationship, Delete.
       use,            // Candidate-search-only shortcut.
       message         // Add/delete feedback; does not move the introduction.
     );
-    // POSITIONING: a floating, non-modal window, first placed from a corner of
-    // the graph (the page's windows.attributeEditor; default top left, 600 wide);
-    // later it reopens where the reader left it.
-    const { width = 600, ...place } = { corner: 'top-left', x: 12, y: 12, ...placeEditor };
-    dialog.style.width = Math.min(width,window.innerWidth - 24) + 'px';
-    dialog.style.maxHeight = 'calc(100dvh - 24px)';
-    showFloating(dialog, placeFrom(document.querySelector('#graph'), place));
     perform(async () => { await loadExisting(); return false; });
   }
   function remember(attribute) {
     if (!attributes.some(item => key(item) === key(attribute))) attributes.push(attribute);
   }
   return {
-    openEditor: openAttributeDialog,
+    openEditor: () => editorWindow.open(),
     createComponent(spec) {
       const name=spec.component;
       if(['attribute-results','candidate-results','results'].includes(name)) {
@@ -540,6 +472,64 @@ Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
     get subject() { return subject; },
     async refresh(options = {}) { await refreshResults(options); },
     setBusy(busy) { controls.querySelectorAll('button,select,input').forEach(node => node.disabled = busy);
-      dialog.querySelectorAll('button,select,input').forEach(node => node.disabled = node.dataset.unavailable === 'true' || busy && node.getAttribute('aria-label') !== 'Close attribute window'); }
+      dialog.querySelectorAll('button,select,input').forEach(node => node.disabled = node.dataset.unavailable === 'true' || busy && node !== dialog.querySelector('.attribute-help-button')); }
   };
+}
+
+// THOUGHT MANAGER HELP CONTENT: editable HTML, in visible reading order.
+// All examples are sent to the existing server parser when Add is pressed.
+function attributeHelpHtml() {
+  return `
+        <p>
+          Type into Source Thought, Relationship type, and Target, or press &#9662; in a field
+          to choose a label you've used before. A chosen label means exactly that Thought.
+          Press <strong>Add</strong> to parse the fields and create any new Thoughts needed.
+        </p>
+        <h3>Names and attributes</h3>
+        <ul>
+          <li>A single name such as <code>fred</code> creates or reuses that Thought.</li>
+          <li>
+            Noun attributes come first: <code>big dog</code> becomes <code>dog.big</code>.
+            Lowercase plural nouns are singularized: <code>legs</code> becomes <code>leg</code>.
+          </li>
+          <li>
+            Type attributes follow the verb: <code>has 2</code> becomes <code>has.2</code>.
+            <code>have 2</code> also becomes <code>has.2</code>.
+          </li>
+          <li>
+            Double quotes preserve an exact label, including spaces or plurals:
+            <code>"personal experience"</code> or <code>"legs"</code>.
+          </li>
+          <li>
+            Dot notation such as <code>dog.big</code> creates a Thought inheriting
+            from both <code>dog</code> and <code>big</code>.
+          </li>
+          <li>For a negative attribute, use a type such as <code>needs.NOT</code> with target <code>food</code>.</li>
+        </ul>
+        <h3>Sequences</h3>
+        <p>
+          Start a field with <code>^</code>, followed by space-separated values.
+          For example, Source <code>Fido</code>, Type <code>spelled</code>,
+          Target <code>^f i d o</code> creates a spelling sequence.
+        </p>
+        <h3>Relationships as Thoughts</h3>
+        <p>
+          Use brackets and arrows to put a whole Relationship in Source or Target.
+          Both <code>-&gt;</code> and <code>→</code> arrows are accepted.
+        </p>
+        <pre>Source: [Fido-&gt;plays-&gt;fetch]
+Type:   using
+Target: frisbee</pre>
+        <h3>Conditions and combined Relationships</h3>
+        <p>Use <code>IF</code> as the Type and bracketed Relationships in the other fields. Conditions can be combined with <code>AND</code>:</p>
+        <pre>Source: [Fido-&gt;gets-&gt;wet]
+Type:   IF
+Target: [[Fido-&gt;is-&gt;outside] AND [weather-&gt;is-&gt;rainy]]</pre>
+        <p>The parser applies the possible (<code>.?</code>) property to conditional operands automatically.</p>
+        <p>
+          <strong>Delete</strong> removes the selected direct Relationship for the source.
+          To delete an inherited attribute, choose the category where it is stored.
+          Add and Delete leave the editor open for further changes.
+        </p>
+  `;
 }

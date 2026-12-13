@@ -57,8 +57,8 @@ dialog::backdrop { background: #09001899; }
 .help-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .help-heading h2 { font-size: 19px; margin: 0; }
 #close-help { font-size: 22px; padding: 0 9px; }
-dialog ul { padding-left: 19px; font-size: 12px; }
-dialog li { margin: 10px 0; }
+dialog ul, .help-window ul { padding-left: 19px; font-size: 12px; }
+dialog li, .help-window li { margin: 10px 0; }
 #inactivity-note { font-size: 11px; color: var(--muted); }
 #sandbox-status { margin: 0; font-size: 12px; padding: 5px 10px; background: var(--panel); }
 #sandbox-status:empty { display: none; }
@@ -266,10 +266,7 @@ dialog li { margin: 10px 0; }
 #attribute-box .attribute-status { margin-top: 10px; font-size: 12px; overflow-wrap: anywhere; }
 #attribute-box .attribute-status:empty { display: none; }
 /* Help stays beside the editor close button; long formatting examples wrap. */
-.attribute-heading-actions { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
-#attribute-help-box { width: min(600px, calc(100% - 24px)); }
-#attribute-help-box .help-heading h2 { min-width: 0; }
-#attribute-help-box .help-heading button { flex-shrink: 0; }
+#attribute-box .attribute-help-button { flex-shrink: 0; padding: 4px; }
 #attribute-help-box h3 { margin: 18px 0 6px; font-size: 15px; }
 #attribute-help-box p { margin-top: 10px; font-size: 12px; }
 #attribute-help-box pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; background: #211331; border-radius: 5px; font-size: 12px; }
@@ -428,10 +425,19 @@ body.docked { overflow: hidden; }
 .dock-maximize[hidden] { display: none; }
 @media (hover: none) { .dock-maximize { opacity: .8; } }
 
-/* Floating windows (floating-window.js): Thought Manager and help are
-   non-modal dialogs placed with left/top and dragged by their heading. */
+/* Windows (lab-window.js): Thought Manager and help. On a docked page each is
+   a floating Dockview panel, dragged by its title bar; elsewhere a non-modal
+   dialog placed with left/top and dragged by its heading. */
+.window-pane { box-sizing: border-box; }
+.window-host > .window-pane { height: 100%; overflow: auto; padding: 4px 18px 16px; background: #180c2a; }
+.window-probe { position: fixed; left: -10000px; top: 0; visibility: hidden; }
+.window-probe > .window-pane { padding: 4px 18px 16px; }
+.uks-dock .dv-resize-container .dv-void-container { cursor: move; }
 dialog.floating-window { position: fixed; margin: 0; right: auto; bottom: auto; box-shadow: 0 14px 40px rgba(0, 0, 0, .55); }
-dialog.floating-window .help-heading { cursor: move; touch-action: none; user-select: none; }
+dialog.floating-window > .help-heading { cursor: move; touch-action: none; user-select: none; margin-bottom: 6px; }
+dialog.floating-window .window-close { flex-shrink: 0; font-size: 22px; padding: 0 9px; }
+/* A floating window clips what overflows it; an open combo list must hang below. */
+.uks-dock .dv-resize-container:has(.combo-choices:not([hidden])) :is(.dv-split-view-container, .dv-view, .dv-groupview, .dv-content-container, .window-host, .window-pane) { overflow: visible !important; }
 
 /* Combo boxes (combo-box.js): a text field with a ▾ list of known values,
    styled like the graph's Root picker. */
@@ -444,7 +450,7 @@ dialog.floating-window .help-heading { cursor: move; touch-action: none; user-se
 .combo-choices > button[aria-selected="true"] { background: #44305f; }
 .combo-choices > span { display: block; padding: 8px; white-space: normal; font-size: 12px; }
 /* A dialog clips what overflows it; the list must be able to hang below. */
-#attribute-box { overflow: visible; }
+dialog:has(#attribute-box) { overflow: visible; }
 
 /* Lab 5: algorithm components (uks-algorithms.js). */
 .algorithm-actions { display: flex; flex-direction: column; gap: 7px; }

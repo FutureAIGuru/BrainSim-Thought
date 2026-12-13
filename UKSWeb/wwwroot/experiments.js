@@ -1,7 +1,7 @@
 import { sandbox, request } from './sandbox.js?v=20261105-resume';
-import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261205-spin';
-import { dockLab } from './lab-dock.js?v=20261203-panel2';
-import { createDemoComponents } from './demo-components.js?v=20261205-lab5';
+import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261212-windows';
+import { dockLab } from './lab-dock.js?v=20261212-windows';
+import { createDemoComponents } from './demo-components.js?v=20261212-windows';
 
 // Common guided-demo engine. A page supplies facts, steps, and its HTML layout.
 // No chapter-specific content, graph rendering, or expansion state lives here.
@@ -22,14 +22,9 @@ export async function startExperiment({
 }) {
   const $ = selector => document.querySelector(selector);
   // Panels first, so the graph is created in its final container.
-  // The Thought Manager is a floating window, listed in the Panels menu too so
-  // it can be opened in any step.
-  dockLab(layout, [{
-    title: 'Thought Manager',
-    isOpen: () => !!$('#attribute-box')?.open,
-    open: () => queryPanel?.openEditor(),
-    close: () => $('#attribute-box')?.close()
-  }]);
+  // The Thought Manager and help windows (lab-window.js) float above the
+  // panels; the Panels menu lists them too, so they can be opened in any step.
+  dockLab(layout);
   const created = new Map();
   const completed = new Set();
   const resolvedFacts = new Map();
@@ -446,7 +441,7 @@ export async function startExperiment({
     } catch { /* Ignore unavailable storage and outdated/invalid state. */ }
     showStep();
     graph = await createUKSGraph($('#graph'), {
-      request, root: rootInput.value, colors, alwaysShowSequenceValues:!!sequence, help: {button: $('#help'), dialog: $('#help-box'), place: windows?.graphHelp}, perform: run, onInspect: inspect,
+      request, root: rootInput.value, colors, alwaysShowSequenceValues:!!sequence, help: {button: $('#help'), place: windows?.graphHelp}, perform: run, onInspect: inspect,
       onRoot: label => { setRootLabel(label); sandbox.updateRoot(label); },
       onChange: updateGraphControls, onError: error => feedback(error.message, true),
       onDrag: () => { completed.add(step); controls(); scheduleSave(); }

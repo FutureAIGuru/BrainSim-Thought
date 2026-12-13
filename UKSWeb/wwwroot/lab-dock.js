@@ -28,7 +28,7 @@
 // listed starts closed (the Panels menu reopens it). Reset layout returns to
 // this layout. Editing it in the page replaces a layout the tab had saved.
 
-import { resetFloating } from './floating-window.js?v=20261203-panel2';
+import { allWindows, windowComponent, useDock, resetWindows } from './lab-window.js?v=20261212-windows';
 
 const NARROW = '(max-width: 700px)';
 const DEFAULT_LAYOUT = { leftWidth: 0.30, left: [['experiment', 0.36], ['actions', 0.40], ['tryThis']], right: [['graph']] };
@@ -38,9 +38,9 @@ const ICON_MAX = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" str
 const ICON_RESTORE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M5.5 5.5V3.8c0-.7.6-1.3 1.3-1.3h5.9c.7 0 1.3.6 1.3 1.3v5.9c0 .7-.6 1.3-1.3 1.3H10.5"/></svg>';
 
 // Returns the Dockview API, or null when the page stays undocked.
-// windows: floating windows the Panels menu also opens and closes, each
-// { title, isOpen(), open(), close() }.
-export function dockLab(layout = DEFAULT_LAYOUT, windows = []) {
+// WINDOWS (lab-window.js: Thought Manager, help) float above the panels; the
+// Panels menu lists them too. They aren't restored after a reload.
+export function dockLab(layout = DEFAULT_LAYOUT) {
   const DV = window['dockview-core'];
   const main = document.querySelector('main'), aside = main?.querySelector('aside');
   const workspace = main?.querySelector('.workspace');
@@ -90,6 +90,7 @@ export function dockLab(layout = DEFAULT_LAYOUT, windows = []) {
   // Dockview takes a tab hidden behind another out of the document, so a
   // hidden panel's contents also wait in <main> until the panel shows again.
   function createComponent({ name }) {
+    if (!panels[name]) return windowComponent(name);
     const element = document.createElement('div');
     element.className = 'dock-panel-host';
     element.dataset.panel = name;  // floating windows can be placed from a panel
@@ -131,7 +132,10 @@ export function dockLab(layout = DEFAULT_LAYOUT, windows = []) {
   }
   const theme = { name: 'uksLab', className: 'uks-dock', colorScheme: 'dark', gap: 6,
     dndOverlayMounting: 'absolute', dndPanelOverlay: 'group', dndOverlayBorder: '2px solid #58adfe' };
-  const api = DV.createDockview(host, { theme, createComponent, createRightHeaderActionComponent, disableTabsOverflowList: true });
+  // A floating window (lab-window.js) is moved by its tab bar, like the panels,
+  // rather than by a separate title bar above it.
+  const api = DV.createDockview(host, { theme, createComponent, createRightHeaderActionComponent, disableTabsOverflowList: true,
+    floatingGroupDragHandle: 'header' });
 
   function addPanel(id, options = {}) {
     return api.addPanel({ id, component: id, title: panels[id].title, ...options });
@@ -183,19 +187,26 @@ export function dockLab(layout = DEFAULT_LAYOUT, windows = []) {
     else addPanel(id);
   }
 
+  useDock(api, host);
+
   // SAVED LAYOUT: per page and tab; an outdated or broken one falls back to the default.
   // The key includes the page's layout, so editing it takes effect at once.
   const storeKey = `uks-lab-layout:${STORE_VERSION}:${location.pathname}:${hash(JSON.stringify([columns, leftWidth]))}`;
   let restored = false;
   try {
     const saved = JSON.parse(sessionStorage.getItem(storeKey) || 'null');
-    if (saved) { api.fromJSON(saved); restored = api.panels.length > 0; }
+    if (saved) {
+      // Windows start closed: a saved window would come back without its content.
+      api.fromJSON({ ...saved, floatingGroups: [] });
+      for (const panel of api.panels.filter(panel => !panels[panel.id])) panel.api.close();
+      restored = api.panels.length > 0;
+    }
   } catch { restored = false; }
   if (!restored) pageLayout();
 
   // MAXIMIZE: the header button, Esc, or double-clicking a title bar.
   document.addEventListener('keydown', event => {
-    // A floating window handles its own Esc (it closes) and stops it there.
+    // A window handles its own Esc (it closes) and stops it there.
     if (event.key === 'Escape' && api.hasMaximizedGroup()) api.exitMaximizedGroup();
   });
   host.addEventListener('dblclick', event => {
@@ -214,7 +225,7 @@ export function dockLab(layout = DEFAULT_LAYOUT, windows = []) {
       label.append(box, title);
       return label;
     }));
-    for (const window of windows) {
+    for (const window of allWindows()) {
       const label = document.createElement('label'), box = document.createElement('input');
       label.className = 'window-item';
       box.type = 'checkbox'; box.checked = window.isOpen();
@@ -229,14 +240,14 @@ export function dockLab(layout = DEFAULT_LAYOUT, windows = []) {
   function closeMenu() { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); }
   menuButton.onclick = event => {
     event.stopPropagation();
-    if (menu.hidden) renderMenu();  // a floating window may have opened or closed since
+    if (menu.hidden) renderMenu();  // a window may have been made, opened or closed since
     menu.hidden = !menu.hidden;
     menuButton.setAttribute('aria-expanded', String(!menu.hidden));
   };
   document.addEventListener('pointerdown', event => { if (!menu.hidden && !tools.contains(event.target)) closeMenu(); });
   tools.querySelector('.reset-layout').onclick = () => {
     try { sessionStorage.removeItem(storeKey); } catch { /* storage may be unavailable */ }
-    resetFloating();
+    resetWindows();
     pageLayout();
     renderMenu();
   };
