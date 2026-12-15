@@ -41,11 +41,12 @@ public static class ClassAgents
         // A single child is no evidence of a shared attribute.
         if (parent.Children.Count < 2 || parent == store.Labeled("Unknown")) return false;
 
-        // Every link held by a child, except inheritance and properties.
+        // Every link held by a child, except inheritance, properties, and grounding links.
         Thought? isA = store.Labeled("is-a");
         Thought? hasProperty = store.Labeled("hasProperty");
         List<Link> candidates = parent.Children.SelectMany(child => child.LinksTo)
-            .Where(link => link.LinkType is not null && link.To is not null && link.LinkType != isA && link.LinkType != hasProperty)
+            .Where(link => link.LinkType is not null && link.To is not null &&
+                link.LinkType != isA && link.LinkType != hasProperty && !link.LinkType.HasProperty("isGrounding"))
             .ToList();
 
         // Links with the same type and target, the most widely shared first.
