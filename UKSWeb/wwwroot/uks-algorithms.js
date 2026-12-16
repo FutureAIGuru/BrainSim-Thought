@@ -1,15 +1,19 @@
+import { createWindow } from './lab-window.js?v=20261212-windows';
 // Lab 5 components: actions (TYPE.? asks, TYPE.! writes), single instructions, a context block's
 // cases, a program run step by step or in slow motion, the alphabetizer, and a program's source.
 // demo-components.js routes these names here; a page lists them in steps[].choices.
 //
-//   { component: 'action-buttons', actions: [{ caption, action: '[Fido->is-a.?->??]' }] }
+//   { component: 'action-buttons', actions: [{ caption, action: '[Fido->is-a.?->??]' }], variable: 'a1' }
 //   { component: 'instruction-buttons', instructions: [{ caption, instruction: 'movePointer' }], variable: 'a1' }
 //   { component: 'context-cases', block: 'FollowWord_Responses' }
 //   { component: 'runner-controls', task: 'FollowWord', intervalMs: 600 }
 //   { component: 'word-order', task: 'Alphabetize', words: ['cat', 'car', ...] }
-//   { component: 'program-source', file: 'lab5-algorithms.txt', from: '# Alphabetize', to: '' }
-// Any of them may carry graph: { thoughts: [...] }: entering the step shows those Thoughts,
-// expanded with sequence values; actions and runs refresh the graph.
+//   { component: 'program-source', file: 'lab5-algorithms.txt', from: '# Alphabetize', to: '', title }  (a window)
+// Any of them may carry the step's graph:
+//   graph: { show: ['[Fido->is-a->dog]', '[a1->REF->??]', 'cat'] }  exactly these relationships
+//     and Thoughts (uks-graph.js showOnly; ?? matches anything); clicks expand as elsewhere
+//   graph: { thoughts: [...] }  those Thoughts, expanded with sequence values
+// Actions and runs refresh the graph.
 export const algorithmNames = new Set(['action-buttons', 'instruction-buttons', 'context-cases', 'runner-controls',
   'word-order', 'program-source']);
 
@@ -40,12 +44,13 @@ export function createAlgorithmPanel({ request, graph, perform, feedback }) {
   async function showGraph() {
     const spec = graphSpec();
     if (!spec) return;
+    if (spec.show) return graph.showOnly(spec.show);
     try { await graph.loadThoughts(spec.thoughts, { expand: true, sequenceValues: true }); }
     catch (error) { if (error.status !== 404 || error.code === 'sandbox_unavailable') throw error; }
   }
   async function refreshGraph() {
     if (!graphSpec()) return;
-    if (graph.getState().roots.length >= graphSpec().thoughts.length) await graph.refresh();
+    if (graphSpec().show || graph.getState().roots.length >= graphSpec().thoughts.length) await graph.refresh();
     else await showGraph();
   }
   async function changed() {
@@ -59,19 +64,31 @@ export function createAlgorithmPanel({ request, graph, perform, feedback }) {
 
   function actionButtons(spec) {
     const host = element('div', 'algorithm-actions'), output = results('Action result');
-    const show = ({ action, isQuery, links }) => {
+    const pointer = element('p', 'algorithm-answer'), last = element('div');
+    output.append(...(spec.variable ? [pointer] : []), last);
+    // A yes/no question ([Fido->is-a.?->dog]) answers TRUE or FALSE; every link found shows its weight.
+    const show = ({ action, isQuery, isYesNo, links, weights = [], error }) => {
       const heading = element('h3', '', action);
       const answer = element('p', 'algorithm-answer');
-      answer.textContent = isQuery
-        ? (links.length ? `Answer: ${links.join(', ')}` : 'No answer: the UKS doesn’t know this.')
-        : (links.length ? `Written: ${links.join(', ')}` : 'Nothing was written.');
-      output.replaceChildren(heading, answer);
+      const weighed = links?.map((link, index) => weights[index] === undefined ? link
+        : `${link} (weight ${Number(weights[index].toFixed(2))})`).join(', ');
+      answer.textContent = error ? error
+        : isYesNo ? (links.length ? `TRUE: ${weighed}` : 'FALSE: the UKS has no such Relationship.')
+        : isQuery ? (links.length ? `Answer: ${weighed}` : 'No answer: the UKS doesn’t know this.')
+        : (links.length ? `Written: ${weighed}` : 'Nothing was written.');
+      last.replaceChildren(heading, answer);
+    };
+    const refresh = async ({ automatic = false } = {}) => {
+      if (spec.variable) pointer.textContent = await variableText(spec.variable, automatic);
     };
     for (const { caption, action } of spec.actions) {
       host.append(button(caption || action, () => perform(async () => {
-        // === WEB SERVICE: POST /api/actions — carry out [a->TYPE.?->b] (ask) or [a->TYPE.!->b] (write). ===
-        const result = await request('/api/actions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action }) });
+        // === WEB SERVICE: POST /api/actions — carry out [a->TYPE.?->b] (ask) or [a->TYPE.!->b] (write); @ paths are followed. ===
+        let result;
+        try {
+          result = await request('/api/actions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action }) });
+        } catch (error) { if (error.status !== 400) throw error; result = { error: error.message }; }
         remembered.set(keyOf(spec), { action, ...result });
         show({ action, ...result });
         feedback('');
@@ -80,7 +97,7 @@ export function createAlgorithmPanel({ request, graph, perform, feedback }) {
     }
     if (remembered.has(keyOf(spec))) show(remembered.get(keyOf(spec)));
     host.append(output);
-    return { node: host };
+    return { node: host, refresh };
   }
 
   // The value a variable points at, for example a1 → C (the first letter of cat).
@@ -248,12 +265,24 @@ export function createAlgorithmPanel({ request, graph, perform, feedback }) {
     return { node: host };
   }
 
+  // The program's text opens in a window of its own (lab-window.js), beside the graph,
+  // so the reader can keep it in view while running the program. The step is redrawn
+  // often (every store change), so the window is made once and kept; a step without
+  // the component closes it (showStep).
+  let sourceWindow = null;
   function programSource(spec) {
     const host = element('div', 'program-source');
-    const pre = element('pre'); pre.hidden = true;
-    const toggle = element('button', 'choice', 'Show the program'); toggle.type = 'button';
-    toggle.setAttribute('aria-expanded', 'false');
-    toggle.onclick = async () => {
+    const key = `${spec.file}#${spec.from || ''}#${spec.to || ''}`;
+    if (sourceWindow?.key !== key) {
+      sourceWindow?.close();
+      const content = element('div', 'program-source-window');
+      content.append(element('pre'));
+      sourceWindow = Object.assign(createWindow({ id: 'program-source', title: spec.title || 'The program', content,
+        width: 560, place: { panel: 'graph', corner: 'top-left', x: 16, y: 16 } }), { key });
+    }
+    const win = sourceWindow, pre = win.content.querySelector('pre');
+    const open = element('button', 'choice', 'Show the program'); open.type = 'button';
+    open.onclick = async () => {
       if (!pre.textContent) {
         const text = await (await fetch(spec.file, { cache: 'no-store' })).text();
         const lines = text.replace(/\r/g, '').split('\n');
@@ -261,11 +290,9 @@ export function createAlgorithmPanel({ request, graph, perform, feedback }) {
         const end = spec.to ? lines.findIndex((line, index) => index > start && line.startsWith(spec.to)) : -1;
         pre.textContent = lines.slice(start, end < 0 ? undefined : end).join('\n').trim();
       }
-      pre.hidden = !pre.hidden;
-      toggle.textContent = pre.hidden ? 'Show the program' : 'Hide the program';
-      toggle.setAttribute('aria-expanded', String(!pre.hidden));
+      win.open();
     };
-    host.append(toggle, pre);
+    host.append(open);
     return { node: host };
   }
 
@@ -273,7 +300,12 @@ export function createAlgorithmPanel({ request, graph, perform, feedback }) {
     'context-cases': contextCases, 'runner-controls': runnerControls, 'word-order': wordOrder, 'program-source': programSource };
 
   return {
-    showStep() { components = []; clearInterval(poller); poller = null; graph.setPlayback(null); },
+    showStep() {
+      components = []; clearInterval(poller); poller = null; graph.setPlayback(null);
+      // The page builds the step's components right after this: close the program's window
+      // only if the step no longer has it.
+      queueMicrotask(() => { if (!components.some(item => item.spec.component === 'program-source')) sourceWindow?.close(); });
+    },
     createComponent(spec) {
       const made = factories[spec.component](spec);
       components.push({ spec, ...made });

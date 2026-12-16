@@ -459,6 +459,6 @@ dialog:has(#attribute-box) { overflow: visible; }
 .word-order label { display: flex; flex-direction: column; gap: 4px; }
 .component-results .case-title { display: flex; justify-content: space-between; gap: 8px; }
 .component-results section.chosen-case { border-left: 3px solid var(--blue); padding-left: 8px; }
-.program-source pre { white-space: pre; overflow: auto; max-height: 50vh; margin: 8px 0 0; padding: 8px;
+.program-source-window pre { white-space: pre; margin: 4px 0 0; padding: 8px;
   font-size: 11px; line-height: 1.35; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
 .docked .panels-menu .window-item { border-top: 1px solid var(--border); border-radius: 0 0 5px 5px; margin-top: 4px; padding-top: 8px; }

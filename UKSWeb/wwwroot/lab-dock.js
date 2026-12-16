@@ -67,7 +67,7 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
     graph: { title: 'Knowledge graph', element: workspace },
   };
 
-  // LAB BAR: chapter, progress, Panels menu, Reset layout.
+  // LAB BAR: chapter, progress, Reset Content, Panels menu, Reset layout.
   const bar = document.createElement('header');
   bar.className = 'labbar';
   const tools = document.createElement('div');
@@ -75,6 +75,9 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
   tools.innerHTML = `<button type="button" class="panels-button" aria-haspopup="true" aria-expanded="false">Panels ▾</button>
     <button type="button" class="reset-layout" title="Put every panel back where the lab started">Reset layout</button>
     <div class="panels-menu" role="menu" hidden></div>`;
+  // Reset Content resets the whole lab, not the graph, so it sits in the lab bar next to Panels.
+  const resetContent = document.getElementById('reset-content');
+  if (resetContent) tools.prepend(resetContent);
   bar.append(...[$('.chapter'), $('.progress'), tools].filter(Boolean));
   const host = document.createElement('div');
   host.id = 'dock';

@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="experiments.css?v=20261212-windows">
+    <link rel="stylesheet" href="experiments.css?v=20261214-source">
 </head>
 <body class="guided-demo relationship-demo">
     <main>
@@ -70,138 +70,159 @@
     <script src="external/dockview-core-8.9.0.min.js"></script>
 
     <script type="module">
-        import { startExperiment } from './experiments.js?v=20261212-windows';
+        import { startExperiment } from './experiments.js?v=20261214-tree2';
 
-        // The programs (FollowWord, Alphabetize) and their data are in lab5-algorithms.txt,
+        // The facts, programs (FollowWord, Alphabetize) and their data are in lab5-algorithms.txt,
         // imported into a new sandbox (seedText below).
-        const pointerButtons = {
-            component: 'instruction-buttons', id: 'pointer', variable: 'a1',
-            instructions: [
-                { caption: 'Point at the first letter — [a1 → REF.! → @.^cat spelled]', instruction: 'pointAtFirstLetter' },
-                { caption: 'Move to the next letter — [a1 → REF.! → @.^a1 REF NXT]', instruction: 'movePointer' }
-            ]
-        };
-
+        //
+        // Each experiment's graph shows exactly what it needs: graph: { show: [...] } lists
+        // relationships ('[Fido->is-a->dog]'; ?? matches anything, so '[a1->REF->??]' is whatever
+        // a1 points at now) and lone Thoughts ('a1'). Nothing else appears until clicked open,
+        // the Root field is empty, and nodes stay where they were first laid out, so a moving link
+        // (a1's REF) moves among fixed Thoughts. List a moving link's source by itself ('a1') to
+        // give it a place before it links to anything. Relationship types match exactly: '[a1->REF->??]' never shows the
+        // instructions stored on a1, whose type is REF.!.
         const steps = [
             {
-                title: 'Asking and Telling',
+                title: 'Does a Relationship Exist?',
                 inheritChoices: false,
                 choices: [{
-                    component: 'action-buttons', id: 'fido', graph: { thoughts: ['Fido'] },
+                    component: 'action-buttons', id: 'ask',
+                    graph: { show: ['[Fido->is-a->dog]', '[Fido->is->brown]'] },
                     actions: [
-                        { caption: 'Fido is a dog — [Fido → is-a.! → dog]', action: '[Fido->is-a.!->dog]' },
-                        { caption: 'Fido is brown — [Fido → is.! → brown]', action: '[Fido->is.!->brown]' },
-                        { caption: 'What is Fido? — [Fido → is-a.? → ??]', action: '[Fido->is-a.?->??]' },
-                        { caption: 'What is Fido like? — [Fido → is.? → ??]', action: '[Fido->is.?->??]' },
                         { caption: 'Is Fido a dog? — [Fido → is-a.? → dog]', action: '[Fido->is-a.?->dog]' },
-                        { caption: 'Is Fido a cat? — [Fido → is-a.? → cat]', action: '[Fido->is-a.?->cat]' }
+                        { caption: 'Is Fido brown? — [Fido → is.? → brown]', action: '[Fido->is.?->brown]' },
+                        { caption: 'Is Fido a cat? — [Fido → is-a.? → cat]', action: '[Fido->is-a.?->cat]' },
+                        { caption: 'What is Fido? — [Fido → is-a.? → ??]', action: '[Fido->is-a.?->??]' }
                     ]
                 }],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    In earlier labs, a Relationship was a fact to store. A Relationship can also be an action: an
-                    order to carry out or a question to ask. Its relationship type tells which: <em>.!</em> means
-                    "make this so" and <em>.?</em> means "is this so?"
-                    <p>Click <strong>Fido is a dog</strong> to begin.</p>
+                    In earlier labs, a Relationship was a fact to store. A Relationship can also be a question.
+                    Adding <em>.?</em> to its type asks "is this so?" The graph shows what the UKS knows about
+                    Fido: he is a dog and he is brown.
+                    <p>Click <strong>Is Fido a dog?</strong></p>
                 `,
                 try: `
                     <ol>
-                        <li>Click <strong>Fido is a dog</strong> and <strong>Fido is brown</strong>. The
-                            <em>.!</em> actions write ordinary Relationships, which appear in the graph.</li>
-                        <li>Click <strong>What is Fido?</strong> The wildcard <em>??</em> matches anything, so the
-                            answer is every Relationship of that type: Fido is a dog.</li>
-                        <li>Ask <strong>What is Fido like?</strong> in the same way.</li>
-                        <li>Ask <strong>Is Fido a dog?</strong> With no wildcard the question has a yes-or-no answer:
-                            the matching Relationship, or none.</li>
-                        <li>Ask <strong>Is Fido a cat?</strong> No answer means the UKS doesn't know that Fido is a
-                            cat. As in Lab 4, not knowing is different from knowing that he isn't.</li>
+                        <li>Click <strong>Is Fido a dog?</strong> The UKS finds the Relationship
+                            <em>[Fido → is-a → dog]</em>, the one in the graph, and answers TRUE, with the
+                            Relationship's weight.</li>
+                        <li>Ask <strong>Is Fido brown?</strong> in the same way.</li>
+                        <li>Ask <strong>Is Fido a cat?</strong> There is a Thought <em>cat</em>, but no Relationship
+                            from Fido to it, so the answer is FALSE. Here FALSE means only that the UKS has no such
+                            Relationship: not knowing that Fido is a cat is different from knowing that he isn't one.</li>
+                        <li>Ask <strong>What is Fido?</strong> The wildcard <em>??</em> matches anything, so the
+                            answer is every Relationship of that type.</li>
                     </ol>
-                    <p>An action is itself a Thought. Stored in the UKS, it can be carried out later, again and
-                    again. Algorithms are built from stored actions like these.</p>
+                    <p>A question changes nothing in the UKS: the graph stays the same.</p>
                 `
             },
             {
-                title: 'A Pointer by Hand',
+                title: 'Creating a Relationship',
                 inheritChoices: false,
-                choices: [{ ...pointerButtons, graph: { thoughts: ['a1', 'cat'] } }],
+                choices: [{
+                    component: 'action-buttons', id: 'tell',
+                    graph: { show: ['[Fido->is-a->dog]', '[Fido->is->brown]', '[Fido->is->friendly]'] },
+                    actions: [
+                        { caption: 'Is Fido friendly? — [Fido → is.? → friendly]', action: '[Fido->is.?->friendly]' },
+                        { caption: 'Fido is friendly — [Fido → is.! → friendly]', action: '[Fido->is.!->friendly]' },
+                        { caption: 'What is Fido like? — [Fido → is.? → ??]', action: '[Fido->is.?->??]' }
+                    ]
+                }],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    A variable is a Thought that points at something with an exclusive <em>REF</em> link. Here the
-                    variable <em>a1</em> will point at one letter of the word <em>cat</em> at a time. The <em>@</em>
-                    operator says where to point: <em>@.^a1 REF NXT</em> is a path, read as "start at a1, follow its
-                    REF link, then follow NXT".
-                    <p>Click <strong>Point at the first letter</strong>.</p>
+                    Adding <em>.!</em> to a Relationship's type makes it an order: "make this so". Carrying it out
+                    writes the ordinary Relationship into the UKS.
+                    <p>Click <strong>Is Fido friendly?</strong></p>
                 `,
                 try: `
                     <ol>
-                        <li>Click <strong>Point at the first letter</strong>. The path <em>@.^cat spelled</em> starts
-                            at cat and follows its spelling to the first element, the one holding C.</li>
-                        <li>Find <em>a1 → REF</em> in the graph. A sequence element is shown with the letters from it
-                            to the end, so <em>^c:C c:A c:T</em> is the element holding C.</li>
-                        <li>Click <strong>Move to the next letter</strong>. The path finds the element after the one a1
-                            points at, and REF moves there. Because REF is exclusive, the old link is replaced.</li>
-                        <li>Move again to reach T. Then click once more: there is no next element, so the path leads
-                            nowhere and nothing changes.</li>
+                        <li>Click <strong>Is Fido friendly?</strong> FALSE: the UKS doesn't know.</li>
+                        <li>Click <strong>Fido is friendly</strong>. The <em>.!</em> writes
+                            <em>[Fido → is → friendly]</em>, and it appears in the graph.</li>
+                        <li>Ask <strong>Is Fido friendly?</strong> again. The same question now answers TRUE.</li>
+                        <li>Ask <strong>What is Fido like?</strong> Both of Fido's <em>is</em> Relationships
+                            answer.</li>
                     </ol>
-                    <p>These two buttons are stored instructions, executed one at a time. To walk a whole word without
-                    help, something must decide each time whether to move on or to stop.</p>
+                    <p>Asking (<em>.?</em>) and telling (<em>.!</em>) are the two things every instruction of a
+                    program does. The instructions themselves are stored as Thoughts, to be carried out later.</p>
                 `
             },
             {
-                title: 'Deciding What to Do: the Context Block',
+                title: 'A Pointer: REF and @',
+                inheritChoices: false,
+                choices: [{
+                    component: 'action-buttons', id: 'pointer', variable: 'a1',
+                    graph: { show: ['a1', '[a1->REF->??]', '[Fido->is-a->dog]', '[Felix->is-a->cat]'] },
+                    actions: [
+                        { caption: 'Point a1 at Fido — [a1 → REF.! → Fido]', action: '[a1->REF.!->Fido]' },
+                        { caption: 'Point a1 at Felix — [a1 → REF.! → Felix]', action: '[a1->REF.!->Felix]' },
+                        { caption: 'Is what a1 points at a dog? — [@.^a1 REF → is-a.? → dog]', action: '[@.^a1 REF->is-a.?->dog]' },
+                        { caption: 'What is the thing a1 points at? — [@.^a1 REF → is-a.? → ??]', action: '[@.^a1 REF->is-a.?->??]' }
+                    ]
+                }],
+                removeChoices: ['attribute-editor'],
+                copy: `
+                    A variable is a Thought that points at another Thought. The variable <em>a1</em> points with a
+                    <em>REF</em> link, and it can point at only one Thought at a time. The <em>@</em> path
+                    <em>@.^a1 REF</em> means "the Thought a1 points at", so one question can be about different
+                    Thoughts.
+                    <p>Click <strong>Point a1 at Fido</strong>.</p>
+                `,
+                try: `
+                    <ol>
+                        <li>Click <strong>Point a1 at Fido</strong>. The arrow <em>a1 → REF → Fido</em> appears.</li>
+                        <li>Ask <strong>Is what a1 points at a dog?</strong> The path leads to Fido, so this asks
+                            whether Fido is a dog: TRUE.</li>
+                        <li>Click <strong>Point a1 at Felix</strong>. The arrow moves: a1 can point at only one
+                            Thought, so the old REF link is replaced.</li>
+                        <li>Ask the same question again. Now it is about Felix, and the answer is FALSE. Ask
+                            <strong>What is the thing a1 points at?</strong> to see what Felix is.</li>
+                    </ol>
+                    <p>The question didn't change; only the pointer did. This is how a stored program works on
+                    different Thoughts each time it runs.</p>
+                `
+            },
+            {
+                title: 'Following a Sequence',
                 inheritChoices: false,
                 choices: [
-                    { ...pointerButtons, graph: { thoughts: ['FollowWord_Responses', 'a1'] } },
+                    {
+                        component: 'instruction-buttons', id: 'walk', variable: 'a1',
+                        graph: { show: ['[cat->spelled->??]', 'a1', '[a1->REF->??]'] },
+                        instructions: [
+                            { caption: 'Point at the first letter — [a1 → REF.! → @.^cat spelled]', instruction: 'pointAtFirstLetter' },
+                            { caption: 'Move to the next letter — [a1 → REF.! → @.^a1 REF NXT]', instruction: 'movePointer' }
+                        ]
+                    },
+                    { component: 'runner-controls', task: 'FollowWord', intervalMs: 800 },
                     { component: 'context-cases', block: 'FollowWord_Responses' }
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    A context block makes the decision. Its children are cases. Each case has tests, which are
-                    yes-or-no questions with weights, and a response: what to do if it is chosen. The case whose tests
-                    score highest runs.
-                    <p>Click <strong>Point at the first letter</strong> and compare the scores.</p>
+                    The word <em>cat</em> is spelled by a sequence: a row of elements, each holding one letter and
+                    linked to the next by <em>NXT</em>. Pointing a1 at an element and then moving it along the row
+                    walks the word.
+                    <p>Click <strong>Point at the first letter</strong>.</p>
                 `,
                 try: `
                     <ol>
-                        <li>Point at the first letter. <em>cFollowContinue</em> asks whether a1's letter has a next
-                            element (<em>NXT.? → ??</em>). It does, so the case scores 1 and is chosen.</li>
-                        <li><em>cFollowDone</em> asks the same question with weight −1, and adds a test that always
-                            holds: a1's letter is the same as itself. While there is a next letter, it scores 0.</li>
-                        <li>Move to the last letter. Now the next-letter test fails: Continue scores 0, Done scores 1,
-                            and the choice changes.</li>
-                        <li>Look for the block and its cases in the graph. They are Thoughts like any others.</li>
+                        <li>Click <strong>Point at the first letter</strong>. The path <em>@.^cat spelled</em> leads
+                            from cat to its first element, and a1 points there.</li>
+                        <li>Click <strong>Move to the next letter</strong> twice. <em>@.^a1 REF NXT</em> is "the
+                            element after the one a1 points at". At T there is no next element, so moving again
+                            changes nothing.</li>
+                        <li>A program has to decide when to stop. The context block at the bottom asks "is there a
+                            next element?": the case that fits best, Continue or Done, is chosen. Move the pointer
+                            and watch the choice change at T.</li>
+                        <li>Click <strong>Start over</strong>, then <strong>Single step</strong> repeatedly, or
+                            <strong>Run in slow motion</strong>. The program FollowWord does the same thing by itself:
+                            point at the first letter, then move while the context block chooses Continue. It stops
+                            when the block chooses Done.</li>
                     </ol>
-                    <p>The UKS can't test that something is missing, so "at the end" is written as "something that is
-                    always true, minus there being a next letter". On a tie, the first case wins.</p>
-                `
-            },
-            {
-                title: 'A Program: the Instruction Block',
-                inheritChoices: false,
-                choices: [{ component: 'runner-controls', task: 'FollowWord', intervalMs: 800,
-                    graph: { thoughts: ['FollowWord', 'a1'] } }],
-                removeChoices: ['attribute-editor'],
-                copy: `
-                    An instruction block is a sequence of steps: the Task <em>FollowWord</em> has a
-                    <em>steps</em> link to its first step. Its steps point at the first letter, then go to the context
-                    block. The block's Continue response is another instruction block: move to the next letter, then
-                    the context block again.
-                    <p>Click <strong>Single step</strong> to begin.</p>
-                `,
-                try: `
-                    <ol>
-                        <li>Click <strong>Single step</strong> repeatedly. Each click runs a wave: everything that
-                            fired since the last wave executes, and what it fires waits for the next.</li>
-                        <li>There is no program counter. A step that executes fires its instruction and its next
-                            step, and those execute in the next wave. The highlighted node is the step executed
-                            last.</li>
-                        <li>Watch <em>a1 → REF</em> in the graph move along cat.</li>
-                        <li>Click <strong>Start over</strong>, then <strong>Run in slow motion</strong>. The program
-                            stops by itself at the last letter, when the context block chooses Done: a wave with
-                            nothing to execute ends the run.</li>
-                    </ol>
-                    <p>Experiments 2 and 3 did by hand what this program does: the same instructions and the same
-                    context block, now firing one another.</p>
+                    <p>There is no program counter. Each step that runs fires the next one, and the context block
+                    fires whichever response it chooses.</p>
                 `
             },
             {
@@ -210,12 +231,13 @@
                 clearGraph: true,
                 choices: [
                     { component: 'word-order', task: 'Alphabetize', words: ['cat', 'car', 'cart', 'apple', 'zebra'] },
-                    { component: 'program-source', file: 'lab5-algorithms.txt', from: '# Alphabetize' }
+                    { component: 'program-source', file: 'lab5-algorithms.txt', from: '# Alphabetize', title: 'The Alphabetize program' }
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    A longer program decides which of two words comes first in alphabetical order. Its pieces are
-                    the same as before: variables, paths, context blocks and instruction blocks.
+                    A longer program decides which of two words comes first in alphabetical order. It is made of
+                    the same pieces: pointers that move along sequences, questions, and context blocks that decide
+                    what to do next.
                     <p>Choose two words and click <strong>Which comes first?</strong></p>
                 `,
                 try: `
@@ -225,9 +247,9 @@
                         <li>Try <strong>car</strong> and <strong>cart</strong>. Their letters agree until car runs
                             out, so a different case of the context block decides.</li>
                         <li>Try a word with itself.</li>
-                        <li>Click <strong>Show the program</strong>. The program walks both words together
-                            (<em>cWords</em>). At the first pair of different letters, it walks the alphabet from A
-                            (<em>cLetters</em>): whichever word's letter it reaches first comes first.</li>
+                        <li>Click <strong>Show the program</strong>. It walks both words together, a pointer on
+                            each (<em>cWords</em>). At the first pair of different letters, it walks the alphabet from
+                            A (<em>cLetters</em>): whichever word's letter it reaches first comes first.</li>
                     </ol>
                     <p>The answer is written as a Relationship: <em>[zebra → GT → apple]</em> says zebra comes after
                     apple. The program is stored as Thoughts, so another program could read it, or change it.</p>
@@ -237,7 +259,7 @@
 
         await startExperiment({
             facts: [], steps,
-            seedText: [{ thought: 'FollowWord', file: 'lab5-algorithms.txt' }],
+            seedText: [{ thought: 'Felix', file: 'lab5-algorithms.txt' }],
             // Starting panel layout (lab-dock.js). These are the defaults, stated so they can be changed.
             // Panels: experiment, actions, tryThis, graph. Each row is [panel, share of the column's height];
             // the last row takes the rest. [['experiment', 'tryThis'], 0.5] stacks panels as tabs.

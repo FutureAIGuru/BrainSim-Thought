@@ -52,6 +52,7 @@ api.MapGet    ("/sandbox",          SandboxEndpoints.GetSandbox);      // status
 
 // Knowledge
 api.MapGet    ("/thoughts",         ThoughtEndpoints.GetThoughts);     // read Thoughts: ?include=children,linksTo,history,graph
+api.MapGet    ("/tree",             TreeEndpoints.GetLevel);           // one level of the UKS tree (?id=, details, reverse, linkTypes)
 api.MapPost   ("/statements",       ThoughtEndpoints.AddStatement);    // add [source->type->target]
 api.MapDelete ("/thoughts",         ThoughtEndpoints.DeleteThought);   // delete a Thought or link
 api.MapGet    ("/attributes",       AttributeEndpoints.GetAttributes); // effective attributes, evidence, rule conditions

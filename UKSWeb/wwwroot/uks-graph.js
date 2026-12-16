@@ -305,10 +305,10 @@ async function createGraphView(container, {
       return 1 + 2 * Math.min(1, Math.max(0, link.weight));
     })
     .linkCurvature(link => link.curvature || 0).linkHoverPrecision(8)
-    // A white, slightly larger arrow marks a line that expands when clicked.
-    // Component connectors don't expand and keep the line's own color.
+    // Arrows are white, so direction reads against every line color. A slightly larger
+    // arrow marks a line that expands when clicked; a component connector's is smaller.
     .linkDirectionalArrowLength(link => link.structural ? 9 : 12).linkDirectionalArrowRelPos(.78)
-    .linkDirectionalArrowColor(link => link.structural ? null : palette.clickableArrow)
+    .linkDirectionalArrowColor(() => palette.clickableArrow)
     .linkThreeObject(linkObject).linkThreeObjectExtend(true).linkPositionUpdate(placeLinkLabel)
     .showPointerCursor(object => Boolean(object) && !object.structural && !object.isEvent)
     // Let the library finish its pointer/drag cleanup before a page changes
@@ -499,17 +499,43 @@ async function createGraphView(container, {
   };
 }
 
+// A showOnly pattern: '[source->type->target]' (?? matches anything; → accepted) or a lone Thought.
+function parsePattern(text) {
+  const match = /^\[([^\[\]]+?)->([^\[\]]+?)->([^\[\]]+)\]$/.exec(String(text).replace(/→/g, '->').trim());
+  return match ? { source: match[1].trim(), type: match[2].trim(), target: match[3].trim() } : { thought: String(text).trim() };
+}
+
+// What a focused view shows of a packet: the links the patterns match, their ends, the lone
+// Thoughts named, and the rows (with NXT and VLU) of any sequence cell among them.
+export function focusedPacket(packet, patterns) {
+  const same = (id, label) => label === '??' || String(id).toLowerCase() === label.toLowerCase();
+  const links = packet.links.filter(link => !link.structural && !link.sequence && patterns.some(p => !p.thought &&
+    p.type.toLowerCase() === String(link.type).toLowerCase() && same(link.source, p.source) && same(link.target, p.target)));
+  const keep = new Set(links.flatMap(link => [link.source, link.target]));
+  for (const p of patterns) if (p.thought) for (const node of packet.nodes) if (same(node.id, p.thought)) keep.add(node.id);
+  const rows = (packet.sequences || []).filter(row => row.elements.some(id => keep.has(id)));
+  const cells = new Set(rows.flatMap(row => row.elements));
+  for (const id of cells) keep.add(id);
+  for (const link of packet.links) if (!link.structural && cells.has(link.source) &&
+    (link.sequence && cells.has(link.target) || link.type === 'VLU')) { links.push(link); keep.add(link.target); }
+  return { roots: [], root: null, nodes: packet.nodes.filter(node => keep.has(node.id)), links: [...new Set(links)], sequences: rows };
+}
+
 // Reusable UKS explorer: owns graph snapshots, root selection, expansion,
 // refresh, layout state, and rendering. Demo engines only supply preset seeds.
 export async function createUKSGraph(container, {
   request, root = 'Thought', colors, labels = true, help, alwaysShowSequenceValues = false,
   perform = action => action(), onChange = () => {}, onInspect = () => {},
+  // onRoot(label): the graph's one root, or null when it has none or several (a focused view).
   onRoot = () => {}, onError = () => {}, onDrag = () => {}
 }) {
   const expansions = new Map(), positions = new Map(), pending = new Set(), collapsed = new Set(), collapsedSnapshots = new Map();
   let seeds = [], aliases = new Map(), rootSnapshot = null, rootId = null;
   let rootIds = new Set(), expandRoots = false, showSequenceValues = false, evidenceSnapshot = null, highlightedLinks = new Set();
   let highlightUntil = 0, highlightTimer;
+  // A focused view (showOnly): exactly the relationships its patterns match. Clicks expand
+  // from there as in any view; the next step's showOnly starts clean again.
+  let focus = null;
   graphHelp(container, help);
   let rootLabel = root, customRoot = false, signature = '', generation = 0, fitPending = false;
   let view;
@@ -526,12 +552,34 @@ export async function createUKSGraph(container, {
     if (data.missing.length) throw Object.assign(new Error('That Thought is not available in this demo.'), { status: 404 });
     return data.graph;
   }
+  // The focused view's packet: read the Thoughts the patterns name, keep what they match.
+  async function readFocus(patterns, automatic = false) {
+    const labels = [...new Set(patterns.flatMap(p => p.thought ? [p.thought] : [p.source, p.target]).filter(l => l !== '??'))];
+    const packet = labels.length ? (await read(labels, { expand: true, sequenceValues: true }, automatic)).graph
+      : { nodes: [], links: [], sequences: [] };
+    return focusedPacket(packet, patterns);
+  }
+  // In a focused view, nodes stay where the first layout put them, so a link that changes
+  // target (a1's REF) visibly moves among fixed Thoughts. A node that appears later is laid
+  // out among the pinned ones, then pinned too.
+  function pinFocused() {
+    if (!focus) return;
+    for (const node of positions.values()) if (!node.sequenceFixed && Number.isFinite(node.x)) {
+      node.fx = node.x; node.fy = node.y; node.fz = node.z; node.focusPinned = true;
+    }
+  }
+  function unpinAll() {
+    for (const node of positions.values()) if (node.focusPinned) {
+      delete node.fx; delete node.fy; delete node.fz; delete node.focusPinned;
+    }
+  }
   async function dispatch(action) {
     try { await perform(action); } catch (error) { onError(error); }
   }
   function render(fit = false) {
-    const inputs = [...(rootSnapshot ? [rootSnapshot] : []), ...(evidenceSnapshot ? [evidenceSnapshot] : []), ...collapsedSnapshots.values(), ...(!customRoot ? seeds : [])];
-    const { nodes, links, active, sequences } = composeGraph(inputs, expansions, aliases, collapsed);
+    const inputs = focus ? [focus.snapshot]
+      : [...(rootSnapshot ? [rootSnapshot] : []), ...(evidenceSnapshot ? [evidenceSnapshot] : []), ...collapsedSnapshots.values(), ...(!customRoot ? seeds : [])];
+    const { nodes, links, active, sequences } = composeGraph(inputs, expansions, focus ? new Map() : aliases, collapsed);
     for (const id of expansions.keys()) if (!active.has(id)) expansions.delete(id);
     for (const link of links.values()) link.highlighted = highlightedLinks.has(link.id) ||
       link.structural && (highlightedLinks.has(link.source) || highlightedLinks.has(link.target));
@@ -590,7 +638,7 @@ export async function createUKSGraph(container, {
     onLinkClick: link => dispatch(() => toggleEdge(link)),
     onInspect, onNodeDragEnd: onDrag,
     onViewChange: () => { fitPending = false; },
-    onSettled: () => { if (fitPending) { fitPending = false; view?.fit(); } }
+    onSettled: () => { pinFocused(); if (fitPending) { fitPending = false; view?.fit(); } }
   });
   return {
     read, readThought,
@@ -600,7 +648,7 @@ export async function createUKSGraph(container, {
     },
     async restoreState(state) {
       if (!state || !Array.isArray(state.roots)) return;
-      const version=++generation;
+      const version=++generation; focus=null; unpinAll();
       const ids=state.roots.filter(isLabel).slice(0,256);
       if (!ids.length && state.roots.length) return;
       const data=ids.length ? (await read(ids,{expand:!!state.expandRoots,sequenceValues:!!state.showSequenceValues})).graph
@@ -622,11 +670,11 @@ export async function createUKSGraph(container, {
         if(isLabel(node.id)&&['x','y','z'].every(axis=>Number.isFinite(node[axis])))positions.set(node.id,{...node});
       }
       fitPending=false; signature=''; render(); view.restoreCamera(state.camera);
-      if(rootIds.size===1)onRoot(rootLabel);
+      onRoot(rootIds.size===1 ? rootLabel : null);
     },
     async loadRoot(label, { showPresets = false } = {}) {
       if (!label.trim()) return false;
-      const version = ++generation;
+      const version = ++generation; focus = null; unpinAll();
       const data = await readThought(label.trim());
       if (version !== generation) return false;
       expandRoots = false; showSequenceValues = false; evidenceSnapshot = null; highlightedLinks.clear();
@@ -635,8 +683,29 @@ export async function createUKSGraph(container, {
       onRoot(rootLabel); onInspect('');
       render(true);
     },
-    async loadThoughts(values, { expand = false, sequenceValues = false } = {}) {
+    // Show exactly these relationships and Thoughts, and nothing else (Lab 5):
+    //   '[Fido->is-a->dog]'  that relationship; types match exactly, so REF never matches REF.!
+    //   '[a1->REF->??]'      ?? matches any source or target: whatever a1 points at now
+    //   'cat'                a Thought by itself
+    // A sequence cell shown brings its whole row and the row's values. A pattern that
+    // matches nothing yet shows nothing until the relationship exists (refresh rereads).
+    // Clicks expand as elsewhere; nodes are pinned once laid out (pinFocused); loading any
+    // other view ends the focus.
+    async showOnly(patterns, { fit = true } = {}) {
       const version = ++generation;
+      const parsed = patterns.map(parsePattern);
+      const snapshot = await readFocus(parsed);
+      if (version !== generation) return false;
+      unpinAll();
+      focus = { patterns: parsed, snapshot };
+      expandRoots = false; showSequenceValues = true; evidenceSnapshot = null; highlightedLinks.clear();
+      rootSnapshot = null; rootId = null; rootIds = new Set(); customRoot = true;
+      expansions.clear(); collapsed.clear(); collapsedSnapshots.clear();
+      onRoot(null); onInspect('');
+      render(fit);
+    },
+    async loadThoughts(values, { expand = false, sequenceValues = false } = {}) {
+      const version = ++generation; focus = null; unpinAll();
       const data = !values.length ? {roots:[],root:null,nodes:[],links:[],sequences:[]}
         : (await read(values,{expand,sequenceValues})).graph;
       if (version !== generation) return false;
@@ -646,7 +715,7 @@ export async function createUKSGraph(container, {
       if (data.roots.length === 1) {
         rootLabel = data.root || rootLabel;
         onRoot(rootLabel); onInspect('');
-      }
+      } else onRoot(null);
       render(true);
     },
     async setEvidence(attributes = [], {fit = false, automatic = false} = {}) {
@@ -685,7 +754,15 @@ export async function createUKSGraph(container, {
     async refresh({ automatic = false, fit = false } = {}) {
       if (pending.size) return;
       const version = generation;
-      if (rootIds.size) {
+      if (focus) {
+        const snapshot = await readFocus(focus.patterns, automatic);
+        if (version !== generation || !focus) return;
+        // Something appeared or went: fit the view to what is shown now.
+        const ids = snapshot => snapshot.nodes.map(node => node.id).sort().join('\n');
+        if (ids(snapshot) !== ids(focus.snapshot)) fit = true;
+        focus.snapshot = snapshot;
+      }
+      else if (rootIds.size) {
         const data = (await read([...rootIds],{expand:expandRoots,sequenceValues:showSequenceValues}, automatic)).graph;
         if (version !== generation) return;
         rootSnapshot = data; rootId = data.root; rootIds = new Set(data.roots);

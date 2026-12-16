@@ -1,7 +1,9 @@
 import { sandbox, request } from './sandbox.js?v=20261105-resume';
-import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261212-windows';
-import { dockLab } from './lab-dock.js?v=20261212-windows';
-import { createDemoComponents } from './demo-components.js?v=20261212-windows';
+import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261213-root';
+import { dockLab } from './lab-dock.js?v=20261213-truth';
+import { createDemoComponents } from './demo-components.js?v=20261214-source';
+import { createUKSTree } from './uks-tree.js?v=20261214-tree2';
+import { createWindow } from './lab-window.js?v=20261212-windows';
 
 // Common guided-demo engine. A page supplies facts, steps, and its HTML layout.
 // No chapter-specific content, graph rendering, or expansion state lives here.
@@ -104,12 +106,24 @@ export async function startExperiment({
   document.addEventListener('pointerdown',event=>{if(!rootCombo.contains(event.target))closeRootMenu();});
   rootCombo.addEventListener('focusout',event=>{if(!rootCombo.contains(event.relatedTarget))closeRootMenu();});
   let step = 0, graph, queryPanel, busy = true, refreshTask = null;
+  let uksTree = null, treeWindow = null;
+  const refreshTree = (options = {}) => treeWindow?.isOpen() ? uksTree.refresh(options) : undefined;
   const parameters = new URLSearchParams(location.search);
   function setRootLabel(label) {
     if (rootInput.options && ![...rootInput.options].some(option => option.value === label)) {
       const option = document.createElement('option'); option.value = label; option.textContent = label; rootInput.append(option);
     }
     rootInput.value = label;
+    lastRoot = label;
+  }
+  // A graph with no single root (a focused view, or several roots) leaves the Root field
+  // empty; code that needs a root to start from uses the last one shown.
+  let lastRoot = rootInput.value;
+  const rootValue = () => rootInput.value.trim() || lastRoot;
+  function showRoot(label) {
+    if (label != null) { setRootLabel(label); sandbox.updateRoot(label); return; }
+    rootInput.value = '';
+    rootInput.placeholder = 'none';
   }
   if (parameters.get('root')) setRootLabel(parameters.get('root'));
   let stateReady=false, savedState=null, saveTimer;
@@ -253,7 +267,7 @@ export async function startExperiment({
         // The root may have been created by this first fact (e.g. fresh Rover).
         // Show it without changing the independent Attributes of selection.
         if (query && (!graph.getState().roots.length || !graph.getState().customRoot)) {
-          try { await graph.loadThoughts([rootInput.value],{expand:true}); }
+          try { await graph.loadThoughts([rootValue()],{expand:true}); }
           catch (error) { if (error.status !== 404 || error.code === 'sandbox_unavailable') throw error; }
         }
         inspect();
@@ -315,7 +329,7 @@ export async function startExperiment({
     busy = true; controls();
     try { if (await action() !== false) completed.add(actionStep); }
     catch (error) { feedback(error.message, true); }
-    finally { busy = false; controls(); saveState(); }
+    finally { busy = false; controls(); saveState(); refreshTree(); }
   }
 
   // PRESET FACTS: match the Lab's declarations to actual stored Relationships.
@@ -382,7 +396,7 @@ export async function startExperiment({
   }
   function updateGraphControls({ nodes, nodeCount }) {
     $('#counts').textContent = `${nodeCount} visible`;
-    const labels = new Set([rootInput.value, 'Thought', ...(query?.subjects || []), ...(query?.exceptionSubjects || []), ...facts.flatMap(fact => fact.sourceFact === undefined ? [fact.source, targetText(fact)] : [targetText(fact)]), ...nodes.filter(node => !node.isRelationship).map(node => node.label)]);
+    const labels = new Set([rootValue(), 'Thought', ...(query?.subjects || []), ...(query?.exceptionSubjects || []), ...facts.flatMap(fact => fact.sourceFact === undefined ? [fact.source, targetText(fact)] : [targetText(fact)]), ...nodes.filter(node => !node.isRelationship).map(node => node.label)]);
     rootLabels=[...labels].filter(Boolean).sort((a,b)=>a.localeCompare(b));
     $('#root-options').replaceChildren(...rootLabels.map(label => { const option = document.createElement('option'); option.value = label; return option; }));
   }
@@ -441,11 +455,19 @@ export async function startExperiment({
     } catch { /* Ignore unavailable storage and outdated/invalid state. */ }
     showStep();
     graph = await createUKSGraph($('#graph'), {
-      request, root: rootInput.value, colors, alwaysShowSequenceValues:!!sequence, help: {button: $('#help'), place: windows?.graphHelp}, perform: run, onInspect: inspect,
-      onRoot: label => { setRootLabel(label); sandbox.updateRoot(label); },
+      request, root: rootValue(), colors, alwaysShowSequenceValues:!!sequence, help: {button: $('#help'), place: windows?.graphHelp}, perform: run, onInspect: inspect,
+      onRoot: showRoot,
       onChange: updateGraphControls, onError: error => feedback(error.message, true),
       onDrag: () => { completed.add(step); controls(); scheduleSave(); }
     });
+    // THE UKS TREE (uks-tree.js): the UKS as an outline, like the desktop UKS dialog, in a
+    // window the Panels menu opens. It rereads what is open after each change and on the poll.
+    const treeContent = document.createElement('div');
+    treeContent.className = 'tree-window';
+    uksTree = createUKSTree(treeContent, { request, root: 'Thought', storageKey: `${sandbox.id}:${location.pathname}`,
+      onError: error => feedback(error.message, true) });
+    treeWindow = createWindow({ id: 'uks-tree', title: 'UKS tree', content: treeContent, width: 460,
+      place: { panel: 'graph', corner: 'top-right', x: 16, y: 16 }, onOpen: () => uksTree.refresh() });
     // Keep seeded knowledge out of the initial query/sequence view. In particular,
     // an uncreated root such as Rover must not fall back to showing every preset.
     if (query || sequence) await graph.loadThoughts([]);
@@ -481,7 +503,7 @@ export async function startExperiment({
     try {
       const fresh = steps[step].freshUKS;
       if (sequence) await graph.loadThoughts([]);
-      else await graph.loadRoot(rootInput.value, { showPresets: !query && !fresh });
+      else await graph.loadRoot(rootValue(), { showPresets: !query && !fresh });
     }
     catch (error) { if (error.status !== 404 || error.code === 'sandbox_unavailable') throw error; }
     showStep(); feedback('');
@@ -516,6 +538,7 @@ export async function startExperiment({
       const membership = JSON.stringify([...created]);
       await synchronize({ automatic: true });
       if (!interacting()) await queryPanel?.refresh({automatic:true});
+      await refreshTree({ automatic: true });
       needsStepRender ||= membership !== JSON.stringify([...created]);
       if (needsStepRender && !interacting()) { showStep(); needsStepRender = false; }
     })();

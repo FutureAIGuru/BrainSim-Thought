@@ -1,6 +1,6 @@
 import { createQueryPanel } from './uks-query.js?v=20261212-windows';
 import { createSequencePanel } from './uks-sequences.js?v=20261203-float';
-import { createAlgorithmPanel, algorithmNames } from './uks-algorithms.js?v=20261205-lab5';
+import { createAlgorithmPanel, algorithmNames } from './uks-algorithms.js?v=20261214-source';
 
 const queryNames=new Set(['thought-selector','attribute-editor','attribute-choices','attribute-search','attribute-results','candidate-results']);
 const sequenceNames=new Set(['word-input','color-pad','note-keyboard','sequence-input','sequence-actions','sequence-finder','sequence-match','remember-sequence','tune-selector','playback','sequence-library','sequence-results']);

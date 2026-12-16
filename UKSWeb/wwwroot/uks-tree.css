@@ -1,0 +1,36 @@
+/* The UKS tree (uks-tree.js). Colors follow the page's variables where it has them. */
+.uks-tree { display: flex; flex-direction: column; min-height: 320px; height: 100%; font-size: 13px; color: var(--text, #f3eef9); }
+.uks-tree .tree-toolbar { display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px;
+  border-bottom: 1px solid var(--border, #3a2d55); margin-bottom: 6px; }
+.uks-tree .tree-toolbar[hidden] { display: none; }
+.uks-tree .tree-root-line { display: flex; align-items: center; gap: 6px; }
+.uks-tree .tree-root-line label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.uks-tree .tree-root-input { flex: 1; min-width: 60px; }
+.uks-tree .tree-toolbar button { font-size: 12px; padding: 3px 8px; }
+.uks-tree .tree-options { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; }
+.uks-tree .tree-options label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.uks-tree .tree-options .tree-types { flex: 1 1 100%; }
+.uks-tree .tree-types input { flex: 1; min-width: 60px; font-size: 12px; }
+.uks-tree .tree-list, .uks-tree .tree-list ul { list-style: none; margin: 0; padding: 0; }
+.uks-tree .tree-list { flex: 1; overflow: auto; min-height: 0; font-family: ui-monospace, Consolas, monospace; }
+.uks-tree .tree-list ul { padding-left: 16px; }
+.uks-tree li:focus { outline: none; }
+.uks-tree li:focus-visible > .tree-row { outline: 2px solid var(--blue, #58adfe); outline-offset: -2px; }
+.uks-tree .tree-row { display: flex; align-items: baseline; gap: 4px; padding: 1px 4px; border-radius: 4px;
+  cursor: pointer; white-space: nowrap; }
+.uks-tree .tree-row:hover { background: rgba(255, 255, 255, .06); }
+.uks-tree li.selected > .tree-row { background: rgba(88, 173, 254, .22); }
+.uks-tree .tree-toggle { display: inline-block; width: 1em; flex: none; color: var(--muted, #b9aed0); }
+.uks-tree .tree-text { overflow: hidden; text-overflow: ellipsis; }
+/* Thoughts blue, links purple, as in the graph; links to a Thought (Reverse) dimmer. */
+.uks-tree li.tree-thought > .tree-row .tree-text { color: #efbd64; font-weight: 600; }
+.uks-tree li.tree-child > .tree-row .tree-text, .uks-tree li.tree-element > .tree-row .tree-text { color: #8cc6ff; }
+.uks-tree li.tree-link > .tree-row .tree-text { color: #d2b4f5; }
+.uks-tree li.tree-reverse > .tree-row .tree-text { color: #a99bbf; }
+.uks-tree .tree-counts { margin-left: 8px; color: var(--muted, #b9aed0); font-family: system-ui, sans-serif; }
+/* At the row's right end, and only hidden (not removed), so it never moves under the pointer. */
+.uks-tree .tree-make-root { visibility: hidden; margin-left: auto; flex: none; font-size: 11px; padding: 0 6px; line-height: 1.5; }
+.uks-tree li.selected > .tree-row .tree-make-root, .uks-tree .tree-row:hover .tree-make-root { visibility: visible; }
+.uks-tree .tree-more { color: var(--muted, #b9aed0); padding-left: 1.4em; font-style: italic; }
+.uks-tree .tree-status:empty { display: none; }
+.uks-tree .tree-status { margin: 6px 0 0; color: var(--muted, #b9aed0); }

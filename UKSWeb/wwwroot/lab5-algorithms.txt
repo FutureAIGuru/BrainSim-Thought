@@ -1,5 +1,6 @@
-# Lab 5: algorithms made of Thoughts. Excerpted from Algorithm.xml: FollowWord (FollowSequence,
-# walking a word instead of the alphabet) and Alphabetize (GetInputParameters inlined).
+# Lab 5: algorithms made of Thoughts, and the facts its first experiments ask about. The programs
+# are excerpted from Algorithm.xml: FollowWord (FollowSequence, walking a word instead of the
+# alphabet) and Alphabetize (GetInputParameters inlined).
 # Load after CreateInitialStructure and EnsureAlgorithmStructure (REF exclusive, @ followPath, same isEqual).
 #
 # An instruction is a labeled TYPE.! link; a Task's steps are a sequence of instruction labels and
@@ -9,6 +10,10 @@
 # "End of sequence" = an always-true test (x same x) minus "has a next element".
 
 # Data
+# Experiments 1-3: facts to ask about, and a cat for the pointer to point at.
+[Fido->is-a->dog]
+[Fido->is->brown]
+[Felix->is-a->cat]
 [alphabet->order->^a b c d e f g h i j k l m n o p q r s t u v w x y z]
 [cat->spelled->^c a t]
 [car->spelled->^c a r]
@@ -16,6 +21,7 @@
 [apple->spelled->^a p p l e]
 [zebra->spelled->^z e b r a]
 [a1->is-a->variable]
+[a2->is-a->variable]
 [p1->is-a->variable]
 [p2->is-a->variable]
 [param1->is-a->variable]
@@ -90,18 +96,20 @@ word1AfterWord2 [@.^param1 REF->GT.!->@.^param2 REF]
 wordsAreEqual [@.^param1 REF->EQ.!->@.^param2 REF]
 [wordsEqual->steps->^wordsAreEqual]
 
-# compare2Letters: walk the alphabet until it reaches one of the two letters.
+# compare2Letters: walk the alphabet until it reaches one of the two letters. The alphabet has a
+# pointer of its own, a2, so a1 keeps pointing where FollowWord left it.
 [cLetters->is-a->Alphabetize]
 [advanceLetter->is-a->Alphabetize]
-pointAtA [a1->REF.!->@.^alphabet order]
+pointAtA [a2->REF.!->@.^alphabet order]
 [compare2Letters->steps->^pointAtA cLetters]
 [cLettersP1First->is-a->cLetters]
-[cLettersP1First->has->[@.^a1 REF VLU->same.?->@.^p1 REF VLU]]
+[cLettersP1First->has->[@.^a2 REF VLU->same.?->@.^p1 REF VLU]]
 [cLettersP1First->response->w1First]
 [cLettersP2First->is-a->cLetters]
-[cLettersP2First->has->[@.^a1 REF VLU->same.?->@.^p2 REF VLU]]
+[cLettersP2First->has->[@.^a2 REF VLU->same.?->@.^p2 REF VLU]]
 [cLettersP2First->response->w2First]
 [cLettersContinue->is-a->cLetters]
-[cLettersContinue->has->[@.^a1 REF->NXT.?->??]]
+[cLettersContinue->has->[@.^a2 REF->NXT.?->??]]
 [cLettersContinue->response->advanceLetter]
-[advanceLetter->steps->^movePointer cLetters]
+moveLetter [a2->REF.!->@.^a2 REF NXT]
+[advanceLetter->steps->^moveLetter cLetters]
