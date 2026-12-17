@@ -24,7 +24,7 @@ export function createSequencePanel({request,graph,perform,config,feedback,contr
     const data=await request('/api/sequences?'+new URLSearchParams({kind:kind()}),{automatic});
     catalogs.set(kind(),data.sequences);return data.sequences;
   }
-  async function showSequence(sequence,{keepExpanded=false,playback=timed()}={}) {
+  async function showSequence(sequence,{keepExpanded=false,playback=true}={}) {
     clearTimeout(captureTimer);stopPlayback();
     if(mode==='spelling'){
       if(!keepExpanded)expandedSpellings.clear();
@@ -42,7 +42,7 @@ export function createSequencePanel({request,graph,perform,config,feedback,contr
       });results.append(list);
     }
     lastAction={type:'sequence',sequence};
-    if(playback&&mode==='colors')playColors(sequence);else if(playback&&mode==='music')await playNotes(sequence.cells.map(cell=>cell.value),sequence.cells);
+    if(playback&&mode==='spelling')playSpelling(sequence);else if(playback&&mode==='colors')playColors(sequence);else if(playback&&mode==='music')await playNotes(sequence.cells.map(cell=>cell.value),sequence.cells);
   }
   async function store(label,values,suppliedDelays) {
     if(!values.length){feedback('Choose some sequence values first.');return false;}
@@ -51,7 +51,7 @@ export function createSequencePanel({request,graph,perform,config,feedback,contr
     if(delays&&!suppliedDelays){capture().delays=[...delays];capture().closed=true;}
     // === WEB SERVICE: POST /api/sequences — store the entered sequence using the UKS sequence operations. ===
     const data=await request('/api/sequences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:kind(),label,values,...(delays?{delays}:{})})});
-    await catalog();await showSequence(data,{keepExpanded:mode==='spelling',playback:false});return data;
+    await catalog();await showSequence(data,{keepExpanded:mode==='spelling',playback:mode==='spelling'});return data;
   }
   function showLibrary() {
     clearTimeout(captureTimer);stopPlayback();paintBuffer();
@@ -152,6 +152,21 @@ export function createSequencePanel({request,graph,perform,config,feedback,contr
       index++;playbackTimer=setTimeout(advance,units*250);
     };
     advance();
+  }
+  // Spelling has no stored timing: step through the letters at a readable pace,
+  // highlighting each sequence element and its VLU letter in the graph.
+  function playSpelling(sequence) {
+    const version=playbackVersion, status=el('p',undefined,'sequence-playback-status');status.setAttribute('aria-live','polite');results.append(status);
+    let index=0;
+    const advance=()=>{
+      if(version!==playbackVersion||mode!=='spelling')return;
+      if(index>=sequence.cells.length){graph.setPlayback(null);status.textContent='Playback complete.';return;}
+      const cell=sequence.cells[index];graph.setPlayback([cell.id,cell.value]);
+      status.textContent=`Playing ${display(cell.value)}`;
+      index++;playbackTimer=setTimeout(advance,700);
+    };
+    // Give the graph a moment to lay out the newly shown spelling first.
+    playbackTimer=setTimeout(advance,600);
   }
   async function showInput() {
     // === WEB SERVICE: POST /api/sequence-input — replace the live UKS color sequence (not a remembered example). ===

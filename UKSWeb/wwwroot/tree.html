@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BrainSim Thought · UKS tree</title>
+  <style>
+    :root { font: 15px/1.4 system-ui, sans-serif; color: #e7eef7; background: #0b1220;
+      --text: #e7eef7; --muted: #afbed1; --border: #30425c; --blue: #72b7ff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100dvh; display: flex; flex-direction: column; }
+    header { padding: .7rem 1rem; background: #142034; border-bottom: 1px solid #30425c; }
+    .top-line { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    h1 { font-size: 1.25rem; margin: 0; }
+    a { color: #86d4ff; }
+    input, select, button { font: inherit; border: 1px solid #5a708c; border-radius: 6px; padding: .3rem .55rem; }
+    input, select { background: #0b1627; color: #e7eef7; }
+    button { background: #1b6382; color: white; cursor: pointer; white-space: nowrap; }
+    button:disabled { opacity: .5; }
+    :focus-visible { outline: 3px solid #f6c66d; outline-offset: 2px; }
+    .demo-picker { display: flex; align-items: center; gap: .4rem; font-size: .85rem; }
+    .help { margin: .4rem 0 0; color: #afbed1; font-size: .85rem; }
+    #status.error, #sandbox-status.error { color: #ffaaa6; }
+    #status:empty, #sandbox-status:empty { display: none; }
+    main { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 10px; overflow-x: auto; }
+    .tree-column { flex: 1 0 340px; min-width: 340px; display: flex; flex-direction: column; min-height: 0;
+      background: #101a2c; border: 1px solid #30425c; border-radius: 8px; padding: 8px 10px; }
+    .tree-column-head { display: flex; justify-content: flex-end; }
+    .tree-column-head button { font-size: 12px; padding: 1px 8px; background: transparent; }
+    .tree-column .uks-tree { flex: 1; min-height: 0; }
+    footer { padding: .35rem 1rem; font-size: .8rem; color: #afbed1; border-top: 1px solid #30425c; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="top-line">
+      <h1>BrainSim Thought · UKS tree</h1>
+      <label class="demo-picker">XML<select id="demo-select" aria-label="XML demo" disabled><option value="__choose" disabled>Choose XML file</option><option value="">Standard UKS</option></select></label>
+    </div>
+    <p class="help">Click a row to open or close it; its <em>root</em> button makes it the root. <em>Only</em> limits a tree
+      to some link types, so trees side by side can show different facets of the same Thoughts.
+      <button id="add-tree" type="button">Add a tree</button> <a id="graph-link" href="graph.html">3D graph</a></p>
+    <p id="status" role="status" aria-live="polite"></p>
+  </header>
+  <main id="trees" aria-label="UKS trees"></main>
+  <footer>
+    <div id="inactivity-note">Edits are deleted after inactivity or a server restart.</div>
+    <p id="sandbox-status" role="status" aria-live="polite"></p>
+  </footer>
+  <script type="module">
+    // ?root=Fido&linkTypes=is,is-a sets the first tree; ?session= (sandbox.js) opens a lab's UKS.
+    import { sandbox, request } from './sandbox.js?v=20261105-resume';
+    import { createUKSTree } from './uks-tree.js?v=20261214-tree2';
+    const parameters = new URLSearchParams(location.search);
+    const status = document.querySelector('#status'), main = document.querySelector('#trees');
+    const message = (text, error = false) => { status.textContent = text; status.classList.toggle('error', error); };
+    const trees = [];
+    const countKey = () => `uks-tree-page:${sandbox.id}`;
+    function addTree(options = {}) {
+      const column = document.createElement('section');
+      column.className = 'tree-column';
+      const index = trees.length;
+      column.setAttribute('aria-label', `Tree ${index + 1}`);
+      if (index) {
+        const head = document.createElement('div');
+        head.className = 'tree-column-head';
+        const close = document.createElement('button');
+        close.type = 'button'; close.textContent = '×'; close.title = 'Remove this tree'; close.setAttribute('aria-label', 'Remove this tree');
+        close.onclick = () => { column.remove(); trees.splice(trees.indexOf(tree), 1); saveCount(); };
+        head.append(close); column.append(head);
+      }
+      main.append(column);
+      const tree = createUKSTree(column, { request, storageKey: `tree.html:${sandbox.id}:${index}`,
+        onError: error => message(error.message, true), ...options });
+      trees.push(tree);
+      saveCount();
+      return tree;
+    }
+    const saveCount = () => { try { sessionStorage.setItem(countKey(), String(trees.length)); } catch {} };
+    try {
+      if (!await sandbox.ready) throw sandbox.error;
+      document.querySelector('#graph-link').href = sandbox.pageUrl('/graph.html');
+      const first = { root: parameters.get('root') || 'Thought' };
+      if (parameters.get('linkTypes')) first.linkTypes = parameters.get('linkTypes').split(',').map(type => type.trim()).filter(Boolean);
+      addTree(first);
+      const count = Number(sessionStorage.getItem(countKey()) || 1);
+      for (let index = 1; index < Math.min(count, 6); index++) addTree();
+      document.querySelector('#add-tree').onclick = () => addTree();
+    } catch (error) { message(error.message, true); document.querySelector('#add-tree').disabled = true; }
+    // Reread every tree every 2 seconds, as graph.html does, unless the reader is typing.
+    setInterval(() => {
+      if (!sandbox.available || document.hidden || document.activeElement?.matches('input,select')) return;
+      for (const tree of trees) tree.refresh({ automatic: true });
+    }, 2000);
+  </script>
+</body>
+</html>

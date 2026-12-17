@@ -136,14 +136,16 @@ public class ModuleInterpretTests
 
         Thought word = store.Labeled("w:hungry");
         Assert.Contains(store.Labeled("adjective"), word.Parents);
-        Assert.Contains(store.Labeled("noun"), word.Parents);
+        // A noun read after "the" is a common noun (RefineNounClasses).
+        Assert.Contains(store.Labeled("commonNoun"), word.Parents);
         Assert.DoesNotContain(store.Labeled("unknownWordType"), word.Parents);
         Assert.DoesNotContain(store.Labeled("word"), word.Parents);
     }
 
     [Theory]
     [InlineData("the hungry dog ate dinner", "adjective", "nounPhrase1")]
-    [InlineData("the hungry should be fed", "noun", "nounPhrase2")]
+    // A noun read after "the" is a common noun (RefineNounClasses).
+    [InlineData("the hungry should be fed", "commonNoun", "nounPhrase2")]
     public void TheWinningReadingClassifiesHungry(string input, string expectedClass, string winner)
     {
         var store = new UKS();
@@ -255,8 +257,9 @@ public class ModuleInterpretTests
         Assert.Same(store.Labeled("w:chasing"), store.Labeled("w:chases").GetTargetOfFirstLinkOfType("hasPresentParticiple"));
         Assert.Same(store.Labeled("ongoing"), store.Labeled("presentParticiple").GetTargetOfFirstLinkOfType("addsMeaning"));
         // nounPhrase1-3, nounPhrase4 with a prepositional phrase, nounPhrase5 (adjective and noun),
-        // conjoinedNounPhrase, noNounPhrase and possessivePhrase.
-        Assert.Equal(8,store.Labeled("nounPhrase").Children.Count(child => !child.HasProperty("isWildcard")));
+        // conjoinedNounPhrase, noNounPhrase and possessivePhrase (English's: French has its own).
+        Assert.Equal(8,store.Labeled("nounPhrase").Children.Count(child => !child.HasProperty("isWildcard") &&
+            ReferenceEquals(child.GetTargetOfFirstLinkOfType("inLanguage"), store.Labeled("languageEN"))));
         Assert.Single(store.Labeled("verbPhrase").Children.Where(child => !child.HasProperty("isWildcard")));
         foreach (string name in new[] { "nounPhrase1", "nounPhrase2", "nounPhrase3", "verbPhrase1",
             "sentenceTemplate", "classificationTemplate", "copulaClassificationTemplate", "copulaAttributeTemplate" })
@@ -362,7 +365,7 @@ public class ModuleInterpretTests
         Thought sentence = module.GetSequenceFromText("the black dog is chasing the cat");
         Assert.Contains(store.Labeled("Sentence"), sentence.Parents);
         Assert.True(sentence.HasAncestor("LanguageElement"));
-        Assert.StartsWith("Sentence input: ^w:the w:black w:dog w:is w:chases w:the w:cat", module.Input("the black dog is chasing the cat"));
+        Assert.Contains("\nSentence input: ^w:the w:black w:dog w:is w:chases w:the w:cat", module.Input("the black dog is chasing the cat"));
         Assert.Equal(2, store.Labeled("Sentence").Children.Count);
 
         Thought remembered = module.GetSequenceFromText("quux", rememberUnknownWords: true);
@@ -400,7 +403,8 @@ public class ModuleInterpretTests
             (relationship.To == concept || Describes(store, relationship.To, "pig", "black")));
         module.GetTemplates(sentence);
         Assert.Single(pig.LinksTo.Where(link => link.LinkType == store.Labeled("means")));
-        Assert.Contains("[pig→is-a.!→animal]", module.Input("pig is an animal."));
+        // pig was read after "the", so it is a common noun and a singular one needs a determiner.
+        Assert.Contains("[pig→is-a.!→animal]", module.Input("A pig is an animal."));
     }
 
     [Fact]
@@ -415,7 +419,8 @@ public class ModuleInterpretTests
         module.GetTemplates(sentence);
 
         Assert.Same(store.Labeled("adjective"), Assert.Single(store.Labeled("w:globular").Parents));
-        Assert.Same(store.Labeled("noun"), Assert.Single(store.Labeled("w:cluster").Parents));
+        // A noun read after "the" is a common noun (RefineNounClasses).
+        Assert.Same(store.Labeled("commonNoun"), Assert.Single(store.Labeled("w:cluster").Parents));
     }
     [Fact]
     public void FixedIsAPhraseCombinesWithKnownNounsToProduceAClassificationDirective()
@@ -445,7 +450,8 @@ public class ModuleInterpretTests
     [Theory]
     [InlineData("pigs are animals", "copulaClassificationTemplate", "is-a.!", "animal")]
     [InlineData("pigs are brown", "copulaAttributeTemplate", "is.!", "brown")]
-    [InlineData("pig is brown", "copulaAttributeTemplate", "is.!", "brown")]
+    // pig was read after "the", so it is a common noun: a singular one needs a determiner.
+    [InlineData("the pig is brown", "copulaAttributeTemplate", "is.!", "brown")]
     public void CopulaTemplateUsesTheTargetClassToChooseItsMeaning(
         string input, string expectedTemplate, string relationshipType, string target)
     {
@@ -472,35 +478,48 @@ public class ModuleInterpretTests
     }
 
     [Theory]
-    [InlineData("pigs are animals", false, "is-a", "animal")]
-    [InlineData("pigs are animals", true, "is-a", "animal")]
-    [InlineData("pigs are brown", false, "is", "brown")]
-    public void FreshPluralInputIsLearnedAsAWordOfItsOwnAndExecutesTheMeaning(
-        string input, bool pluralAlreadyRemembered, string relationshipType, string target)
+    [InlineData("pigs are animals", "is-a", "animal")]
+    [InlineData("pigs are brown", "is", "brown")]
+    public void FreshPluralInputIsLearnedAsTheNewNounsPluralAndExecutesTheMeaning(
+        string input, string relationshipType, string target)
     {
         var store = new UKS();
         store.CreateInitialStructure();
         var module = new ModuleInterpret { theUKS = store };
         module.Initialize();
-        if (pluralAlreadyRemembered) ModuleWord.RememberSpelling(store, "pigs", out _);
 
-        // No (English-only) singularizer relates an unknown plural to a singular word.
+        // Neither pig nor pigs is known: the plural rules give pig back, and the reading takes it as a noun.
         string output = module.Input(input, rememberUnknownWords: true);
-        Thought word = store.Labeled("w:pigs");
+        Thought word = store.Labeled("w:pig");
         Assert.NotNull(word);
         Assert.True(word.HasAncestor("noun"));
-        Assert.Same(store.Labeled("pigs"), word.GetTargetOfFirstLinkOfType("means"));
-        Assert.StartsWith("Sentence input: ^w:pigs w:is", output);
-        Assert.Contains($"[pigs→{relationshipType}.!→{target}]", output);
-        Link result = Assert.IsType<Link>(store.GetLink(store.Labeled("pigs"),
+        Assert.Same(store.Labeled("pig"), word.GetTargetOfFirstLinkOfType("means"));
+        Assert.Null(store.Labeled("w:pigs"));
+        Assert.Contains("\nSentence input: ^w:pig w:is", output);
+        Assert.Contains($"[pig→{relationshipType}.!→{target}]", output);
+        Link result = Assert.IsType<Link>(store.GetLink(store.Labeled("pig"),
             store.Labeled(relationshipType), store.Labeled(target)));
         Assert.Contains($"Executed relationships\n{result}", output);
-        Assert.Null(store.Labeled("w:pig"));
 
         module.Input(input, rememberUnknownWords: true);
-        Assert.Same(result, store.GetLink(store.Labeled("pigs"),
+        Assert.Same(result, store.GetLink(store.Labeled("pig"),
             store.Labeled(relationshipType), store.Labeled(target)));
         Assert.Single(word.LinksTo.Where(link => link.LinkType == store.Labeled("means")));
+    }
+
+    [Fact]
+    public void APluralAlreadyRememberedAsAWordIsThatWord()
+    {
+        var store = new UKS();
+        store.CreateInitialStructure();
+        var module = new ModuleInterpret { theUKS = store };
+        module.Initialize();
+        ModuleWord.RememberSpelling(store, "pigs", out _);
+
+        string output = module.Input("pigs are animals", rememberUnknownWords: true);
+        Assert.Contains("\nSentence input: ^w:pigs w:is", output);
+        Assert.NotNull(store.GetLink(store.Labeled("pigs"), store.Labeled("is-a"), store.Labeled("animal")));
+        Assert.Null(store.Labeled("w:pig"));
     }
 
     [Theory]
@@ -515,8 +534,8 @@ public class ModuleInterpretTests
     [InlineData("Cats are large.", "cat", "is", "large")]
     [InlineData("The black dog is brown.", "dog0", "is", "brown")]
     [InlineData("A small cat is an animal.", "cat", "is-a", "animal")]
-    [InlineData("Pigs are animals.", "pigs", "is-a", "animal")]
-    [InlineData("Pigs are brown.", "pigs", "is", "brown")]
+    [InlineData("Pigs are animals.", "pig", "is-a", "animal")]
+    [InlineData("Pigs are brown.", "pig", "is", "brown")]
     public void CurrentSentenceExamplesProduceStoredRelationships(
         string sentence, string source, string relationshipType, string target)
     {

@@ -27,17 +27,22 @@
 // first one showing. Panels: experiment, actions, tryThis, graph. A panel not
 // listed starts closed (the Panels menu reopens it). Reset layout returns to
 // this layout. Editing it in the page replaces a layout the tab had saved.
+// A third column goes between them: middle: [['actions']], with middleWidth
+// (its share of the page width, default 0.30); the right column takes the rest.
 
-import { resetFloating } from './floating-window.js?v=20261203-panel2';
+import { allWindows, windowComponent, useDock, resetWindows } from './lab-window.js?v=20261212-windows';
 
 const NARROW = '(max-width: 700px)';
 const DEFAULT_LAYOUT = { leftWidth: 0.30, left: [['experiment', 0.36], ['actions', 0.40], ['tryThis']], right: [['graph']] };
 const STORE_VERSION = 2;  // 2: layouts saved with the graph's overlay renderer are dropped
 
 const ICON_MAX = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/></svg>';
+const ICON_CLOSE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
 const ICON_RESTORE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M5.5 5.5V3.8c0-.7.6-1.3 1.3-1.3h5.9c.7 0 1.3.6 1.3 1.3v5.9c0 .7-.6 1.3-1.3 1.3H10.5"/></svg>';
 
 // Returns the Dockview API, or null when the page stays undocked.
+// WINDOWS (lab-window.js: Thought Manager, help) float above the panels; the
+// Panels menu lists them too. They aren't restored after a reload.
 export function dockLab(layout = DEFAULT_LAYOUT) {
   const DV = window['dockview-core'];
   const main = document.querySelector('main'), aside = main?.querySelector('aside');
@@ -65,7 +70,7 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
     graph: { title: 'Knowledge graph', element: workspace },
   };
 
-  // LAB BAR: chapter, progress, Panels menu, Reset layout.
+  // LAB BAR: chapter, progress, Reset Content, Panels menu, Reset layout.
   const bar = document.createElement('header');
   bar.className = 'labbar';
   const tools = document.createElement('div');
@@ -73,6 +78,9 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
   tools.innerHTML = `<button type="button" class="panels-button" aria-haspopup="true" aria-expanded="false">Panels ▾</button>
     <button type="button" class="reset-layout" title="Put every panel back where the lab started">Reset layout</button>
     <div class="panels-menu" role="menu" hidden></div>`;
+  // Reset Content resets the whole lab, not the graph, so it sits in the lab bar next to Panels.
+  const resetContent = document.getElementById('reset-content');
+  if (resetContent) tools.prepend(resetContent);
   bar.append(...[$('.chapter'), $('.progress'), tools].filter(Boolean));
   const host = document.createElement('div');
   host.id = 'dock';
@@ -88,6 +96,7 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
   // Dockview takes a tab hidden behind another out of the document, so a
   // hidden panel's contents also wait in <main> until the panel shows again.
   function createComponent({ name }) {
+    if (!panels[name]) return windowComponent(name);
     const element = document.createElement('div');
     element.className = 'dock-panel-host';
     element.dataset.panel = name;  // floating windows can be placed from a panel
@@ -108,17 +117,34 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
     element.className = 'dock-header-actions';
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'dock-maximize';
-    element.append(button);
+    // Close: the panel showing in this group (the Panels menu or Reset layout brings it back).
+    const close = document.createElement('button');
+    close.type = 'button'; close.className = 'dock-maximize dock-close'; close.innerHTML = ICON_CLOSE;
+    element.append(button, close);
     const subscriptions = [];
     return {
       element,
-      init({ api: group, containerApi }) {
+      init({ api: group, group: view, containerApi }) {
         const update = () => {
           const maximized = group.isMaximized();
           button.hidden = group.location.type !== 'grid';
           button.innerHTML = maximized ? ICON_RESTORE : ICON_MAX;
           button.title = maximized ? 'Restore (Esc)' : 'Maximize';
           button.setAttribute('aria-label', button.title);
+          nameClose();
+        };
+        // Its tooltip names the panel showing now (tabs change, and a lab can retitle a panel).
+        const nameClose = () => {
+          const title = view.activePanel?.title;
+          close.title = title ? `Close ${title}` : 'Close';
+          close.setAttribute('aria-label', close.title);
+        };
+        close.addEventListener('pointerenter', nameClose);
+        close.addEventListener('focus', nameClose);
+        close.onclick = event => {
+          event.stopPropagation();
+          if (group.isMaximized()) group.exitMaximized();
+          view.activePanel?.api.close();
         };
         button.onclick = event => { event.stopPropagation(); group.isMaximized() ? group.exitMaximized() : group.maximize(); };
         subscriptions.push(containerApi.onDidMaximizedGroupChange(update), group.onDidLocationChange(update));
@@ -129,7 +155,10 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
   }
   const theme = { name: 'uksLab', className: 'uks-dock', colorScheme: 'dark', gap: 6,
     dndOverlayMounting: 'absolute', dndPanelOverlay: 'group', dndOverlayBorder: '2px solid #58adfe' };
-  const api = DV.createDockview(host, { theme, createComponent, createRightHeaderActionComponent, disableTabsOverflowList: true });
+  // A floating window (lab-window.js) is moved by its tab bar, like the panels,
+  // rather than by a separate title bar above it.
+  const api = DV.createDockview(host, { theme, createComponent, createRightHeaderActionComponent, disableTabsOverflowList: true,
+    floatingGroupDragHandle: 'header' });
 
   function addPanel(id, options = {}) {
     return api.addPanel({ id, component: id, title: panels[id].title, ...options });
@@ -148,22 +177,27 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
       return { names: known, share: Number.isFinite(share) ? share : null };
     }).filter(row => row.names.length);
   }
-  const columns = { left: rows(layout.left), right: rows(layout.right) };
+  const columns = { left: rows(layout.left), middle: rows(layout.middle), right: rows(layout.right) };
   const leftWidth = Number.isFinite(layout.leftWidth) ? layout.leftWidth : DEFAULT_LAYOUT.leftWidth;
+  const middleWidth = Number.isFinite(layout.middleWidth) ? layout.middleWidth : 0.30;
 
   function pageLayout() {
     api.clear();
     const width = host.clientWidth, height = host.clientHeight;
-    const built = [columns.left, columns.right].filter(column => column.length);
+    const widths = [[columns.left, leftWidth], [columns.middle, middleWidth], [columns.right, null]]
+      .filter(([column]) => column.length);
+    const built = widths.map(([column]) => column);
     // First each column's top panel, side by side; then the rows below them.
     built.forEach((column, index) => addPanel(column[0].names[0],
-      index ? { position: { referencePanel: built[0][0].names[0], direction: 'right' } } : {}));
+      index ? { position: { referencePanel: built[index - 1][0].names[0], direction: 'right' } } : {}));
     for (const column of built) column.forEach((row, index) => {
       if (index) addPanel(row.names[0], { position: { referencePanel: column[index - 1].names[0], direction: 'below' } });
       for (const tab of row.names.slice(1)) addPanel(tab, { position: { referencePanel: row.names[0], direction: 'within' }, inactive: true });
     });
     // Each new panel splits its neighbor's space, so sizes are set at the end.
-    if (built.length === 2) api.getPanel(built[0][0].names[0]).group.api.setSize({ width: Math.round(width * leftWidth) });
+    // Every column but the last gets its width; the last takes what is left.
+    widths.slice(0, -1).forEach(([column, share]) =>
+      api.getPanel(column[0].names[0]).group.api.setSize({ width: Math.round(width * share) }));
     for (const column of built) for (const row of column.slice(0, -1))
       if (row.share) api.getPanel(row.names[0]).group.api.setSize({ height: Math.round(height * row.share) });
   }
@@ -172,28 +206,35 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
   function showPanel(id) {
     const existing = api.getPanel(id);
     if (existing) { existing.api.setActive(); return; }
-    const side = columns.right.some(row => row.names.includes(id)) ? 'right' : 'left';
+    const side = ['right', 'middle'].find(name => columns[name].some(row => row.names.includes(id))) || 'left';
     const open = names => names.map(name => api.getPanel(name)).filter(Boolean);
     const inColumn = open(columns[side].flatMap(row => row.names));
     const anywhere = open(Object.keys(panels));
     if (inColumn.length) addPanel(id, { position: { referencePanel: inColumn.at(-1).id, direction: 'below' } });
-    else if (anywhere.length) addPanel(id, { position: { referencePanel: anywhere[0].id, direction: side } });
+    else if (anywhere.length) addPanel(id, { position: { referencePanel: anywhere[0].id, direction: side === 'left' ? 'left' : 'right' } });
     else addPanel(id);
   }
 
+  useDock(api, host);
+
   // SAVED LAYOUT: per page and tab; an outdated or broken one falls back to the default.
   // The key includes the page's layout, so editing it takes effect at once.
-  const storeKey = `uks-lab-layout:${STORE_VERSION}:${location.pathname}:${hash(JSON.stringify([columns, leftWidth]))}`;
+  const storeKey = `uks-lab-layout:${STORE_VERSION}:${location.pathname}:${hash(JSON.stringify([columns, leftWidth, middleWidth]))}`;
   let restored = false;
   try {
     const saved = JSON.parse(sessionStorage.getItem(storeKey) || 'null');
-    if (saved) { api.fromJSON(saved); restored = api.panels.length > 0; }
+    if (saved) {
+      // Windows start closed: a saved window would come back without its content.
+      api.fromJSON({ ...saved, floatingGroups: [] });
+      for (const panel of api.panels.filter(panel => !panels[panel.id])) panel.api.close();
+      restored = api.panels.length > 0;
+    }
   } catch { restored = false; }
   if (!restored) pageLayout();
 
   // MAXIMIZE: the header button, Esc, or double-clicking a title bar.
   document.addEventListener('keydown', event => {
-    // A floating window handles its own Esc (it closes) and stops it there.
+    // A window handles its own Esc (it closes) and stops it there.
     if (event.key === 'Escape' && api.hasMaximizedGroup()) api.exitMaximizedGroup();
   });
   host.addEventListener('dblclick', event => {
@@ -212,6 +253,14 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
       label.append(box, title);
       return label;
     }));
+    for (const window of allWindows()) {
+      const label = document.createElement('label'), box = document.createElement('input');
+      label.className = 'window-item';
+      box.type = 'checkbox'; box.checked = window.isOpen();
+      box.onchange = () => { if (box.checked) window.open(); else window.close(); closeMenu(); };
+      label.append(box, window.title);
+      menu.append(label);
+    }
     const hint = document.createElement('p');
     hint.className = 'hint'; hint.textContent = 'Closed panels come back here.';
     menu.append(hint);
@@ -219,13 +268,14 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
   function closeMenu() { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); }
   menuButton.onclick = event => {
     event.stopPropagation();
+    if (menu.hidden) renderMenu();  // a window may have been made, opened or closed since
     menu.hidden = !menu.hidden;
     menuButton.setAttribute('aria-expanded', String(!menu.hidden));
   };
   document.addEventListener('pointerdown', event => { if (!menu.hidden && !tools.contains(event.target)) closeMenu(); });
   tools.querySelector('.reset-layout').onclick = () => {
     try { sessionStorage.removeItem(storeKey); } catch { /* storage may be unavailable */ }
-    resetFloating();
+    resetWindows();
     pageLayout();
     renderMenu();
   };

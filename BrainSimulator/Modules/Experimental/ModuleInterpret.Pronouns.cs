@@ -28,7 +28,7 @@ public sealed partial class ModuleInterpret
         Thought? subject = meanings.SelectMany(meaning => Subjects(meaning, standIn)).FirstOrDefault();
         if (standIn is not null && meanings.Any(meaning => Mentions(meaning, standIn)))
         {
-            antecedent = subject ?? lastSubject ?? throw new FormatException("I don't know what the pronoun refers to.");
+            antecedent = subject ?? lastSubject ?? throw new FormatException(Reply("noAntecedentState"));
             Thought replacement = antecedent;
             meanings = meanings.Select(meaning => Substituted(meaning, standIn, replacement)).ToList();
         }

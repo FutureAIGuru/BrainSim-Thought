@@ -1,7 +1,9 @@
 import { sandbox, request } from './sandbox.js?v=20261105-resume';
-import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261203-panel2';
-import { dockLab } from './lab-dock.js?v=20261203-panel2';
-import { createDemoComponents } from './demo-components.js?v=20261203-start';
+import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261213-root';
+import { dockLab } from './lab-dock.js?v=20261217-close';
+import { createDemoComponents } from './demo-components.js?v=20261216-combo2';
+import { createUKSTree } from './uks-tree.js?v=20261214-tree2';
+import { createWindow } from './lab-window.js?v=20261212-windows';
 
 // Common guided-demo engine. A page supplies facts, steps, and its HTML layout.
 // No chapter-specific content, graph rendering, or expansion state lives here.
@@ -17,18 +19,27 @@ export async function startExperiment({
   layout,
   windows,
   seedIfMissing,
-  seedGroups = []
+  seedGroups = [],
+  seedText = []
 }) {
+  // ?ex=4 (or Ex=4) opens the lab at that experiment, as if the ones before it were done.
+  const startAt = Number.parseInt([...new URLSearchParams(location.search)].find(([name]) => name.toLowerCase() === 'ex')?.[1], 10);
   const $ = selector => document.querySelector(selector);
   // Panels first, so the graph is created in its final container.
-  dockLab(layout);
+  // The Thought Manager and help windows (lab-window.js) float above the
+  // panels; the Panels menu lists them too, so they can be opened in any step.
+  const dock = dockLab(layout);
+  // A step's component may show something else in a panel and name it (Lab 5: the program
+  // where the graph was); a null title restores the panel's own.
+  const panelTitles = { graph: 'Knowledge graph' };
+  const panelTitle = (id, title) => dock?.getPanel(id)?.api.setTitle(title || panelTitles[id] || id);
   const created = new Map();
   const completed = new Set();
   const resolvedFacts = new Map();
 
-  // Give every step access to the Attribute Editor, including steps that reset
+  // Give every step access to the Thought Manager, including steps that reset
   // the choice list. Keep an explicitly placed editor where the author put it.
-  const editor = { component: 'attribute-editor', label: 'Manage Attributes…' };
+  const editor = { component: 'attribute-editor', label: 'Thought Manager…' };
   const steps = labSteps.map(step => {
     const choices = step.choices || [];
     return choices.some(choice => choice?.component === editor.component)
@@ -101,12 +112,24 @@ export async function startExperiment({
   document.addEventListener('pointerdown',event=>{if(!rootCombo.contains(event.target))closeRootMenu();});
   rootCombo.addEventListener('focusout',event=>{if(!rootCombo.contains(event.relatedTarget))closeRootMenu();});
   let step = 0, graph, queryPanel, busy = true, refreshTask = null;
+  let uksTree = null, treeWindow = null;
+  const refreshTree = (options = {}) => treeWindow?.isOpen() ? uksTree.refresh(options) : undefined;
   const parameters = new URLSearchParams(location.search);
   function setRootLabel(label) {
     if (rootInput.options && ![...rootInput.options].some(option => option.value === label)) {
       const option = document.createElement('option'); option.value = label; option.textContent = label; rootInput.append(option);
     }
     rootInput.value = label;
+    lastRoot = label;
+  }
+  // A graph with no single root (a focused view, or several roots) leaves the Root field
+  // empty; code that needs a root to start from uses the last one shown.
+  let lastRoot = rootInput.value;
+  const rootValue = () => rootInput.value.trim() || lastRoot;
+  function showRoot(label) {
+    if (label != null) { setRootLabel(label); sandbox.updateRoot(label); return; }
+    rootInput.value = '';
+    rootInput.placeholder = 'none';
   }
   if (parameters.get('root')) setRootLabel(parameters.get('root'));
   let stateReady=false, savedState=null, saveTimer;
@@ -250,7 +273,7 @@ export async function startExperiment({
         // The root may have been created by this first fact (e.g. fresh Rover).
         // Show it without changing the independent Attributes of selection.
         if (query && (!graph.getState().roots.length || !graph.getState().customRoot)) {
-          try { await graph.loadThoughts([rootInput.value],{expand:true}); }
+          try { await graph.loadThoughts([rootValue()],{expand:true}); }
           catch (error) { if (error.status !== 404 || error.code === 'sandbox_unavailable') throw error; }
         }
         inspect();
@@ -285,7 +308,7 @@ export async function startExperiment({
         created.clear();
         resolvedFacts.clear();
         for (const finished of completed) if (finished >= index) completed.delete(finished);
-        queryPanel = createDemoComponents({request,graph,perform:run,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps});
+        queryPanel = createDemoComponents({request,graph,perform:run,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps,panelTitle});
       }
       ($('.action-zone') || $('#choices')).scrollTop = 0;
       showStep();
@@ -302,7 +325,7 @@ export async function startExperiment({
     });
   }
   const onSubject = () => { inspect(); feedback(''); showStep(); };
-  // Manage Attributes changed the UKS: preset buttons show it at once
+  // Thought Manager changed the UKS: preset buttons show it at once
   // (Add becomes Delete), not at the next automatic refresh.
   const onStoreChange = async () => { await synchronize(); showStep(); };
   async function run(action) {
@@ -312,7 +335,7 @@ export async function startExperiment({
     busy = true; controls();
     try { if (await action() !== false) completed.add(actionStep); }
     catch (error) { feedback(error.message, true); }
-    finally { busy = false; controls(); saveState(); }
+    finally { busy = false; controls(); saveState(); refreshTree(); }
   }
 
   // PRESET FACTS: match the Lab's declarations to actual stored Relationships.
@@ -366,9 +389,10 @@ export async function startExperiment({
     for (let index = 0; index < facts.length; index++) await resolve(index);
     created.clear(); for (const [index, { link }] of found) created.set(index, link.id);
     await graph.refresh({ automatic });
-    // A step with a fresh UKS keeps the graph focused on its visible presets.
+    // A step with a fresh UKS keeps the graph focused on its visible presets,
+    // plus any setup facts it names in graphFacts (e.g. to connect them).
     const current = steps[step];
-    const seeds = [...found].filter(([index]) => !current.freshUKS || current.choices.includes(index))
+    const seeds = [...found].filter(([index]) => !current.freshUKS || current.choices.includes(index) || current.graphFacts?.includes(index))
       .map(([, { data, link }]) => selectRelationship(data, link));
     // Keep the focused event sequence when a location preset records a move.
     const { expandRoots, showSequenceValues } = graph.getState();
@@ -378,7 +402,7 @@ export async function startExperiment({
   }
   function updateGraphControls({ nodes, nodeCount }) {
     $('#counts').textContent = `${nodeCount} visible`;
-    const labels = new Set([rootInput.value, 'Thought', ...(query?.subjects || []), ...(query?.exceptionSubjects || []), ...facts.flatMap(fact => fact.sourceFact === undefined ? [fact.source, targetText(fact)] : [targetText(fact)]), ...nodes.filter(node => !node.isRelationship).map(node => node.label)]);
+    const labels = new Set([rootValue(), 'Thought', ...(query?.subjects || []), ...(query?.exceptionSubjects || []), ...facts.flatMap(fact => fact.sourceFact === undefined ? [fact.source, targetText(fact)] : [targetText(fact)]), ...nodes.filter(node => !node.isRelationship).map(node => node.label)]);
     rootLabels=[...labels].filter(Boolean).sort((a,b)=>a.localeCompare(b));
     $('#root-options').replaceChildren(...rootLabels.map(label => { const option = document.createElement('option'); option.value = label; return option; }));
   }
@@ -437,11 +461,19 @@ export async function startExperiment({
     } catch { /* Ignore unavailable storage and outdated/invalid state. */ }
     showStep();
     graph = await createUKSGraph($('#graph'), {
-      request, root: rootInput.value, colors, alwaysShowSequenceValues:!!sequence, help: {button: $('#help'), dialog: $('#help-box'), place: windows?.graphHelp}, perform: run, onInspect: inspect,
-      onRoot: label => { setRootLabel(label); sandbox.updateRoot(label); },
+      request, root: rootValue(), colors, alwaysShowSequenceValues:!!sequence, help: {button: $('#help'), place: windows?.graphHelp}, perform: run, onInspect: inspect,
+      onRoot: showRoot,
       onChange: updateGraphControls, onError: error => feedback(error.message, true),
       onDrag: () => { completed.add(step); controls(); scheduleSave(); }
     });
+    // THE UKS TREE (uks-tree.js): the UKS as an outline, like the desktop UKS dialog, in a
+    // window the Panels menu opens. It rereads what is open after each change and on the poll.
+    const treeContent = document.createElement('div');
+    treeContent.className = 'tree-window';
+    uksTree = createUKSTree(treeContent, { request, root: 'Thought', storageKey: `${sandbox.id}:${location.pathname}`,
+      onError: error => feedback(error.message, true) });
+    treeWindow = createWindow({ id: 'uks-tree', title: 'UKS tree', content: treeContent, width: 460,
+      place: { panel: 'graph', corner: 'top-right', x: 16, y: 16 }, onOpen: () => uksTree.refresh() });
     // Keep seeded knowledge out of the initial query/sequence view. In particular,
     // an uncreated root such as Rover must not fall back to showing every preset.
     if (query || sequence) await graph.loadThoughts([]);
@@ -458,14 +490,26 @@ export async function startExperiment({
         for (const index of group.facts) await addFact(index);
       }
     }
-    queryPanel = createDemoComponents({request,graph,perform:run,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps});
+    // seedText: [{ thought, file }] imports a UKS text file from wwwroot when its Thought is missing.
+    for (const seed of seedText) {
+      try { await graph.readThought(seed.thought); }
+      catch (error) {
+        if (error.status !== 404 || error.code === 'sandbox_unavailable') throw error;
+        const response = await fetch(seed.file, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`Could not load ${seed.file}.`);
+        // === WEB SERVICE: POST /api/text-import — merge the lab's knowledge file into the sandbox. ===
+        await request('/api/text-import', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: await response.text() }) });
+      }
+    }
+    queryPanel = createDemoComponents({request,graph,perform:run,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps,panelTitle});
     await synchronize({ fit: true });
     // Query demos show their graph root immediately; attribute results still wait
     // for a selection. Sequence demos wait until the user chooses a sequence.
     try {
       const fresh = steps[step].freshUKS;
       if (sequence) await graph.loadThoughts([]);
-      else await graph.loadRoot(rootInput.value, { showPresets: !query && !fresh });
+      else await graph.loadRoot(rootValue(), { showPresets: !query && !fresh });
     }
     catch (error) { if (error.status !== 404 || error.code === 'sandbox_unavailable') throw error; }
     showStep(); feedback('');
@@ -480,6 +524,12 @@ export async function startExperiment({
   } catch (error) { feedback(error.message, true); }
   finally { busy = false; controls(); }
   if (queryPanel) await run(() => queryPanel.activate());
+  // ?ex=4 (read at the start: sandbox.js rewrites the address once the root is known).
+  const target = startAt - 1;
+  if (Number.isInteger(target) && target > 0 && target < steps.length && target !== step) {
+    for (let index = 0; index < target; index++) completed.add(index);
+    await moveStep(target);
+  }
   stateReady=sandbox.available && !!graph;
   saveState();
   document.addEventListener('input',scheduleSave);
@@ -490,7 +540,7 @@ export async function startExperiment({
   window.addEventListener('pagehide',saveState);
   // Native select menus close when their controls are disabled/recreated.
   // Poll quietly and defer updates while the user is choosing or editing.
-  // Floating windows (Manage Attributes, help) are not modal and don't pause it.
+  // Floating windows (Thought Manager, help) are not modal and don't pause it.
   const interacting = () => document.activeElement?.matches('select,input,textarea');
   let needsStepRender = false;
   const timer = setInterval(async () => {
@@ -500,6 +550,7 @@ export async function startExperiment({
       const membership = JSON.stringify([...created]);
       await synchronize({ automatic: true });
       if (!interacting()) await queryPanel?.refresh({automatic:true});
+      await refreshTree({ automatic: true });
       needsStepRender ||= membership !== JSON.stringify([...created]);
       if (needsStepRender && !interacting()) { showStep(); needsStepRender = false; }
     })();

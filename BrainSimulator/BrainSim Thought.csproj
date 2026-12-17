@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -139,7 +139,7 @@
     <None Include="Resources\wordlist.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Update="UKSContent\BasicWords.txt;UKSContent\Inflections.txt;UKSContent\WordNetWords.txt;UKSContent\InterpretLanguage.txt;UKSContent\InterpretExamples.txt">
+    <None Update="UKSContent\BasicWords.txt;UKSContent\Inflections.txt;UKSContent\Templates.txt;UKSContent\Replies.txt;UKSContent\BasicWordsFR.txt;UKSContent\InflectionsFR.txt;UKSContent\TemplatesFR.txt;UKSContent\RepliesFR.txt;UKSContent\WordNetWords.txt;UKSContent\InterpretLanguage.txt;UKSContent\InterpretExamples.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Include="UKSContent\GroundedDogs\**\*.*">

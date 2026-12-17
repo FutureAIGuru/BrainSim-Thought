@@ -407,6 +407,23 @@ public sealed class AlgorithmRunner : IDisposable
     }
 
     /// <summary>
+    /// Executes one instruction by itself, as a run of one wave: ends any run in progress, listens to
+    /// <paramref name="instruction"/>, fires it and executes it; what it fires in turn is dropped (a
+    /// context block chooses its case but the response does not run). Returns false if it was not
+    /// executable. The links it writes get <see cref="WorkingLinkLifetime"/>.
+    /// </summary>
+    public bool ExecuteInstruction(Thought instruction)
+    {
+        ArgumentNullException.ThrowIfNull(instruction);
+        Stop();
+        Listen(instruction);
+        instruction.Fire();
+        bool executed = RunOnce();
+        Stop();
+        return executed;
+    }
+
+    /// <summary>
     /// Ends the run in progress without finishing it: drops what has fired, gives the links it wrote
     /// their working lifetime, stops listening and stops the timer.
     /// </summary>

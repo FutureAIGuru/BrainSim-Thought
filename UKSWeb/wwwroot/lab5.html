@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Algorithms in the Graph · BrainSim Thought</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="experiments.css?v=20261217-close">
+</head>
+<body class="guided-demo relationship-demo">
+    <main>
+        <aside>
+            <div class="chapter">Algorithms in the Graph</div>
+            <div class="progress" aria-label="Experiment progress"></div>
+            <p id="step-number" class="eyebrow"></p>
+            <div class="prompt-content"><h1 id="prompt-title"></h1><div id="prompt-copy"></div></div>
+            <div class="action-zone" role="region" aria-label="Experiment actions" tabindex="0">
+                <div id="choices" role="region" aria-label="Experiment content" tabindex="0"></div>
+            </div>
+            <p id="feedback" role="status" aria-live="polite">Connecting to the UKS…</p>
+            <div class="invitation" role="region" aria-label="Try this" tabindex="0">
+                <span>Try this</span><div id="try-this"></div>
+            </div>
+            <nav aria-label="Experiments">
+                <button id="back">← Back</button>
+                <span class="forward-actions">
+                <button id="quit" type="button">Quit</button>
+                <button id="next" class="primary">Next →</button>
+                </span>
+            </nav>
+        </aside>
+        <section class="workspace" aria-label="Knowledge graph">
+            <div class="graph-toolbar">
+                <form id="root-form">
+                    <label for="root">Root</label>
+                    <input id="root" value="Fido" list="root-options" autocomplete="off" required>
+                    <datalist id="root-options"></datalist>
+                    <button id="load-root">Show</button>
+                </form>
+                <button id="fit" type="button">Fit view</button>
+                <button id="reset-content" type="button" title="Reset demo content and return to the first step">Reset
+                Content</button>
+                <button id="help" type="button" aria-haspopup="dialog" aria-label="Graph help">
+                    <img src="help-icon.svg" width="20" height="20" alt="" aria-hidden="true" style="display:block">
+                </button>
+            </div>
+            <div class="canvas">
+            <div id="graph" aria-label="Interactive knowledge graph">
+            </div>
+            <div id="selection" role="status" aria-live="polite">
+            </div>
+            </div>
+            <div class="graph-key" aria-label="Node color key">
+                <span><i class="gold"></i>Root</span><span><i class="blue"></i>Thought</span>
+                <span><i class="green"></i>Expanded</span>
+                <span><i class="purple"></i>Relationship</span>
+                <small id="counts"></small>
+            </div>
+        </section>
+    </main>
+    <p id="inactivity-note" hidden></p>
+    <p id="sandbox-status" role="status"></p>
+    <select id="demo-select" hidden>
+    <option value="__choose">Choose</option>
+    <option value="">Standard UKS</option>
+    </select>
+    <script src="external/3d-force-graph-1.80.1.min.js"></script>
+    <script src="external/dockview-core-8.9.0.min.js"></script>
+
+    <script type="module">
+        import { startExperiment } from './experiments.js?v=20261217-close';
+
+        // The facts, programs (FollowWord, Alphabetize) and their data are in lab5-algorithms.txt,
+        // imported into a new sandbox (seedText below).
+        //
+        // Each experiment's graph shows exactly what it needs: graph: { show: [...] } lists
+        // relationships ('[Fido->is-a->dog]'; ?? matches anything, so '[a1->REF->??]' is whatever
+        // a1 points at now) and lone Thoughts ('a1'). Nothing else appears until clicked open,
+        // the Root field is empty, and nodes stay where they were first laid out, so a moving link
+        // (a1's REF) moves among fixed Thoughts. List a moving link's source by itself ('a1') to
+        // give it a place before it links to anything. Relationship types match exactly: '[a1->REF->??]' never shows the
+        // instructions stored on a1, whose type is REF.!.
+        const steps = [
+            {
+                title: 'Does a Relationship Exist?',
+                inheritChoices: false,
+                choices: [{
+                    component: 'action-buttons', id: 'ask',
+                    graph: { show: ['[Fido->is-a->dog]', '[Fido->is->brown]'] },
+                    actions: [
+                        { caption: 'Is Fido a dog? — [Fido → is-a.? → dog]', action: '[Fido->is-a.?->dog]' },
+                        { caption: 'Is Fido brown? — [Fido → is.? → brown]', action: '[Fido->is.?->brown]' },
+                        { caption: 'Is Fido a cat? — [Fido → is-a.? → cat]', action: '[Fido->is-a.?->cat]' },
+                        { caption: 'What is Fido? — [Fido → is-a.? → ??]', action: '[Fido->is-a.?->??]' }
+                    ]
+                }],
+                removeChoices: ['attribute-editor'],
+                copy: `
+                    We know that brains can learn and execute small programs, from alphabetizing words to
+                    following instructions. But neurons have no conventional processor or programming language.
+                    How might they do it? Chapter 10 of <em>AI With Understanding</em> proposes that algorithms
+                    can be built from ordinary Atomic Thoughts and Relationships.
+                    <p>First, a program must test what it knows. Adding <em>.?</em> to a Relationship type asks
+                    whether that Relationship exists, without changing anything. A wildcard (<em>??</em>) can
+                    ask which targets match.</p>
+                    <p>Begin with <strong>Is Fido a dog?</strong></p>
+                `,
+                try: `
+                    <ol>
+                        <li>Click <strong>Is Fido a dog?</strong> The UKS finds the Relationship
+                            <em>[Fido → is-a → dog]</em>, the one in the graph, and answers TRUE, with the
+                            Relationship's weight.</li>
+                        <li>Ask <strong>Is Fido brown?</strong> in the same way.</li>
+                        <li>Ask <strong>Is Fido a cat?</strong> There is a Thought <em>cat</em>, but no Relationship
+                            from Fido to it, so the answer is FALSE. Here FALSE means only that the UKS has no such
+                            Relationship: not knowing that Fido is a cat is different from knowing that he isn't one.</li>
+                        <li>Ask <strong>What is Fido?</strong> The wildcard <em>??</em> matches anything, so the
+                            answer is every Relationship of that type.</li>
+                    </ol>
+                    <p>A question changes nothing in the UKS: the graph stays the same.</p>
+                `
+            },
+            {
+                title: 'Creating a Relationship',
+                inheritChoices: false,
+                choices: [{
+                    component: 'action-buttons', id: 'tell',
+                    graph: { show: ['[Fido->is-a->dog]', '[Fido->is->brown]', '[Fido->is->friendly]'] },
+                    actions: [
+                        { caption: 'Is Fido friendly? — [Fido → is.? → friendly]', action: '[Fido->is.?->friendly]' },
+                        { caption: 'Fido is friendly — [Fido → is.! → friendly]', action: '[Fido->is.!->friendly]' },
+                        { caption: 'What is Fido like? — [Fido → is.? → ??]', action: '[Fido->is.?->??]' }
+                    ]
+                }],
+                removeChoices: ['attribute-editor'],
+                copy: `
+                    Testing knowledge is useful, but a program must also be able to change its working state.
+                    Adding <em>.!</em> to a Relationship type means "create or update this Relationship."
+                    It writes an ordinary Relationship into the UKS, where later tests can find it.
+                    <p>Combined, <em>.?</em> and <em>.!</em> let a procedure respond to what it knows and
+                    record new information. Try asking whether Fido is friendly, then make it so.</p>
+                `,
+                try: `
+                    <ol>
+                        <li>Click <strong>Is Fido friendly?</strong> FALSE: the UKS doesn't know.</li>
+                        <li>Click <strong>Fido is friendly</strong>. The <em>.!</em> writes
+                            <em>[Fido → is → friendly]</em>, and it appears in the graph.</li>
+                        <li>Ask <strong>Is Fido friendly?</strong> again. The same question now answers TRUE.</li>
+                        <li>Ask <strong>What is Fido like?</strong> Both of Fido's <em>is</em> Relationships
+                            answer.</li>
+                    </ol>
+                    <p>Asking (<em>.?</em>) and telling (<em>.!</em>) are the two things every instruction of a
+                    program does. The instructions themselves are stored as Thoughts, to be carried out later.</p>
+                `
+            },
+            {
+                title: 'A Pointer: REF and @',
+                inheritChoices: false,
+                choices: [{
+                    component: 'action-buttons', id: 'pointer', variable: 'a1',
+                    graph: { show: ['a1', '[a1->REF->??]', '[Fido->is-a->dog]', '[Felix->is-a->cat]'] },
+                    actions: [
+                        { caption: 'Point a1 at Fido — [a1 → REF.! → Fido]', action: '[a1->REF.!->Fido]' },
+                        { caption: 'Point a1 at Felix — [a1 → REF.! → Felix]', action: '[a1->REF.!->Felix]' },
+                        { caption: 'Is what a1 points at a dog? — [@.^a1 REF → is-a.? → dog]', action: '[@.^a1 REF->is-a.?->dog]' },
+                        { caption: 'What is the thing a1 points at? — [@.^a1 REF → is-a.? → ??]', action: '[@.^a1 REF->is-a.?->??]' }
+                    ]
+                }],
+                removeChoices: ['attribute-editor'],
+                copy: `
+                    A reusable program must work on different Thoughts without changing its instructions.
+                    For that, it needs a temporary reference. Here, <em>a1</em> is a Thought whose exclusive
+                    <em>REF</em> Relationship points to Fido or Felix.
+                    <p>The <em>@</em> mechanism follows a path through Relationships:
+                    <em>@.^a1 REF</em> means "whatever a1 currently points to." We can test that Thought
+                    without knowing in advance which one it will be.</p>
+                    <p>Start with <strong>Point a1 at Fido</strong>.</p>
+                `,
+                try: `
+                    <ol>
+                        <li>Click <strong>Point a1 at Fido</strong>. The arrow <em>a1 → REF → Fido</em> appears.</li>
+                        <li>Ask <strong>Is what a1 points at a dog?</strong> The path leads to Fido, so this asks
+                            whether Fido is a dog: TRUE.</li>
+                        <li>Click <strong>Point a1 at Felix</strong>. The arrow moves: a1 can point at only one
+                            Thought, so the old REF link is replaced.</li>
+                        <li>Ask the same question again. Now it is about Felix, and the answer is FALSE. Ask
+                            <strong>What is the thing a1 points at?</strong> to see what Felix is.</li>
+                    </ol>
+                    <p>The question didn't change; only the pointer did. This is how a stored program works on
+                    different Thoughts each time it runs.</p>
+                `
+            },
+            {
+                title: 'Following a Sequence',
+                inheritChoices: false,
+                choices: [
+                    {
+                        component: 'program-blocks', id: 'walk', task: 'FollowWord', variables: ['a1'],
+                        graph: { show: ['[cat->spelled->??]', 'a1', '[a1->REF->??]'] }
+                    },
+                    { component: 'runner-controls', task: 'FollowWord', intervalMs: 800 }
+                ],
+                removeChoices: ['attribute-editor'],
+                copy: `
+                    Now the pieces work together as a small program, FollowWord. It walks a1 along the spelling
+                    of <em>cat</em>, a sequence whose elements are connected by <em>NXT</em>.
+                    <p>The program is made of blocks, shown in the Actions panel. An <strong>instruction
+                    block</strong> carries out its instructions, then hands on to the next block. A
+                    <strong>context block</strong> chooses: each of its cases tests the UKS, and the case that
+                    scores highest runs its block.</p>
+                    <p>Click <strong>Start over</strong>, then <strong>Single step</strong>.</p>
+                `,
+                try: `
+                    <ol>
+                        <li>Click <strong>Start over</strong>, then <strong>Single step</strong>. Each step executes
+                            one wave, and what it executed is highlighted. First the instruction
+                            <em>[a1 → REF.! → @.^cat spelled]</em> follows the path from cat to its first letter,
+                            and a1 points at C.</li>
+                        <li>Keep stepping. When the context block <em>FollowWord_Responses</em> is evaluated, it
+                            asks "does the letter a1 points at have a next one?" and marks the case it chose.
+                            At C, <em>cFollowContinue</em> wins and runs <em>FollowWord_Continue</em>.</li>
+                        <li><em>FollowWord_Continue</em>'s instruction, <em>@.^a1 REF NXT</em>, is "the letter after
+                            the one a1 points at". Then it hands back to the context block, which chooses again.</li>
+                        <li>At T there is no next letter, so <em>cFollowDone</em> wins. It adds an always-true test
+                            to "has a next letter" weighted −1, so it scores above 0 only at the end.
+                            <em>FollowWord_Done</em> has no instructions, so the run ends there.</li>
+                        <li><strong>Run in slow motion</strong> does the same thing by itself.</li>
+                    </ol>
+                    <p>There is no program counter. Each step that runs fires the next one, and the context block
+                    fires the block of the case it chooses.</p>
+                `
+            },
+            {
+                title: 'Which Word Comes First?',
+                inheritChoices: false,
+                clearGraph: true,
+                choices: [
+                    { component: 'word-order', task: 'Alphabetize', words: ['cat', 'car', 'cart', 'apple', 'zebra'], stepwise: true },
+                    // The program as blocks, where the graph was: this step doesn't need the graph.
+                    { component: 'program-blocks', task: 'Alphabetize', variables: ['p1', 'p2', 'a2'],
+                      place: 'graph', title: 'The Alphabetize program',
+                      source: { file: 'lab5-algorithms.txt', from: '# Alphabetize', title: 'The Alphabetize program (source)' } }
+                ],
+                removeChoices: ['attribute-editor'],
+                copy: `
+                    If a brain can follow a sequence, test conditions, and update Relationships, can it
+                    alphabetize unfamiliar words? Chapter 10 combines those operations into a larger procedure.
+                    Two references move through the words; a Context Block recognizes whether their letters
+                    differ or a word has ended.
+                    <p>When letters differ, another procedure follows the learned alphabet sequence to find
+                    which comes first. The result is stored as an ordinary Relationship, not just displayed.
+                    Type two words, or pick them from the lists, and click <strong>Which comes first?</strong>
+                    The program itself is shown where the graph was.</p>
+                `,
+                try: `
+                    <ol>
+                        <li>Compare <strong>zebra</strong> and <strong>apple</strong>, then the same words in the
+                            other order.</li>
+                        <li>Try <strong>car</strong> and <strong>cart</strong>. Their letters agree until car runs
+                            out, so a different case of the context block decides.</li>
+                        <li>Try a word with itself, then words of your own. A new word is spelled in the UKS
+                            first, as a sequence of letters.</li>
+                        <li>Look at the program. It walks both words together, a pointer on
+                            each (<em>cWords</em>). At the first pair of different letters, it walks the alphabet from
+                            A (<em>cLetters</em>): whichever word's letter it reaches first comes first.</li>
+                        <li>Choose two words, click <strong>Start over</strong>, then <strong>Single step</strong> to
+                            watch it: p1 and p2 move along the words, a2 along the alphabet, and each context block
+                            marks the case it chose. <strong>Show the source</strong>, above the program, shows the
+                            same program as text.</li>
+                    </ol>
+                    <p>The answer is written as a Relationship: <em>[zebra → GT → apple]</em> says zebra comes after
+                    apple. The program is stored as Thoughts, so another program could read it, or change it.</p>
+                `
+            }
+        ];
+
+        await startExperiment({
+            facts: [], steps,
+            seedText: [{ thought: 'Felix', file: 'lab5-algorithms.txt' }],
+            // Starting panel layout (lab-dock.js). These are the defaults, stated so they can be changed.
+            // Panels: experiment, actions, tryThis, graph. Each row is [panel, share of the column's height];
+            // the last row takes the rest. [['experiment', 'tryThis'], 0.5] stacks panels as tabs.
+            // A panel left out starts closed (the Panels menu reopens it).
+            // Three columns: the Actions panel gets a full column, room to read its answers.
+            layout: {
+                leftWidth: 0.22,     // the left column's share of the page width
+                middleWidth: 0.30,   // the middle column's share; the graph takes the rest
+                left: [['experiment', 0.45], ['tryThis']],
+                middle: [['actions']],
+                right: [['graph']]
+            },
+            // First position of the floating windows, measured from a corner of an area.
+            // panel: 'graph' (its drawing area) | 'experiment' | 'actions' | 'tryThis' | 'page' (the browser window);
+            //   a closed or hidden panel falls back to the graph.
+            // corner: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'; x, y: pixels in from that corner.
+            // Readers can drag them; Reset layout puts them back here.
+            windows: {
+                attributeEditor: { panel: 'graph', corner: 'top-left', x: 12, y: 12, width: 600 },
+                graphHelp:       { panel: 'graph', corner: 'top-right', x: 12, y: 12 }
+            }
+        });
+    </script>
+
+</body>
+</html>

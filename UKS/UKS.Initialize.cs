@@ -66,7 +66,9 @@ public partial class UKS
 
         AddStatement("has-child", "inverseOf", "is-a");
         AddStatement("hasAttribute", "is-a", "LinkType");
-        AddStatement("can", "is-a", "LinkType");
+        // What modifies a relationship type (chases.can): modals.
+        AddStatement("linkTypeModifier", "is-a", "LinkType");
+        AddStatement("can", "is-a", "linkTypeModifier");
         AddStatement("mostRecent", "is-a", "LinkType");
         AddStatement("contains", "is-a", "LinkType");
         AddStatement("is-part-of", "is-a", "LinkType");
@@ -152,6 +154,10 @@ public partial class UKS
         AddStatement("attention-focus", "is-a", "LinkType");
         AddStatement("attention-focus", "hasProperty", "isEphemeral");
 
+        // The links that make a sequence.
+        GetOrAddThought("sequenceLink", "LinkType");
+        foreach (string sequenceLink in new[] { "FRST", "NXT", "VLU" }) GetOrAddThought(sequenceLink, "sequenceLink");
+
         //Clauses
         AddStatement("ClauseType", "is-a", "LinkType");
         AddStatement("IF", "is-a", "ClauseType");
@@ -160,8 +166,6 @@ public partial class UKS
         AddStatement("AFTER", "is-a", "ClauseType");
         AddStatement("BEFORE", "is-a", "ClauseType");
         AddStatement("BEFORE", "inverseOf", "AFTER");
-        AddStatement("NXT", "is-a", "ClauseType");
-        AddStatement("VLU", "is-a", "ClauseType");
         AddStatement("AND", "is-a", "ClauseType");
         AddStatement("AND", "hasProperty", "isConjunction");
         AddStatement("OR", "is-a", "ClauseType");
@@ -169,7 +173,6 @@ public partial class UKS
         AddStatement("NO", "is-a", "ClauseType");
         AddStatement("NOT", "hasProperty", "isNegative");
         AddStatement("NO", "hasProperty", "isNegative");
-        AddStatement("FRST", "is-a", "ClauseType");
 
         //Numbers
         GetOrAddThought("number", "abstract");
@@ -245,9 +248,11 @@ public partial class UKS
         Thought linkType = AddThought("LinkType", "Thought");
         isA.AddParent(linkType);
         GetOrAddThought("Unknown", "Thought");
-        GetOrAddThought("VLU", "LinkType");
-        GetOrAddThought("NXT", "LinkType");
-        GetOrAddThought("FRST", "LinkType");
+        // The links that make a sequence.
+        GetOrAddThought("sequenceLink", "LinkType");
+        GetOrAddThought("VLU", "sequenceLink");
+        GetOrAddThought("NXT", "sequenceLink");
+        GetOrAddThought("FRST", "sequenceLink");
     }
 
     void AddBrainSimConfigSectionIfNeeded()

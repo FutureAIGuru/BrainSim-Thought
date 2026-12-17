@@ -11,17 +11,12 @@ namespace BrainSimulator.Modules;
 // failed condition is either contradicted (Fido is inside, so not outside) or simply not known.
 public sealed partial class ModuleInterpret
 {
-    // English frames for the explanations. They are fixed text for now; later they may be templates.
-    private const string BecauseFrame = "{0}, because {1}.";
-    private const string RuleFrame = "{0} if {1}";
-    private const string ButFrame = "{0}, but {1}.";
-    private const string NotKnownFrame = "I don't know whether {0}";
-    private const string NoFrame = "No, {0}.";
+    // The English frames of the explanations are reply phrases (Replies): becauseState, ruleState, butState,
+    // notKnownWhetherState and refutedState, with andState joining conditions.
 
     // What ruled out the yes/no question executed last in this sentence, when it was not answered:
     // a known fact exclusive with it (Fido is in the yard, not the doghouse) or its negation.
     private Link? refutation;
-    private const string AndWord = " and ";
 
     // A rule bearing on the question just asked: its result, its condition's leaves (the clauses an
     // AND joins), which held, and for each that failed, a fact that contradicts it (or null).
@@ -81,7 +76,7 @@ public sealed partial class ModuleInterpret
 
     private string Clause(Link? fact) => fact is null ? "" : GenerateClause(fact) ?? fact.ToString();
 
-    private string Conditions(RuleEvidence rule) => string.Join(AndWord, rule.Conditions.Select(condition => Clause(Asserted(condition))));
+    private string Conditions(RuleEvidence rule) => Joined("andState", rule.Conditions.Select(condition => Clause(Asserted(condition))));
 
     /// <summary>
     /// One answer to a question: on an assumption, said with it ("Fido is wet if Fido is outside.");
@@ -91,7 +86,7 @@ public sealed partial class ModuleInterpret
     {
         string answer = GenerateSentence(result, question) ?? result.ToString();
         return assumption is not null && Asserted(assumption) is Link assumed
-            ? string.Format(RuleFrame, answer.TrimEnd('.'), Clause(assumed)) + "."
+            ? Reply("ruleState", ("resultPart", answer.TrimEnd('.')), ("conditionPart", Clause(assumed))) + "."
             : WithReason(answer, result);
     }
 
@@ -99,11 +94,20 @@ public sealed partial class ModuleInterpret
     /// A yes answer with its reason: "Fido is wet, because Fido is outside." Unchanged when no rule
     /// with all its conditions met supports it (the fact is simply stored, or inherited).
     /// </summary>
-    private string WithReason(string answer, Link result)
-    {
-        RuleEvidence? rule = evidence.FirstOrDefault(rule => rule.Result.To == result.To && rule.Held.Count == rule.Conditions.Count);
-        return rule is null ? answer : string.Format(BecauseFrame, answer.TrimEnd('.'), Conditions(rule));
-    }
+    private string WithReason(string answer, Link result) =>
+        HeldRule(result) is RuleEvidence rule ? Reply("becauseState", ("resultPart", answer.TrimEnd('.')), ("conditionPart", Conditions(rule))) : answer;
+
+    /// <summary>
+    /// The answer to "Why ...?" (a template that asksReason): the reason a rule gives ("Because Fido is
+    /// outside."), else the fact and that no reason is known ("Fido is black, but I don't know why.").
+    /// </summary>
+    private string ReasonFor(Link result, Thought question) =>
+        HeldRule(result) is RuleEvidence rule ? Reply("reasonState", ("conditionPart", Conditions(rule))) :
+            Reply("noReasonState", ("resultPart", (GenerateSentence(result, question) ?? result.ToString()).TrimEnd('.')));
+
+    // A rule supporting an answer: its result is the answer's, and all its conditions held.
+    private RuleEvidence? HeldRule(Link result) =>
+        evidence.FirstOrDefault(rule => rule.Result.To == result.To && rule.Held.Count == rule.Conditions.Count);
 
     /// <summary>
     /// Why an answer is not known, from each rule that could have given it: "Fido is wet if Fido is
@@ -111,7 +115,7 @@ public sealed partial class ModuleInterpret
     /// no rule bears on the question.
     /// </summary>
     private string WhyNotKnown() => string.Join(" ", evidence.Where(rule => rule.Failed.Count > 0).Select(rule =>
-        string.Format(ButFrame, string.Format(RuleFrame, Clause(Asserted(rule.Result)), Conditions(rule)),
-            string.Join(AndWord, rule.Failed.Select(failed => failed.Contradiction is Link known
-                ? Clause(known) : string.Format(NotKnownFrame, Clause(Asserted(failed.Condition))))))));
+        Reply("butState", ("rulePart", Reply("ruleState", ("resultPart", Clause(Asserted(rule.Result))), ("conditionPart", Conditions(rule)))),
+            ("factPart", Joined("andState", rule.Failed.Select(failed => failed.Contradiction is Link known
+                ? Clause(known) : Reply("notKnownWhetherState", ("clausePart", Clause(Asserted(failed.Condition))))))))));
 }

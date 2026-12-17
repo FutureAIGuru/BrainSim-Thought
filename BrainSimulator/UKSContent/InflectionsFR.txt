@@ -1,0 +1,37 @@
+# French inflection rules for ModuleInterpret (Language = "FR"), in the form of Inflections.txt: a rule
+# formsInflection one or more inflections and replaces the end of the base spelling (baseEnding; none: nothing)
+# with formEnding. A child rule is an exception to its parent; the most specific whose base ending matches wins.
+# Only noun plurals so far.
+
+[inflectionRule->is-a->morphology]
+[baseEnding->is-a->LinkType]
+[formEnding->is-a->LinkType]
+[inflects->is-a->LinkType]
+[lacksInflection->is-a->LinkType]
+[letterRole->is-a->morphology]
+[letterRole->hasProperty->isWildcard]
+[letterRole1->is-a->letterRole]
+[letterRole2->is-a->letterRole]
+[letterRole3->is-a->letterRole]
+[readsBackward->is-a->LinkType]
+[backwardPreference->is-a->morphology]
+[backwardPreference->hasProperty->isExclusive]
+[preferred->is-a->backwardPreference]
+[avoided->is-a->backwardPreference]
+[inflectionRule->readsBackward->preferred]
+
+[plural->inflects->noun]
+[massNoun->lacksInflection->plural]
+[properNoun->lacksInflection->plural]
+[pronoun->lacksInflection->plural]
+
+# Plurals: chien -> chiens; oiseau -> oiseaux; animal -> animaux.
+[sPluriel->is-a->inflectionRule]
+[sPluriel->formsInflection->plural]
+[sPluriel->formEnding->^s]
+[xApresEau->is-a->sPluriel]
+[xApresEau->baseEnding->^e a u]
+[xApresEau->formEnding->^e a u x]
+[auxApresAl->is-a->sPluriel]
+[auxApresAl->baseEnding->^a l]
+[auxApresAl->formEnding->^a u x]

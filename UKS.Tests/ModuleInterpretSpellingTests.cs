@@ -53,6 +53,40 @@ public class ModuleInterpretSpellingTests
     }
 
     [Fact]
+    public void AMisspelledRegularPluralIsReadAsThePluralOfTheWordItIsCloseTo()
+    {
+        // Regular plurals are not stored, so "anaimals" is looked up by its singular, "anaimal".
+        var (store, module) = FreshInterpreter();
+
+        module.Input("Dogs are anaimals.", rememberUnknownWords: true);
+        Assert.Equal("Did you mean \"animals\"?", module.Answer);
+
+        string report = module.Input("yes", rememberUnknownWords: true);
+        Assert.Equal("OK. (I read \"anaimals\" as \"animals\".)", module.Answer);
+        Assert.Contains("anaimals → w:animal + plural (a misspelling of the regular plural animals, by the rule sDefault)", report);
+        Assert.NotNull(store.GetLink(store.Labeled("dog"), store.Labeled("is-a"), store.Labeled("animal")));
+        Assert.Null(store.Labeled("w:anaimals"));
+    }
+
+    // The dialog shows Yes/No buttons while AsksYesOrNo: only "Did you mean ...?" is such a question.
+    [Fact]
+    public void AsksYesOrNoHoldsWhileADidYouMeanQuestionWaits()
+    {
+        var (store, module) = FreshInterpreter();
+
+        module.Input("Dogs are anaimals.", rememberUnknownWords: true);
+        Assert.True(module.AsksYesOrNo);
+        module.Input("no", rememberUnknownWords: true);
+        Assert.False(module.AsksYesOrNo);
+
+        (_, module) = FreshInterpreter();
+        module.Input("Dogs are anaimals.", rememberUnknownWords: true);
+        Assert.True(module.AsksYesOrNo);
+        module.Input("", rememberUnknownWords: true);
+        Assert.False(module.AsksYesOrNo); // a blank line drops the question
+    }
+
+    [Fact]
     public void ADoubtfulMisspellingIsAskedAboutAndYesReadsItThatWay()
     {
         var (store, module) = FreshInterpreter();

@@ -52,6 +52,7 @@ api.MapGet    ("/sandbox",          SandboxEndpoints.GetSandbox);      // status
 
 // Knowledge
 api.MapGet    ("/thoughts",         ThoughtEndpoints.GetThoughts);     // read Thoughts: ?include=children,linksTo,history,graph
+api.MapGet    ("/tree",             TreeEndpoints.GetLevel);           // one level of the UKS tree (?id=, details, reverse, linkTypes)
 api.MapPost   ("/statements",       ThoughtEndpoints.AddStatement);    // add [source->type->target]
 api.MapDelete ("/thoughts",         ThoughtEndpoints.DeleteThought);   // delete a Thought or link
 api.MapGet    ("/attributes",       AttributeEndpoints.GetAttributes); // effective attributes, evidence, rule conditions
@@ -66,11 +67,15 @@ api.MapGet    ("/sequences",        SequenceEndpoints.GetSequences);   // rememb
 api.MapPost   ("/sequences",        SequenceEndpoints.Remember);       // remember a sequence
 api.MapPost   ("/sequence-input",   SequenceEndpoints.ReplaceInput);   // replace the live color input
 
-// Programs in the graph (Lab 6): the sandbox's AlgorithmRunner
+// Algorithms (Lab 5): actions, and the sandbox's AlgorithmRunner
+api.MapPost   ("/actions",          ActionEndpoints.Apply);            // carry out [a->TYPE.?->b] (ask) or [a->TYPE.!->b] (write)
 api.MapGet    ("/runner",           RunnerEndpoints.GetState);         // what the run is doing
 api.MapPost   ("/runner/start",     RunnerEndpoints.Start);            // start a task (?task=)
 api.MapPost   ("/runner/run-once",  RunnerEndpoints.RunOnce);          // one wave
 api.MapPost   ("/runner/run-on-timer", RunnerEndpoints.RunOnTimer);    // one wave per ?intervalMs= until the end
 api.MapPost   ("/runner/stop",      RunnerEndpoints.Stop);             // end the run
+api.MapPost   ("/runner/execute",   RunnerEndpoints.ExecuteInstruction); // execute one instruction (?instruction=)
+api.MapGet    ("/runner/context",   RunnerEndpoints.GetContextCases);  // how a context block's cases score now (?block=)
+api.MapGet    ("/runner/program",   RunnerEndpoints.GetProgram);       // a program's code and context blocks (?task=)
 
 await app.RunAsync();

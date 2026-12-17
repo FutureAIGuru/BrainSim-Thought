@@ -1,10 +1,11 @@
-#nullable enable
+﻿#nullable enable
 
 using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Linq;
 using UKS;
+using UKS.Agents;
 using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
@@ -20,26 +21,134 @@ public sealed partial class ModuleInterpret
     /// </summary>
     public static List<string> ExtraVocabularyFiles { get; } = [];
 
+    /// <summary>
+    /// The languages the interpreter reads and speaks, each a suffix of its content files (UKSContent): "" for
+    /// English (BasicWords.txt, Inflections.txt, Templates.txt, Replies.txt), "FR" for French (BasicWordsFR.txt,
+    /// ...). Everything language-specific is in those files; the code knows no language. All are loaded into
+    /// one store, and what each language's files add (words, rules, templates, replies) is marked with it
+    /// (inLanguage): every language's templates read a sentence in parallel, a template taking only words of
+    /// its own language or shared ones (names, digits), so normally one language's reading survives, and the
+    /// answer is said in it. Read when the knowledge is loaded (Initialize).
+    /// </summary>
+    public static IReadOnlyList<string> Languages { get; set; } = ["", "FR"];
+
+    // A content file of a language: UKSContent/{name}{suffix}.txt.
+    private static string ContentFile(string name, string suffix) => Path.Combine(AppContext.BaseDirectory, "UKSContent", name + suffix + ".txt");
+
+    // The Thought for a language ("" is English: languageEN), and the link marking what belongs to one.
+    private Thought LanguageThought(string suffix) =>
+        theUKS.GetOrAddThought("language" + (suffix.Length == 0 ? "EN" : suffix), theUKS.GetOrAddThought("language", "LanguageElement"))!;
+    private Thought? inLanguage;
+
+    // The language of the sentence being answered: the winning reading's, else the one its words are most in.
+    private Thought? currentLanguage;
+
+    // What a language's files add, by kind: words (spelled), inflection rules (formEnding), templates (hasWords),
+    // replies (writtenAs). Shared words (a class that isSharedAcrossLanguages: names, digits, punctuation) belong to none.
+    private HashSet<Thought> LanguageItems()
+    {
+        var items = new HashSet<Thought>(ReferenceEqualityComparer.Instance);
+        foreach (var (root, link) in new[] { ("word", "spelled"), ("inflectionRule", "formEnding"), ("languagePattern", "hasWords"), ("reply", "writtenAs") })
+            if (theUKS.Labeled(root) is Thought rootThought && theUKS.Labeled(link) is Thought linkType)
+                items.UnionWith(rootThought.Descendants.Where(item => item.GetTargetOfFirstLinkOfType(linkType) is not null));
+        return items;
+    }
+
+    // Marks the words, rules and templates a language's files name as that language's. By what a file names,
+    // not by what loading it added: a saved network already holds them all.
+    private void MarkLanguage(IEnumerable<string> files, string suffix)
+    {
+        var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string file in files.Where(File.Exists))
+            foreach (string line in File.ReadLines(file))
+            {
+                string statement = line.IndexOf('#') is int hash and >= 0 ? line[..hash] : line;
+                foreach (string label in statement.Replace("->", " ").Split([' ', '\t', '[', ']', '^', '|'], StringSplitOptions.RemoveEmptyEntries))
+                    named.Add(label);
+            }
+        foreach (Thought item in LanguageItems().Where(item => item.Label is string label && named.Contains(label)))
+            MarkLanguage(item, suffix);
+    }
+
+    // Marks one word, rule, template or reply as a language's, unless it is of a class shared across languages.
+    private void MarkLanguage(Thought item, string suffix)
+    {
+        inLanguage ??= theUKS.GetOrAddThought("inLanguage", "LinkType");
+        Thought language = LanguageThought(suffix);
+        if (item.HasProperty("isSharedAcrossLanguages") || ReferenceEquals(item.GetTargetOfFirstLinkOfType(inLanguage!), language)) return;
+        item.RemoveLinks(inLanguage!);
+        item.AddLink(inLanguage!, language);
+    }
+
+    /// <summary>
+    /// The interpreter's categories have one parent each (BasicWords: lexicon, morphology, grammar, replies, working
+    /// memory, ...). A saved network may hold one under the parent an earlier version gave it as well: that parent is
+    /// removed. Each pair is a category and a parent it no longer has.
+    /// </summary>
+    private void PlaceLanguageCategories()
+    {
+        foreach (var (category, formerParent) in new[]
+        {
+            ("word", "languageElement"), ("inflection", "languageElement"), ("inflectionRule", "languageElement"),
+            ("letterRole", "languageElement"), ("backwardPreference", "languageElement"), ("grammaticalGender", "languageElement"),
+            ("languagePattern", "languageElement"), ("template", "languageElement"), ("phrase", "languageElement"),
+            ("templateMatches", "languageElement"), ("templateMatches", "Abstract"), ("newReferentReading", "languageElement"),
+            ("meaningAction", "languageElement"), ("reply", "languageElement"), ("replyState", "Abstract"), ("replyRole", "Abstract"),
+            ("Sentence", "languageElement"), ("p:is_a", "phrase"), ("contraction", "inflection"), ("w:should", "auxiliary"),
+            ("can", "linkTypeModifier"), ("might", "linkTypeModifier"), ("should", "linkTypeModifier"),
+            ("will", "linkTypeModifier"), ("ongoing", "linkTypeModifier"),
+            ("doAuxiliary", "auxiliary"), ("modalAuxiliary", "auxiliary"), ("w:what", "questionWord"), ("w:who", "questionWord"),
+        })
+            if (theUKS.Labeled(category) is Thought thought && thought.Parents.Count > 1) thought.RemoveParent(formerParent);
+        // Code makes some link types under LinkType itself (GetOrAddThought) and the engine its own under recognitionLink;
+        // the stage itself under Abstract. Their places are the language's (BasicWords): languageLink, languageElement.
+        if (theUKS.Labeled("recognitionStage") is Thought stages && stages.Parents.Count > 1) stages.RemoveParent("Abstract");
+        if (theUKS.Labeled("LinkType") is Thought linkType)
+            foreach (string category in new[] { "languageLink", "linkTypeModifier" })
+                foreach (Thought type in theUKS.Labeled(category)?.Descendants.ToList() ?? [])
+                    if (type.Parents.Count > 1 && type.Parents.Contains(linkType)) type.RemoveParent(linkType);
+        if (theUKS.Labeled("recognitionLink") is Thought recognition && recognition.Parents.Count > 1 && theUKS.Labeled("LinkType") is Thought root)
+            recognition.RemoveParent(root);
+    }
+
+    // Whether a template, word or reply may be used in the current language: it belongs to none, or to it.
+    private bool InLanguage(Thought thing) =>
+        inLanguage is null || currentLanguage is null || thing.GetTargetOfFirstLinkOfType(inLanguage) is not Thought language ||
+        ReferenceEquals(language, currentLanguage);
+
+    // The language a thing belongs to, if any.
+    private Thought? LanguageOf(Thought thing) => inLanguage is null ? null : thing.GetTargetOfFirstLinkOfType(inLanguage);
+
+    // Defines each statement of a file (Define), skipping blank lines and # comments.
+    private void DefineFile(string path)
+    {
+        foreach (string line in File.ReadLines(path))
+        {
+            string statement = line.Trim();
+            if (statement.Length > 0 && !statement.StartsWith('#')) Define(statement);
+        }
+    }
+
     private void LoadLanguageKnowledge()
     {
         GetUKS();
-        string vocabularyFile = Path.Combine(AppContext.BaseDirectory, "UKSContent", "BasicWords.txt");
-        theUKS.ImportTextFile(vocabularyFile);
-        foreach (string file in ExtraVocabularyFiles) theUKS.ImportTextFile(file);
-        // The inflection rules; only the contraction rules are used here so far (Contracted).
-        theUKS.ImportTextFile(Path.Combine(AppContext.BaseDirectory, "UKSContent", "Inflections.txt"));
-        inflector = new ModuleInflect { theUKS = theUKS, KnowledgeFiles = [] };
-        inflector.Initialize();
+        foreach (string suffix in Languages)
+        {
+            List<string> files = [ContentFile("BasicWords", suffix), .. suffix.Length == 0 ? ExtraVocabularyFiles : [], ContentFile("Inflections", suffix)];
+            foreach (string file in files) theUKS.ImportTextFile(file);
+            MarkLanguage(files, suffix);
+        }
+        // The inflection rules (the inflection stage, RECOGNITION.md): regular plurals read and said
+        // (PluralsByRule) and possessive spellings in generation; written forms that attach ('s, n't) are read by
+        // the word stage.
         // theUKS.ImportTextFile(ContentPath("InterpretLanguage.txt"));
 
         hasWords = theUKS.GetOrAddThought("hasWords", "LinkType");
         means = theUKS.GetOrAddThought("means", "LinkType");
-        templateRoot = theUKS.GetOrAddThought("template", "LanguageElement");
-        phraseRoot = theUKS.GetOrAddThought("phrase", "LanguageElement");
         // One selectable class for both fixed phrases and wildcard templates, separate from words.
-        patternRoot = theUKS.GetOrAddThought("languagePattern", "LanguageElement");
-        templateRoot.AddParent(patternRoot);
-        phraseRoot.AddParent(patternRoot);
+        patternRoot = theUKS.GetOrAddThought("languagePattern", "grammar");
+        templateRoot = theUKS.GetOrAddThought("template", patternRoot);
+        phraseRoot = theUKS.GetOrAddThought("phrase", patternRoot);
         clause = theUKS.GetOrAddThought("clause", templateRoot);
         vlu = theUKS.Labeled("VLU");
         templateSequenceSearch = theUKS.GetOrAddThought("InterpretTemplateSearch", theUKS.Labeled("TemplateSequenceSearch"));
@@ -53,14 +162,30 @@ public sealed partial class ModuleInterpret
         // A sentence word fills a template element: the binding a MEANS role is resolved through.
         // GetMeanings records it while confirming that a template covers its run of words.
         fills = theUKS.GetOrAddThought("fills", "LinkType");
-        // Each match of a template is a Thought of its own (Recognition: RecordMatch).
-        matchRoot = theUKS.GetOrAddThought("templateMatches", "LanguageElement");
+        // Each match of a template is a Thought of its own (Recognition: RecordMatch), kept while its sentence is read.
+        theUKS.GetOrAddThought("templateMatches", "workingMemory");
+        // Stage 1 of recognition (RECOGNITION.md): each word's spelling is a template, matched between c:sp.
+        wordRoot = theUKS.Labeled("word");
+        spelled = theUKS.Labeled("spelled");
+        if (wordRoot is not null && spelled is not null)
+            wordStage = theUKS.DefineRecognitionStage("wordStage", wordRoot, spelled, theUKS.GetOrAddCharacter(' '),
+                alternativeLink: theUKS.GetOrAddThought("standsFor", "LinkType"), attachedBy: theUKS.GetOrAddThought("isBound", "Property"));
+        hasCharacters = theUKS.GetOrAddThought("hasCharacters", "LinkType");
+        // The inflection rules (Inflections.txt) as a stage: a rule's form ending ends a word, and what precedes
+        // it, with the rule's base ending, is looked up by the word stage; the match yields what the rule forms.
+        if (wordStage is not null && theUKS.Labeled("inflectionRule") is Thought rules && theUKS.Labeled("formEnding") is Thought formEnding &&
+            theUKS.Labeled("baseEnding") is Thought baseEnding && theUKS.Labeled("formsInflection") is Thought formsInflection)
+            inflectionStage = theUKS.DefineRecognitionStage("inflectionStage", rules, formEnding, theUKS.GetOrAddCharacter(' '),
+                resultLink: formsInflection, rewriteLink: baseEnding, reentersStage: wordStage,
+                values: new RecognitionAgents.StageValues(ContextLink: theUKS.GetOrAddThought("inLanguage", "LinkType")));
+        alternativeValue = theUKS.GetOrAddThought("alternativeValue", "LinkType");
         matchOf = theUKS.GetOrAddThought("matchOf", "LinkType");
         startsMatch = theUKS.GetOrAddThought("startsMatch", "LinkType");
         endsAt = theUKS.GetOrAddThought("endsAt", "LinkType");
         inMatch = theUKS.GetOrAddThought("inMatch", "LinkType");
         isA = theUKS.Labeled("is-a");
         spelled = theUKS.Labeled("spelled");
+        wordForm = theUKS.Labeled("wordForm");
         hasInflection = theUKS.Labeled("hasInflection");
         marksInflection = theUKS.Labeled("marksInflection");
         inflectedAs = theUKS.Labeled("inflectedAs");
@@ -115,6 +240,10 @@ public sealed partial class ModuleInterpret
         // (conjoinedNounPhrase, which distributes: one relationship per subject).
         foreach (string name in new[] { "conjoinedClassificationTemplate", "conjoinedAttributeTemplate" })
             theUKS.Labeled(name)?.Delete();
+        // Each digit had a quantity template of its own until a number word lent its meaning
+        // (quantityPossession, one for every number).
+        foreach (char digit in "0123456789")
+            theUKS.Labeled("quantityPossession" + digit)?.Delete();
         // The past was an addition of its own (chases.past) until it became the UKS's history marker
         // (was.chases, as UKS.History archives a displaced value as was.located): the tenses add was,
         // and each type composed with past is relabeled under was, unless that type exists already.
@@ -132,6 +261,10 @@ public sealed partial class ModuleInterpret
             }
         }
 
+        // Gone: a verb class and word no template used.
+        foreach (string obsolete in new[] { "w:fed", "fed", "ongoingVerb" })
+            theUKS.Labeled(obsolete)?.Delete();
+
         // Move the previous experimental grouping when a saved network is reused.
         foreach (string name in new[] { "nounPhrase", "verbPhrase", "sentenceTemplate" })
             theUKS.Labeled(name)?.RemoveParent("phrase");
@@ -143,357 +276,61 @@ public sealed partial class ModuleInterpret
                 (pattern.From is SeqElement || pattern.LinkType is SeqElement || pattern.To is SeqElement)).ToList())
                 template.RemoveLink(definition);
 
-        // Phrase patterns, followed by a sentence composed of those phrases.
-        // A MEANS operand refers to the template element whose value is the same Thought. Where a
-        // template uses one class twice, a role tells the elements apart: ??.nounPhrase.subjectRole
-        // inherits ??, its class nounPhrase, and subjectRole. Roles are wildcards, so only the
-        // class constrains which words or phrases can fill the element.
-        foreach (string definition in new[]
+        // The sentence templates and phrases of the language (Templates.txt, or TemplatesFR.txt for French): data,
+        // defined line by line (Define).
+        foreach (string suffix in Languages)
         {
-            "[!->is-a->LinkType]",
-            "[!->hasProperty->setRelationship]",
-            "[templateRole->hasProperty->isWildcard]",
-            "[subjectRole->is-a->templateRole]",
-            "[complementRole->is-a->templateRole]",
-            "[nounPhrase->is-a->template]",
-            "[verbPhrase->is-a->template]",
-            "[nounPhrase1->is-a->nounPhrase]",
-            "[nounPhrase1->hasWords->^??.article ??.adjective ??.noun]",
-            "[nounPhrase1->means->??.noun]",
-            "[nounPhrase1->means->[??.noun->is.!->??.adjective]]",
-            // A phrase that describesReferent means the thing its description picks out, not its
-            // class: "the black dog" is a dog that is black, and nothing is said about dogs (Reference).
-            "[nounPhrase1->hasProperty->describesReferent]",
-            // "brown dogs": the same description without an article.
-            "[nounPhrase5->is-a->nounPhrase]",
-            "[nounPhrase5->hasWords->^??.adjective ??.noun]",
-            "[nounPhrase5->means->??.noun]",
-            "[nounPhrase5->means->[??.noun->is.!->??.adjective]]",
-            "[nounPhrase5->hasProperty->describesReferent]",
-            "[nounPhrase5->hasProperty->lacksDeterminer]",
-            "[nounPhrase2->is-a->nounPhrase]",
-            "[nounPhrase2->hasWords->^??.article ??.noun]",
-            "[nounPhrase2->means->??.noun]",
-            "[nounPhrase3->is-a->nounPhrase]",
-            "[nounPhrase3->hasWords->^??.noun]",
-            "[nounPhrase3->means->??.noun]",
-            // No determiner: only a noun that may stand bare ("dogs", "fur", "Fido"; not "dog").
-            "[nounPhrase3->hasProperty->lacksDeterminer]",
-            // "the cat in the kitchen": a prepositional phrase places the noun, as an adjective
-            // describes it in nounPhrase1. The phrase means the noun.
-            "[placeRole->is-a->templateRole]",
-            "[nounPhrase4->is-a->nounPhrase]",
-            "[nounPhrase4->hasWords->^??.nounPhrase.subjectRole ??.preposition ??.nounPhrase.placeRole]",
-            "[nounPhrase4->means->??.nounPhrase.subjectRole]",
-            "[nounPhrase4->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.placeRole]]",
-            "[nounPhrase4->hasProperty->describesReferent]",
-            // How a described referent is found: "the" with a singular picks out one existing thing,
-            // "the" with a plural one group ("the dogs' feet"); "a" or a bare plural names a kind.
-            "[referentDescriptor->is-a->LinkType]",
-            "[oneDescribedAs->is-a->referentDescriptor]",
-            "[groupDescribedAs->is-a->referentDescriptor]",
-            "[kindDescribedAs->is-a->referentDescriptor]",
-            "[verbPhrase1->is-a->verbPhrase]",
-            // "is chasing": the element requires the present participle, which adds "ongoing" to the
-            // verb's meaning (chases.! becomes chases.ongoing.!).
-            "[verbPhrase1->hasWords->^??.auxiliary ??.actionVerb.presentParticiple]",
-            "[verbPhrase1->means->??.actionVerb.presentParticiple]",
-            "[sentenceTemplate->is-a->template]",
-            "[sentenceTemplate->hasWords->^??.nounPhrase.subjectRole ??.verbPhrase ??.nounPhrase.complementRole]",
-            "[sentenceTemplate->means->[??.nounPhrase.subjectRole->??.verbPhrase->??.nounPhrase.complementRole]]",
-            "[classificationTemplate->is-a->template]",
-            // "is a" ends with the noun's article, so the noun follows it directly (as after a number).
-            "[classificationTemplate->hasWords->^??.nounPhrase.subjectRole ??.classificationPhrase ??.noun.complementRole]",
-            "[classificationTemplate->means->[??.nounPhrase.subjectRole->is-a.!->??.noun.complementRole]]",
-            "[copulaClassificationTemplate->is-a->template]",
-            "[copulaClassificationTemplate->hasWords->^??.nounPhrase.subjectRole ??.copula ??.nounPhrase.complementRole]",
-            "[copulaClassificationTemplate->means->[??.nounPhrase.subjectRole->is-a.!->??.nounPhrase.complementRole]]",
-            // The copula supplies the relationship type, so its tense reaches the meaning:
-            // "Fido is brown" means is.!, "Fido was brown" was.is.!.
-            "[copulaAttributeTemplate->is-a->template]",
-            "[copulaAttributeTemplate->hasWords->^??.nounPhrase ??.copula ??.adjective]",
-            "[copulaAttributeTemplate->means->[??.nounPhrase->??.copula->??.adjective]]",
-            // "Fido is in the yard." The preposition supplies the relationship type (w:in means located.!).
-            "[locativeTemplate->is-a->template]",
-            "[locativeTemplate->hasWords->^??.nounPhrase.subjectRole ??.copula ??.preposition ??.nounPhrase.complementRole]",
-            "[locativeTemplate->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.complementRole]]",
-            // "Fido is outside."
-            "[locativeAdverbTemplate->is-a->template]",
-            "[locativeAdverbTemplate->hasWords->^??.nounPhrase ??.copula ??.locativeAdverb]",
-            "[locativeAdverbTemplate->means->[??.nounPhrase->located.!->??.locativeAdverb]]",
-            // These verbs supply their own executable relationship type through MEANS.
-            "[possessionTemplate->is-a->template]",
-            "[possessionTemplate->hasWords->^??.nounPhrase.subjectRole ??.possessionVerb ??.nounPhrase.complementRole]",
-            "[possessionTemplate->means->[??.nounPhrase.subjectRole->??.possessionVerb->??.nounPhrase.complementRole]]",
-            "[actionTemplate->is-a->template]",
-            "[actionTemplate->hasWords->^??.nounPhrase.subjectRole ??.actionVerb ??.nounPhrase.complementRole]",
-            "[actionTemplate->means->[??.nounPhrase.subjectRole->??.actionVerb->??.nounPhrase.complementRole]]",
-            // "Fido chased the cat in the yard." / "Fido plays fetch outside." A prepositional phrase
-            // (or locative adverb) after an action places the event: the action is itself the source,
-            // as in UKSWeb Lab 4 ([[Fido->plays->fetch]->located->outside]). Executing it also states
-            // the action.
-            "[eventLocationTemplate->is-a->template]",
-            "[eventLocationTemplate->hasWords->^??.nounPhrase.subjectRole ??.actionVerb ??.nounPhrase.complementRole ??.preposition ??.nounPhrase.placeRole]",
-            "[eventLocationTemplate->means->[[??.nounPhrase.subjectRole->??.actionVerb->??.nounPhrase.complementRole]->??.preposition->??.nounPhrase.placeRole]]",
-            "[eventLocationAdverbTemplate->is-a->template]",
-            "[eventLocationAdverbTemplate->hasWords->^??.nounPhrase.subjectRole ??.actionVerb ??.nounPhrase.complementRole ??.locativeAdverb]",
-            "[eventLocationAdverbTemplate->means->[[??.nounPhrase.subjectRole->??.actionVerb->??.nounPhrase.complementRole]->located.!->??.locativeAdverb]]",
-            // "Fido went outside." A motion verb relates the subject to where it went.
-            "[motionTemplate->is-a->template]",
-            "[motionTemplate->hasWords->^??.nounPhrase.subjectRole ??.motionVerb ??.locativeAdverb]",
-            "[motionTemplate->means->[??.nounPhrase.subjectRole->??.motionVerb->??.locativeAdverb]]",
-            "[negativeAttributeTemplate->is-a->template]",
-            "[negativeAttributeTemplate->hasWords->^??.nounPhrase ??.copula ??.negationWord ??.adjective]",
-            "[negativeAttributeTemplate->means->[??.nounPhrase->is.not.!->??.adjective]]",
-            "[negativeClassificationTemplate->is-a->template]",
-            "[negativeClassificationTemplate->hasWords->^??.nounPhrase.subjectRole ??.copula ??.negationWord ??.nounPhrase.complementRole]",
-            "[negativeClassificationTemplate->means->[??.nounPhrase.subjectRole->is-a.not.!->??.nounPhrase.complementRole]]",
-            // A template that asksQuestion turns the relationship its words supply into a query: the
-            // same template asks "Is Fido brown?" (is.?) and "Was Fido brown?" (was.is.?).
-            "[asksQuestion->is-a->Property]",
-            "[attributeQueryTemplate->is-a->template]",
-            "[attributeQueryTemplate->hasWords->^??.copula ??.nounPhrase ??.adjective]",
-            "[attributeQueryTemplate->means->[??.nounPhrase->??.copula->??.adjective]]",
-            "[attributeQueryTemplate->hasProperty->asksQuestion]",
-            // "Is Fido in the yard?"
-            "[locativeQueryTemplate->is-a->template]",
-            "[locativeQueryTemplate->hasWords->^??.copula ??.nounPhrase.subjectRole ??.preposition ??.nounPhrase.complementRole]",
-            "[locativeQueryTemplate->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.complementRole]]",
-            "[locativeQueryTemplate->hasProperty->asksQuestion]",
-            // "Is Fido outside?" (the question of locativeAdverbTemplate)
-            "[locativeAdverbQueryTemplate->is-a->template]",
-            "[locativeAdverbQueryTemplate->hasWords->^??.copula ??.nounPhrase ??.locativeAdverb]",
-            "[locativeAdverbQueryTemplate->means->[??.nounPhrase->located.?->??.locativeAdverb]]",
-            // "Is Fido chasing the cat?" (chases.ongoing.?)
-            "[ongoingActionQueryTemplate->is-a->template]",
-            "[ongoingActionQueryTemplate->hasWords->^??.copula ??.nounPhrase.subjectRole ??.actionVerb.presentParticiple ??.nounPhrase.complementRole]",
-            "[ongoingActionQueryTemplate->means->[??.nounPhrase.subjectRole->??.actionVerb.presentParticiple->??.nounPhrase.complementRole]]",
-            "[ongoingActionQueryTemplate->hasProperty->asksQuestion]",
-            // "Does Fido chase cats?" (chases.?)
-            "[actionQueryTemplate->is-a->template]",
-            "[actionQueryTemplate->hasWords->^??.doAuxiliary ??.nounPhrase.subjectRole ??.actionVerb ??.nounPhrase.complementRole]",
-            "[actionQueryTemplate->means->[??.nounPhrase.subjectRole->??.actionVerb->??.nounPhrase.complementRole]]",
-            "[actionQueryTemplate->hasProperty->asksQuestion]",
-            // "What do dogs do?" asks for every relationship whose type is an action.
-            "[wildcardActionQueryTemplate->is-a->template]",
-            "[wildcardActionQueryTemplate->hasWords->^w:what ??.doAuxiliary ??.nounPhrase w:does]",
-            "[wildcardActionQueryTemplate->means->[??.nounPhrase->action.?->??]]",
-            // "Where is Fido?" asks where it is located.
-            "[whereQueryTemplate->is-a->template]",
-            "[whereQueryTemplate->hasWords->^w:where ??.copula ??.nounPhrase]",
-            "[whereQueryTemplate->means->[??.nounPhrase->located.?->??]]",
-            // "Where does Fido play fetch?" asks where the event is located. In a question the
-            // action is looked up, not stated.
-            "[whereEventQueryTemplate->is-a->template]",
-            "[whereEventQueryTemplate->hasWords->^w:where ??.doAuxiliary ??.nounPhrase.subjectRole ??.actionVerb ??.nounPhrase.complementRole]",
-            "[whereEventQueryTemplate->means->[[??.nounPhrase.subjectRole->??.actionVerb->??.nounPhrase.complementRole]->located.?->??]]",
-            // "Where did Fido go?" (did lends the past: was.goes.?) / "Where has Fido gone?"
-            "[whereMotionQueryTemplate->is-a->template]",
-            "[whereMotionQueryTemplate->hasWords->^w:where ??.doAuxiliary ??.nounPhrase ??.motionVerb]",
-            "[whereMotionQueryTemplate->means->[??.nounPhrase->??.motionVerb->??]]",
-            "[whereMotionQueryTemplate->hasProperty->asksQuestion]",
-            "[wherePerfectMotionQueryTemplate->is-a->template]",
-            "[wherePerfectMotionQueryTemplate->hasWords->^w:where ??.perfectAuxiliary ??.nounPhrase ??.motionVerb.pastParticiple]",
-            "[wherePerfectMotionQueryTemplate->means->[??.nounPhrase->??.motionVerb.pastParticiple->??]]",
-            "[wherePerfectMotionQueryTemplate->hasProperty->asksQuestion]",
-            // "Did Fido go outside?" / "Has Fido gone outside?"
-            "[motionQueryTemplate->is-a->template]",
-            "[motionQueryTemplate->hasWords->^??.doAuxiliary ??.nounPhrase.subjectRole ??.motionVerb ??.locativeAdverb]",
-            "[motionQueryTemplate->means->[??.nounPhrase.subjectRole->??.motionVerb->??.locativeAdverb]]",
-            "[motionQueryTemplate->hasProperty->asksQuestion]",
-            "[perfectMotionQueryTemplate->is-a->template]",
-            "[perfectMotionQueryTemplate->hasWords->^??.perfectAuxiliary ??.nounPhrase.subjectRole ??.motionVerb.pastParticiple ??.locativeAdverb]",
-            "[perfectMotionQueryTemplate->means->[??.nounPhrase.subjectRole->??.motionVerb.pastParticiple->??.locativeAdverb]]",
-            "[perfectMotionQueryTemplate->hasProperty->asksQuestion]",
-            "[classificationQueryTemplate->is-a->template]",
-            "[classificationQueryTemplate->hasWords->^??.copula ??.nounPhrase.subjectRole ??.nounPhrase.complementRole]",
-            "[classificationQueryTemplate->means->[??.nounPhrase.subjectRole->is-a.?->??.nounPhrase.complementRole]]",
-            // Handles adjacent bare nouns without merging their phrases.
-            "[bareClassificationQueryTemplate->is-a->template]",
-            "[bareClassificationQueryTemplate->hasWords->^??.copula ??.noun.subjectRole ??.noun.complementRole]",
-            "[bareClassificationQueryTemplate->means->[??.noun.subjectRole->is-a.?->??.noun.complementRole]]",
-            "[bareClassificationQueryTemplate->hasProperty->lacksDeterminer]",
-            "[wildcardAttributeQueryTemplate->is-a->template]",
-            "[wildcardAttributeQueryTemplate->hasWords->^w:what ??.copula ??.adjective]",
-            "[wildcardAttributeQueryTemplate->means->[??->is.?->??.adjective]]",
-            // "What is Fido?" A bare ?? operand is the open query variable, not a template element.
-            "[wildcardClassificationQueryTemplate->is-a->template]",
-            "[wildcardClassificationQueryTemplate->hasWords->^w:what ??.copula ??.nounPhrase]",
-            "[wildcardClassificationQueryTemplate->means->[??.nounPhrase->is-a.?->??]]",
-            // "What color is Fido?" The noun names the class of the answer: a word in the asked role
-            // means the query variable of its class (Recognition: Bind, ??.color), and Execute keeps
-            // only answers of that class (the UKS's filterBy).
-            "[askedRole->is-a->templateRole]",
-            "[askedClassQueryTemplate->is-a->template]",
-            "[askedClassQueryTemplate->hasWords->^w:what ??.noun.askedRole ??.copula ??.nounPhrase.subjectRole]",
-            "[askedClassQueryTemplate->means->[??.nounPhrase.subjectRole->is.?->??.noun.askedRole]]",
-            // "Where was Fido before?" "before" modifies the relationship (BasicWords): the latest of
-            // what is remembered (Execute).
-            "[whereBeforeQueryTemplate->is-a->template]",
-            "[whereBeforeQueryTemplate->hasWords->^w:where ??.copula ??.nounPhrase ??.timeAdverb]",
-            "[whereBeforeQueryTemplate->means->[??.nounPhrase->located.?->??]]",
-            // "What is a dog?" The fixed phrase "is a" is recognized before the copula can be.
-            "[wildcardClassificationPhraseQueryTemplate->is-a->template]",
-            "[wildcardClassificationPhraseQueryTemplate->hasWords->^w:what ??.classificationPhrase ??.noun]",
-            "[wildcardClassificationPhraseQueryTemplate->means->[??.noun->is-a.?->??]]",
-            // "What does Fido have?" / "Do dogs have tails?"
-            "[wildcardPossessionQueryTemplate->is-a->template]",
-            "[wildcardPossessionQueryTemplate->hasWords->^w:what ??.doAuxiliary ??.nounPhrase ??.possessionVerb]",
-            "[wildcardPossessionQueryTemplate->means->[??.nounPhrase->has.?->??]]",
-            "[possessionQueryTemplate->is-a->template]",
-            "[possessionQueryTemplate->hasWords->^??.doAuxiliary ??.nounPhrase.subjectRole ??.possessionVerb ??.nounPhrase.complementRole]",
-            "[possessionQueryTemplate->means->[??.nounPhrase.subjectRole->has.?->??.nounPhrase.complementRole]]",
-            // "Is Fido not black?" / "Are dogs not cats?" match only an explicit negative relationship.
-            "[negativeAttributeQueryTemplate->is-a->template]",
-            "[negativeAttributeQueryTemplate->hasWords->^??.copula ??.nounPhrase ??.negationWord ??.adjective]",
-            "[negativeAttributeQueryTemplate->means->[??.nounPhrase->is.not.?->??.adjective]]",
-            "[negativeClassificationQueryTemplate->is-a->template]",
-            "[negativeClassificationQueryTemplate->hasWords->^??.copula ??.nounPhrase.subjectRole ??.negationWord ??.nounPhrase.complementRole]",
-            "[negativeClassificationQueryTemplate->means->[??.nounPhrase.subjectRole->is-a.not.?->??.nounPhrase.complementRole]]"
-        })
-            Define(definition);
-
-        // Initially teach the ten digit quantities explicitly. Each is ordinary UKS knowledge.
-        // This keeps quantity composition out of the interpretation code while we review it.
-        foreach (char digit in "0123456789")
-        {
-            string name = "quantityPossession" + digit;
-            Define($"[{name}->is-a->template]");
-            // The number is the noun's determiner, so the noun follows it directly ("1 tail", not
-            // the bare noun phrase "tail", which a singular count noun can't be).
-            Define($"[{name}->hasWords->^??.nounPhrase.subjectRole ??.possessionVerb w:{digit} ??.noun.complementRole]");
-            Define($"[{name}->means->[??.nounPhrase.subjectRole->has.{digit}.!->??.noun.complementRole]]");
+            DefineFile(ContentFile("Templates", suffix));
+            MarkLanguage([ContentFile("Templates", suffix)], suffix);
         }
-
-        // Phrases that compose with every template instead of multiplying them. A wordPhrase stands
-        // where a word of its head's class stands (headRole; Recognition: FitsClass): "is not" where a
-        // copula does, "does chase" where an action verb does, "has gone" where a motion verb does.
-        // What their other words add (a tense an auxiliary lends, "not", "should") goes to the
-        // relationship of the reading they are in (Recognition: Lent). A phrase that distributes
-        // means each of its conjuncts, and the relationship is meant of each.
-        foreach (string definition in new[]
-        {
-            "[headRole->is-a->templateRole]",
-            "[secondConjunctRole->is-a->templateRole]",
-            "[distributes->is-a->Property]",
-            "[wordPhrase->is-a->template]",
-            // "is not", "does not", "can not" (and isn't, doesn't, can't: contractions)
-            "[negatedAuxiliary->is-a->wordPhrase]",
-            "[negatedAuxiliary->hasWords->^??.auxiliary.headRole ??.negationWord]",
-            "[negatedAuxiliary->means->??.auxiliary.headRole]",
-            // "does chase", "did go", "should play", "can chase", "is going", "has gone": after an
-            // auxiliary the verb is never its plain third person ("is chases"), so it must have an
-            // inflection (any: inflection itself is required).
-            "[auxiliaryVerb->is-a->wordPhrase]",
-            "[auxiliaryVerb->hasWords->^??.auxiliary ??.verb.inflection.headRole]",
-            "[auxiliaryVerb->means->??.verb.inflection.headRole]",
-            // "Is Fido not brown?"
-            "[negatedAdjective->is-a->wordPhrase]",
-            "[negatedAdjective->hasWords->^??.negationWord ??.adjective.headRole]",
-            "[negatedAdjective->means->??.adjective.headRole]",
-            // "small and black", and "small brown" before a noun
-            "[conjoinedAdjective->is-a->wordPhrase]",
-            "[conjoinedAdjective->hasWords->^??.adjective.headRole w:and ??.adjective.secondConjunctRole]",
-            "[conjoinedAdjective->means->??.adjective.headRole]",
-            "[conjoinedAdjective->means->??.adjective.secondConjunctRole]",
-            "[conjoinedAdjective->hasProperty->distributes]",
-            "[stackedAdjectives->is-a->wordPhrase]",
-            "[stackedAdjectives->hasWords->^??.adjective.headRole ??.adjective.secondConjunctRole]",
-            "[stackedAdjectives->means->??.adjective.headRole]",
-            "[stackedAdjectives->means->??.adjective.secondConjunctRole]",
-            "[stackedAdjectives->hasProperty->distributes]",
-            // "the cat and the dog" ("A, B and C" is not read yet)
-            "[conjoinedNounPhrase->is-a->nounPhrase]",
-            "[conjoinedNounPhrase->hasWords->^??.nounPhrase.headRole w:and ??.nounPhrase.secondConjunctRole]",
-            "[conjoinedNounPhrase->means->??.nounPhrase.headRole]",
-            "[conjoinedNounPhrase->means->??.nounPhrase.secondConjunctRole]",
-            "[conjoinedNounPhrase->hasProperty->distributes]",
-            // "No dogs chase cats" means dogs don't: "no" lends its negation to the relationship.
-            "[noNounPhrase->is-a->nounPhrase]",
-            "[noNounPhrase->hasWords->^??.negativeDeterminer ??.noun]",
-            "[noNounPhrase->means->??.noun]",
-            // "Fido's collar", "the dogs' bowls": the thing owned by the owner (a possessive is an
-            // inflection adding the marker w:'s: Inflections.txt). It is definite, as "the" is: one
-            // thing, or a group if its noun is plural (Reference: DescribedReferent). The owner is a
-            // referent too: "the dog" one dog, "the dogs" a group of dogs (namesReferent).
-            "[ownerRole->is-a->templateRole]",
-            "[ownerRole->hasProperty->namesReferent]",
-            "[possessivePhrase->is-a->nounPhrase]",
-            "[possessivePhrase->hasWords->^??.nounPhrase.ownerRole ??.possessiveMarker ??.noun]",
-            "[possessivePhrase->means->??.noun]",
-            "[possessivePhrase->means->[??.noun->owned-by.!->??.nounPhrase.ownerRole]]",
-            "[possessivePhrase->hasProperty->describesReferent]",
-            // "to the yard" says where something goes, as "outside" does.
-            "[destinationPhrase->is-a->wordPhrase]",
-            "[destinationPhrase->is-a->locativeAdverb]",
-            "[destinationPhrase->hasWords->^??.directionWord ??.nounPhrase]",
-            "[destinationPhrase->means->??.nounPhrase]",
-        })
-            Define(definition);
-
-        // Clauses: a statement template whose meaning is one relationship can also be a clause of a
-        // larger sentence, joined by a word that joinsClauses (BasicWords). A ??.clause element takes
-        // the clause's statement as its value.
-        foreach (string definition in new[]
-        {
-            "[firstClauseRole->is-a->templateRole]",
-            "[secondClauseRole->is-a->templateRole]",
-            "[resultRole->is-a->templateRole]",
-            "[conditionRole->is-a->templateRole]",
-            // "Fido is a dog and Fido is green." Both clauses are stated, and related: said together,
-            // they probably hold at the same time (the conjoinedWith that teaching also writes).
-            "[compoundTemplate->is-a->template]",
-            "[compoundTemplate->hasWords->^??.clause.firstClauseRole w:and ??.clause.secondClauseRole]",
-            "[compoundTemplate->means->[??.clause.firstClauseRole->conjoinedWith.!->??.clause.secondClauseRole]]",
-            // "A and B and C" is "(A and B) and C": a compound is a clause, so it can be the first clause
-            // of the next one (each match is recorded on its own; Recognition: RecordMatch).
-            // "Fido is cold if Fido is outside." A rule: neither clause is stated (Execute stores them
-            // as possibilities joined by IF, which the UKS evaluates when asked). conditionalOn is an
-            // ordinary relationship type here: in a definition, IF's operands would be read as patterns.
-            "[conditionalOn->is-a->LinkType]",
-            "[conditionalTemplate->is-a->template]",
-            "[conditionalTemplate->hasWords->^??.clause.resultRole w:if ??.clause.conditionRole]",
-            "[conditionalTemplate->means->[??.clause.resultRole->conditionalOn.!->??.clause.conditionRole]]",
-            // "If Fido is outside, Fido is cold." The comma is read as a word that joins clauses.
-            "[conditionFirstTemplate->is-a->template]",
-            "[conditionFirstTemplate->hasWords->^w:if ??.clause.conditionRole w:comma ??.clause.resultRole]",
-            "[conditionFirstTemplate->means->[??.clause.resultRole->conditionalOn.!->??.clause.conditionRole]]",
-        })
-            Define(definition);
-        // The clauses. compoundTemplate is one, so "A and B and C" nests, and in "A if B and C" the
-        // condition is "B and C". A rule is not a clause: "if" joins most loosely. The conjoined-subject
-        // templates mean two relationships, so they are not clauses yet; questions are not either.
-        foreach (string name in new[]
-        {
-            "sentenceTemplate", "classificationTemplate", "copulaClassificationTemplate", "copulaAttributeTemplate",
-            "locativeTemplate", "locativeAdverbTemplate", "possessionTemplate", "actionTemplate",
-            "eventLocationTemplate", "eventLocationAdverbTemplate", "motionTemplate", "negativeAttributeTemplate", "negativeClassificationTemplate",
-            "compoundTemplate",
-        }.Concat("0123456789".Select(digit => "quantityPossession" + digit)))
-            Define($"[{name}->is-a->clause]");
-        // "Is Fido green if Fido is outside?" A question asked on an assumption: Execute states the
-        // condition, then asks (a question's changes are always undone). The yes/no questions are
-        // question clauses, a class of their own so that "and" and a rule's result take statements only.
-        foreach (string definition in new[]
-        {
-            "[questionClause->is-a->template]",
-            "[assuming->is-a->LinkType]",
-            "[hypotheticalQueryTemplate->is-a->template]",
-            "[hypotheticalQueryTemplate->hasWords->^??.questionClause.resultRole w:if ??.clause.conditionRole]",
-            "[hypotheticalQueryTemplate->means->[??.questionClause.resultRole->assuming.?->??.clause.conditionRole]]",
-            "[hypotheticalQueryTemplate->hasProperty->asksQuestion]",
-        })
-            Define(definition);
-        foreach (string name in new[]
-        {
-            "attributeQueryTemplate", "locativeQueryTemplate", "locativeAdverbQueryTemplate", "ongoingActionQueryTemplate", "actionQueryTemplate", "motionQueryTemplate", "perfectMotionQueryTemplate",
-            "classificationQueryTemplate", "bareClassificationQueryTemplate", "possessionQueryTemplate",
-            "negativeAttributeQueryTemplate", "negativeClassificationQueryTemplate",
-        })
-            Define($"[{name}->is-a->questionClause]");
-        // A comma is read as a word; a text file can't spell it, so its spelling is made here.
+        currentLanguage ??= Languages.Count > 0 ? LanguageThought(Languages[0]) : null;
         if (theUKS.Labeled("w:comma") is Thought comma && comma.GetTargetOfFirstLinkOfType(spelled) is null)
             theUKS.CreateSpellingSequence(",", comma);
+        // A description no known thing fits is read as something new: the weakest reading of a referent.
+        if (theUKS.GetOrAddThought("newReferentReading", "grammar") is Thought newReferent) newReferent.Weight = 0.3f;
+        // Replies: phrases meaning the interpreter's states (Replies).
+        foreach (string suffix in Languages) LoadReplies(suffix);
+        // Stage 3 (RECOGNITION.md): what is done with a meaning is chosen by the action template it fits (the
+        // most specific type first; one with no pattern, applyAction, acts on anything): Execute does it.
+        foreach (string definition in new[]
+        {
+            "[meaningAction->is-a->grammar]",
+            // (The action stage's root was briefly actionTemplate, the name of a sentence template.)
+            "[actsOn->is-a->LinkType]",
+            // "Fido is cold if Fido is outside": a rule, stored and not stated.
+            "[ruleAction->is-a->meaningAction]", "[ruleAction->actsOn->[??->conditionalOn.!->??]]",
+            // "Is Fido cold if Fido is outside?": the condition is stated, then the question asked.
+            "[assumingAction->is-a->meaningAction]", "[assumingAction->actsOn->[??->assuming.?->??]]",
+            // "The black dog is named Rover": the word comes to mean the thing.
+            "[namingAction->is-a->meaningAction]", "[namingAction->actsOn->[??->namedAs.!->??]]",
+            // "Rover is a small dog" joins a described kind; "The black dog is Rover" names the thing.
+            "[classifyingAction->is-a->meaningAction]", "[classifyingAction->actsOn->[??->is-a.!->??]]",
+            // "The plural of mouse is mice": a statement about words.
+            "[wordFormAction->is-a->meaningAction]", "[wordFormAction->actsOn->[??->hasInflection.!->??]]",
+            // Anything else is written (.!) or asked (.?).
+            "[applyAction->is-a->meaningAction]",
+        })
+            Define(definition);
+        if (theUKS.Labeled("actionTemplate") is Thought oldRoot)
+            foreach (Thought action in oldRoot.Children.Where(child => child.Label.EndsWith("Action")).ToList()) action.RemoveParent(oldRoot);
+        if (theUKS.Labeled("meaningAction") is Thought actions && theUKS.Labeled("actsOn") is Thought actsOn)
+            actionStage = theUKS.DefineRecognitionStage("actionStage", actions, actsOn);
+        // Stage 2 (RECOGNITION.md): the sentence's words, walked by the templates and phrases (languagePattern,
+        // hasWords); a phrase stands where its head's class does (headRole, defined above); an element's
+        // inflection is a modifier it requires, not a class (modifierClass).
+        if (patternRoot is not null && hasWords is not null)
+            sentenceStage = theUKS.DefineRecognitionStage("sentenceStage", patternRoot, hasWords, headRole: theUKS.Labeled("headRole"),
+                modifierClass: inflectionRoot,
+                // A word read another way ('s as is) and the inflection it is read with; an unknown word is a guess
+                // that fits only open word classes, and a new noun's plural only a noun's place ([plural->inflects->noun]).
+                values: new RecognitionAgents.StageValues(alternativeValue, inflectedAs, theUKS.Labeled("inflects"),
+                    unknownWordType, wordType, closedClass, inLanguage),
+                // A sentence template (directly under template) reads the whole sentence; if nothing does, a
+                // clause template reads a clause of it, between words that join clauses (and, if, a comma).
+                passes: new RecognitionAgents.StagePasses(templateRoot,
+                    new[] { clause, theUKS.Labeled("questionClause") }.OfType<Thought>().ToList(), joinsClauses));
+        theUKS.GetOrAddThought("Sentence", "workingMemory");
+        PlaceLanguageCategories();
     }
 
     /// <summary>
@@ -510,6 +347,8 @@ public sealed partial class ModuleInterpret
             template.RemoveLinks(hasWords!);
             template.RemoveLinks(means!);
         }
+        if (parts.Length > 2 && parts[1] == "actsOn" && theUKS.Labeled(parts[0]) is Thought action && theUKS.Labeled("actsOn") is Thought actsOn)
+            action.RemoveLinks(actsOn);
         theUKS.ProcessSingleLine(definition);
     }
 

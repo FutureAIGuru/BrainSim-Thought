@@ -243,8 +243,12 @@
     });
 
     // Keep demo navigation in this local test harness, outside the demo itself.
-    const lab = new URLSearchParams(location.search).get('lab') ?? '1';
-    frame.src = `lab${encodeURIComponent(lab)}.html`;
+    // ?lab=5&ex=4, or ?lab=5,ex=4: open lab 5 at experiment 4 (the lab page reads ex).
+    const parameters = new URLSearchParams(location.search);
+    const [lab, ...extra] = (parameters.get('lab') ?? '1').split(',');
+    const ex = [...parameters, ...extra.map(part => part.split('='))]
+      .find(([name]) => name?.trim().toLowerCase() === 'ex')?.[1]?.trim();
+    frame.src = `lab${encodeURIComponent(lab.trim())}.html` + (ex ? `?ex=${encodeURIComponent(ex)}` : '');
     frame.title = `Lab ${lab} · BrainSim Thought demo`;
     document.getElementById('open-demo').href = frame.src;
 

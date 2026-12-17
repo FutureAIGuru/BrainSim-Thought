@@ -6,7 +6,7 @@
         xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
         xmlns:local="clr-namespace:BrainSimulator.Modules"
         mc:Ignorable="d"
-        Title="Universal Knowledge Store (UKS)" Height="450" Width="800" Background="Gray" ShowInTaskbar="False" Loaded="Dlg_Loaded">
+        Title="Universal Knowledge Store (UKS)" Height="450" Width="800" Background="Gray" ShowInTaskbar="False" Loaded="Dlg_Loaded" PreviewKeyDown="Dlg_PreviewKeyDown">
     <Grid >
         <TreeView x:Name="theTreeView" FontSize="16"
                   SizeChanged="TheTreeView_SizeChanged" 
@@ -14,6 +14,7 @@
                   MouseEnter="TheTreeView_MouseEnter" 
                   MouseLeave="TheTreeView_MouseLeave"
                   PreviewMouseWheel="theTreeView_MouseWheel"
+                  PreviewMouseDown="TheTreeView_PreviewMouseDown"
                   MouseRightButtonUp="TheTreeView_MouseRightButtonUp"
                   VirtualizingPanel.IsVirtualizing="True"
                     VirtualizingPanel.VirtualizationMode="Recycling"

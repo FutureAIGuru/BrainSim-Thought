@@ -11,7 +11,7 @@ namespace BrainSimulator.Modules;
 // Interpret reads as its stages. Tests assert on this text.
 public sealed partial class ModuleInterpret
 {
-    private const string StillLearningNote = " (I'm still learning sentences like this one.)";
+    private string StillLearningNote => " " + Reply("stillLearningState");
 
     private const string NotUnderstoodReport =
         "\n\nNot understood\nNo template covers the whole sentence, so nothing was stored or learned." +
@@ -24,7 +24,7 @@ public sealed partial class ModuleInterpret
     private string RecognitionReport(Thought sentenceThought, List<Thought> templates, List<Thought> meanings, List<Thought> readings)
     {
         SeqElement sequence = (SeqElement)sentenceThought.GetTargetOfFirstLinkOfType(hasWords)!;
-        string words = "Sentence input: " + sequence;
+        string words = string.Join("", wordsRead.Select(line => line + "\n")) + "Sentence input: " + sequence;
         string templateText = templates.Count == 0
             ? "No matching templates."
             : "Templates\n" + string.Join("\n", templates.Select(
@@ -34,7 +34,7 @@ public sealed partial class ModuleInterpret
             "    " + string.Join(", ", element.LinksTo
                 .Where(link => link.LinkType == matchesTemplate).Select(link => link.To.Label))));
         string meaningText = string.Join("\n", meanings.Select(meaning => meaning.ToString()));
-        string report = words + "\n\n" + templateText + "\n\nWord attachments\n" + attachments +
+        string report = words + "\n\nWord attachments\n" + attachments + "\n\n" + templateText +
             "\n\nMeanings\n" + meaningText;
         if (readings.Count > 1)
             report += "\n\nCompeting readings (the strongest is acted on)\n" +

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using UKS;
+using UKS.Agents;
 using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
@@ -15,7 +16,7 @@ namespace BrainSimulator.Modules;
 // new role. The template is captured weak and plastic, and competes like any other (Learning).
 public sealed partial class ModuleInterpret
 {
-    private const string NotUnderstood = "I don't understand. Can you say it another way?";
+    private string NotUnderstood => Reply("askToRephraseState");
 
     // One stretch of a sentence that means one Thought: a recognized phrase ("the cat") or a word.
     private sealed record Unit(SeqElement First, SeqElement Last, Thought Class, Thought? Meaning, Thought? Word);
@@ -100,7 +101,7 @@ public sealed partial class ModuleInterpret
             if (Align(units, statements, out Dictionary<Unit, string> elements) is string problem)
             {
                 pendingSentence = unexplained;
-                Answer = problem + " Can you say it another way?";
+                Answer = Reply("rephraseAfterProblemState", ("problemPart", problem));
                 report = header + "\n\nNot learned\n" + problem;
                 return true;
             }
@@ -111,7 +112,7 @@ public sealed partial class ModuleInterpret
             if (ReadSentence(unexplained, rememberUnknownWords) is not Thought reread ||
                 Covering(reread) is not Thought match || TemplateOf(match) != template)
             {
-                Answer = "I still can't read it that way.";
+                Answer = Reply("stillNotReadState");
                 report = header + "\n\nLearned template (not kept)\n" + string.Join("\n", definition);
                 return true;
             }
@@ -122,7 +123,7 @@ public sealed partial class ModuleInterpret
                 // The question is answered; the template is what is kept.
                 List<Link> results = Execute(MeaningsOf(match).Where(IsQuery).ToList());
                 keep = true;
-                Answer = "Thanks, I understand now. " + (results.Count == 0 ? "I don't know." :
+                Answer = Reply("nowUnderstoodState") + " " + (results.Count == 0 ? Reply("notKnownState") :
                     string.Join("\n", results.Select(result => Answered(result, reread)).Distinct()));
                 report = learned + "\n\nQuery results\n" + string.Join("\n", results);
                 return true;
@@ -131,7 +132,7 @@ public sealed partial class ModuleInterpret
             RecordSource(executed, template);
             keep = executed.Count > 0;
             if (keep) RecordReading(reread, template, executed);
-            Answer = keep ? "Thanks, I understand now." + StillLearningNote : "I still can't read it that way.";
+            Answer = keep ? Reply("nowUnderstoodState") + StillLearningNote : Reply("stillNotReadState");
             report = learned + "\n\nExecuted relationships\n" + string.Join("\n", executed);
             return true;
         }
@@ -159,17 +160,17 @@ public sealed partial class ModuleInterpret
             // If it stated something, that must be undone first (the shared undo history may hold
             // later changes from elsewhere, so it isn't undone from here).
             if (lastSentenceKept)
-                return Answer = $"\"{last}\" stated something. Undo it first, then give the relationships again.";
+                return Answer = Reply("undoFirstState", ("sentencePart", last));
             unexplained = last;
         }
         if (unexplained is null)
-            return Answer = "Relationships explain a sentence I didn't understand, and none is waiting.";
+            return Answer = Reply("nothingToExplainState");
         pendingSentence = null;
         lastSentence = null;
         if (TryToLearnFromExplanation(unexplained, relationships, rememberUnknownWords, out string report, asRelationships: true))
             return report;
         pendingSentence = unexplained;
-        Answer = $"Those relationships don't mention anything in \"{unexplained}\". Can you say it another way?";
+        Answer = Reply("notMentionedState", ("sentencePart", unexplained));
         return "Not learned\n" + Answer;
     }
 
@@ -327,7 +328,7 @@ public sealed partial class ModuleInterpret
                 return Place(nested.From, false) ?? Place(nested.LinkType, true) ?? Place(nested.To, false);
             if (ReferenceEquals(operand, theUKS.Labeled("??"))) return null;
             List<Unit> matching = units.Where(unit => MeansOperand(unit, operand)).ToList();
-            if (matching.Count > 1) return $"I can't tell which \"{Text(matching[0])}\" you mean.";
+            if (matching.Count > 1) return Reply("unclearUnitState", ("wordPart", Text(matching[0])));
             if (matching.Count == 0)
                 return isType ? null : $"Your explanation mentions {operand.Label}, which isn't in the sentence.";
             if (!found.ContainsKey(matching[0])) found[matching[0]] = RoleElement(matching[0].Class);
@@ -374,31 +375,35 @@ public sealed partial class ModuleInterpret
     }
 
     /// <summary>
-    /// Writes the learned template as text definitions, like those in LoadLanguageKnowledge: its words
-    /// (role elements and literal words) and one MEANS per statement, the sentence's Thoughts replaced
-    /// by their elements. Statements made together in one sentence are related (probably at the same
-    /// time), so each is conjoinedWith the next. The template is marked learned, and captured weak.
+    /// Induces the learned template (RecognitionAgents.Induce, phase 8): its words (role elements and
+    /// literal words) and one MEANS per statement, the sentence's Thoughts replaced by their elements.
+    /// Statements made together in one sentence are related (probably at the same time), so each is
+    /// conjoinedWith the next. The template is marked learned, and captured weak. Returns its definition
+    /// as text, for the report.
     /// </summary>
     private List<string> DefineLearnedTemplate(List<Unit> units, Dictionary<Unit, string> elements, List<Link> statements, out Thought template)
     {
         template = theUKS.GetOrAddThought("learnedTemplate*", templateRoot);
         string name = template.Label;
-        string Operand(Thought? operand)
+        Thought? Operand(Thought? operand)
         {
             if (operand is Link nested) return Pattern(nested);
             Unit? unit = operand is null ? null : units.FirstOrDefault(candidate => elements.ContainsKey(candidate) && MeansOperand(candidate, operand));
-            return unit is not null ? elements[unit] : operand?.Label ?? "";
+            return unit is not null ? theUKS.GetOrAddThought(elements[unit]) : operand;
         }
-        string Pattern(Link statement) => $"[{Operand(statement.From)}->{Operand(statement.LinkType)}->{Operand(statement.To)}]";
+        Link Pattern(Link statement) => new(Operand(statement.From), Operand(statement.LinkType), Operand(statement.To));
+        static string Text(Thought? operand) => operand is Link link ? $"[{Text(link.From)}->{Text(link.LinkType)}->{Text(link.To)}]" : operand?.Label ?? "";
 
-        var definition = new List<string>
-        {
-            $"[{name}->hasWords->^" + string.Join(" ", units.Select(unit => elements.TryGetValue(unit, out string? element) ? element : unit.Word!.Label)) + "]",
-        };
-        definition.AddRange(statements.Select(statement => $"[{name}->means->{Pattern(statement)}]"));
-        definition.AddRange(statements.Zip(statements.Skip(1)).Select(pair =>
-            $"[{name}->means->[{Pattern(pair.First)}->conjoinedWith.!->{Pattern(pair.Second)}]]"));
-        foreach (string line in definition) Define(line);
+        List<Thought> words = units.Select(unit => elements.TryGetValue(unit, out string? element) ? theUKS.GetOrAddThought(element)! : unit.Word!).ToList();
+        List<Thought> meanings = statements.Select(statement => (Thought)Pattern(statement)).ToList();
+        Thought conjoined = theUKS.GetOrAddThought("conjoinedWith.!")!;
+        meanings.AddRange(statements.Zip(statements.Skip(1)).Select(pair => (Thought)new Link(Pattern(pair.First), conjoined, Pattern(pair.Second))));
+        theUKS.Induce(sentenceStage!, template, words, meanings, means);
+        // A template taught in a language reads that language (the sentence it was taught with).
+        if (currentLanguage is not null && inLanguage is not null) template.AddLink(inLanguage, currentLanguage);
+
+        var definition = new List<string> { $"[{name}->hasWords->^" + string.Join(" ", words.Select(word => word.Label)) + "]" };
+        definition.AddRange(meanings.Select(meaning => $"[{name}->means->{Text(meaning)}]"));
 
         template.AddLink(theUKS.GetOrAddThought("hasProperty", "LinkType"), theUKS.GetOrAddThought("isLearned", "Property"));
         // An unknown word kept as written is now known, as a word of this phrase: it isn't guessed again.
@@ -410,7 +415,6 @@ public sealed partial class ModuleInterpret
         }
         // A learned question asks (and generation doesn't say it).
         if (statements.Any(IsQuery)) template.AddLink(theUKS.GetOrAddThought("hasProperty", "LinkType"), asksQuestion!);
-        Capture(template);
         return definition;
     }
 }

@@ -1,0 +1,628 @@
+# French vocabulary for ModuleInterpret (Language = "FR"). Generated from BasicWords.txt without its words,
+
+# Language hierarchy and word classes.
+[Unknown->is-a->Thought] 1.00
+
+[languageElement->is-a->Thought] 1.00
+# What the interpreter knows about language, by kind (one parent each).
+[lexicon->is-a->languageElement]
+[word->is-a->lexicon] 1.00
+[morphology->is-a->languageElement]
+[grammar->is-a->languageElement]
+[templateRole->is-a->grammar]
+[functionMeaning->is-a->languageElement]
+[queryMeaning->is-a->languageElement]
+[answerMeaning->is-a->languageElement]
+[replies->is-a->languageElement]
+[workingMemory->is-a->languageElement]
+[phrase->is-a->languageElement] 1.00
+
+[wordType->is-a->word] 1.00
+[unknownWordType->is-a->wordType]
+# no wildcard takes it, so it is no longer guessed into other classes.
+[phraseWord->is-a->wordType]
+[noun->is-a->wordType] 1.00
+# or a name (Fido) takes none. A newly learned noun is just a noun, and gets no article.
+[commonNoun->is-a->noun]
+[countNoun->is-a->commonNoun]
+[massNoun->is-a->commonNoun]
+[properNoun->is-a->noun]
+# (lacksDeterminer, ModuleInterpret) takes only nouns that may stand bare.
+[commonNoun->hasProperty->needsDeterminer]
+[massNoun->hasProperty->standsBare]
+[verb->is-a->wordType] 1.00
+[adjective->is-a->wordType] 1.00
+[article->is-a->wordType] 1.00
+[questionWord->is-a->wordType] 1.00
+[auxiliary->is-a->verb]
+[copula->is-a->auxiliary]
+[frontingAuxiliary->is-a->auxiliary]
+[doAuxiliary->is-a->frontingAuxiliary]
+[possessionVerb->is-a->verb]
+[actionVerb->is-a->verb]
+[negationWord->is-a->wordType]
+[numberWord->is-a->wordType]
+
+# its base word marked with the inflection. Verb agreement is the plural of the verb ("dogs have").
+[inflection->is-a->morphology]
+[plural->is-a->inflection]
+[wordForm->is-a->word]
+[hasInflection->is-a->LinkType]
+[marksInflection->is-a->LinkType]
+[inflectedAs->is-a->LinkType]
+[hasPlural->is-a->hasInflection]
+[hasPlural->marksInflection->plural]
+# A template element may require an inflection: ??.actionVerb.presentParticiple ("is chasing").
+[addsMeaning->is-a->LinkType]
+[pastTense->is-a->inflection]
+[was->is-a->LinkType]
+[was->hasProperty->isHistorical]
+[pastTense->addsMeaning->was]
+[presentParticiple->is-a->inflection]
+[presentParticiple->addsMeaning->ongoing]
+[hasPastTense->is-a->hasInflection]
+[hasPastTense->marksInflection->pastTense]
+[hasPresentParticiple->is-a->hasInflection]
+[hasPresentParticiple->marksInflection->presentParticiple]
+
+# Concepts and demonstration knowledge.
+[animal->is-a->Unknown] 1.00
+[bodyPart->is-a->Unknown] 1.00
+[size->is-a->Unknown] 1.00
+[number->is-a->Unknown] 1.00
+
+[dog->is-a->animal] 1.00
+[cat->is-a->animal] 1.00
+[fido->is-a->dog] 1.00
+
+[tail->is-a->bodyPart] 1.00
+[leg->is-a->bodyPart] 1.00
+[fur->is-a->bodyPart] 1.00
+
+[brown->is-a->color] 1.00
+[black->is-a->color] 1.00
+[green->is-a->color] 1.00
+[small->is-a->size] 1.00
+[large->is-a->size] 1.00
+
+[3->is-a->number] 1.00
+[4->is-a->number] 1.00
+
+[dog->has->tail] 1.00
+[dog->has.4->leg] 1.00
+[cat->has->tail] 1.00
+[cat->has.4->leg] 1.00
+[cat->has->fur] 1.00
+
+[fido->is->brown] 1.00
+[fido->is->small] 1.00
+
+
+# Fixed phrases with a specific meaning.
+[classificationPhrase->is-a->phrase]
+
+
+# "What do dogs do?" asks for any action.
+[action->is-a->LinkType]
+[chases->is-a->action]
+[eats->is-a->action]
+
+# located at a location ([fido->located->doghouse]). "Where is Fido?" asks located.?.
+[located->is-a->LinkType]
+[location->is-a->Unknown]
+# outside": located at a location, rather than an attribute "outside"). ModuleInterpret.Fit.
+[expectsTarget->is-a->LinkType]
+[located->expectsTarget->location]
+# means [w:mouse->hasPlural->w:mice] (use vs. mention; ModuleInterpret.Mentioned).
+[expectsSource->is-a->LinkType]
+[hasInflection->expectsSource->word]
+[hasInflection->expectsTarget->word]
+# expects a word, as an inflection link does), which comes to mean the thing named (ModuleInterpret.Name).
+[namedAs->is-a->LinkType]
+[namedAs->expectsTarget->word]
+[namingWord->is-a->wordType]
+[namingWord->hasProperty->closedClass]
+# thing's events sequence as was.located (UKS.History.cs, as in UKSWeb Lab 4).
+[location->hasProperty->isExclusive]
+[location->hasProperty->recordsHistory]
+[yard->is-a->location]
+[house->is-a->location]
+[doghouse->is-a->location]
+[kitchen->is-a->location]
+[inside->is-a->location]
+[outside->is-a->location]
+[preposition->is-a->wordType]
+[preposition->hasProperty->closedClass]
+# so "Where is Fido?" (located.?) finds them too.
+[table->is-a->location]
+[bed->is-a->location]
+# "Fido plays fetch outside." (UKSWeb Lab 4: [[Fido->plays->fetch]->located->outside])
+[plays->is-a->action]
+# "Fido is outside." A locative adverb names the location itself.
+[locativeAdverb->is-a->wordType]
+# A small fixed set; "Fido is hungry." must not learn "hungry" as a place.
+[locativeAdverb->hasProperty->closedClass]
+# "Fido went outside." A motion verb takes where the subject went (not an object).
+[motionVerb->is-a->verb]
+[goes->is-a->action]
+# its plain form (did go = went, was.goes).
+[lendsInflection->is-a->Property]
+[doAuxiliary->hasProperty->lendsInflection]
+# "Where has Fido gone?" The perfect (has + past participle) is read as the past for now.
+[perfectAuxiliary->is-a->auxiliary]
+[pastParticiple->is-a->inflection]
+[pastParticiple->addsMeaning->was]
+[hasPastParticiple->is-a->hasInflection]
+[hasPastParticiple->marksInflection->pastParticiple]
+[pastParticiple->followsWord->perfectAuxiliary]
+
+# "The cat chased Fido and Rover." links each chase to the other.
+[conjoinedWith->is-a->LinkType]
+[conjoinedWith->hasProperty->isCommutative]
+# "Fido and Rover are dogs."
+[conjunction->is-a->wordType]
+[conjunction->hasProperty->closedClass]
+# "bigger than the cat": no template reads comparisons yet; a known word, so not taken for "then".
+[comparisonWord->is-a->wordType]
+[comparisonWord->hasProperty->closedClass]
+# just before one or start just after one: "Fido is a dog and Fido is hungry" holds two clauses.
+[joinsClauses->is-a->Property]
+# "Fido is cold if Fido is outside."
+[subordinator->is-a->wordType]
+[subordinator->hasProperty->closedClass]
+[subordinator->hasProperty->joinsClauses]
+# "If Fido is outside, Fido is cold."
+[punctuation->is-a->wordType]
+[punctuation->hasProperty->closedClass]
+# not checked yet, so "they" is not here.
+[pronoun->is-a->noun]
+[pronoun->hasProperty->closedClass]
+# Answers to a yes/no question the system asks ("Did you mean "fido"?").
+[replyWord->is-a->wordType]
+[replyWord->hasProperty->closedClass]
+
+
+# Digit words are adjectives, with a more specific quantity class.
+[0->is-a->number]
+
+[1->is-a->number]
+
+[2->is-a->number]
+
+[3->is-a->number]
+
+[4->is-a->number]
+
+[5->is-a->number]
+
+[6->is-a->number]
+
+[7->is-a->number]
+
+[8->is-a->number]
+
+[9->is-a->number]
+
+# a letter of a class, and may follow only a word of a class.
+[precedesWord->is-a->LinkType]
+[precedesWordStartingWith->is-a->LinkType]
+[followsWord->is-a->LinkType]
+[letterClass->is-a->morphology]
+[vowel->is-a->letterClass]
+[consonant->is-a->letterClass]
+[c:A->is-a->vowel]
+[c:E->is-a->vowel]
+[c:I->is-a->vowel]
+[c:O->is-a->vowel]
+[c:U->is-a->vowel]
+[c:B->is-a->consonant]
+[c:C->is-a->consonant]
+[c:D->is-a->consonant]
+[c:F->is-a->consonant]
+[c:G->is-a->consonant]
+[c:H->is-a->consonant]
+[c:J->is-a->consonant]
+[c:K->is-a->consonant]
+[c:L->is-a->consonant]
+[c:M->is-a->consonant]
+[c:N->is-a->consonant]
+[c:P->is-a->consonant]
+[c:Q->is-a->consonant]
+[c:R->is-a->consonant]
+[c:S->is-a->consonant]
+[c:T->is-a->consonant]
+[c:V->is-a->consonant]
+[c:W->is-a->consonant]
+[c:X->is-a->consonant]
+[c:Y->is-a->consonant]
+[c:Z->is-a->consonant]
+[presentParticiple->followsWord->copula]
+# "the black dog". precedesWordStartingWith is about the adjacent word: "a black dog", "an old dog".
+[adjective->hasProperty->isModifier]
+[numberWord->precedesWord->noun]
+# common noun), and an inflection that implies a class: only a count noun has a plural ("horses").
+[impliesClass->is-a->LinkType]
+[plural->impliesClass->countNoun]
+# "a dog has", "dogs have".
+[singular->is-a->inflection]
+[agreesInNumber->is-a->Property]
+[verb->hasProperty->agreesInNumber]
+
+# Closed word classes: a fixed set of function words. A new word is never learned into one.
+[closedClass->is-a->Property]
+[article->hasProperty->closedClass]
+[auxiliary->hasProperty->closedClass]
+[negationWord->hasProperty->closedClass]
+[questionWord->hasProperty->closedClass]
+
+# (Lent) adds each to the type of the relationship the reading means, negation last.
+[modifiesRelationship->is-a->LinkType]
+[negationWord->modifiesRelationship->not]
+[negativeDeterminer->is-a->wordType]
+[negativeDeterminer->hasProperty->closedClass]
+[negativeDeterminer->modifiesRelationship->not]
+[modalAuxiliary->is-a->frontingAuxiliary]
+# "Fido was in the yard" is was.located.!, "Fido was a dog" was.is-a.!.
+[copula->hasProperty->lendsInflection]
+# "Fido goes to the yard": "to" and a place say where something goes.
+[directionWord->is-a->wordType]
+[directionWord->hasProperty->closedClass]
+# remembered value (the head of the subject's events sequence), by order, not by time.
+[timeAdverb->is-a->wordType]
+[timeAdverb->hasProperty->closedClass]
+# the group of bowls owned by Fido).
+[possessiveMarker->is-a->wordType]
+[possessiveMarker->hasProperty->closedClass]
+# unless a reading of the sentence needs is or has ("Fido's outside", "Fido's gone").
+[boundForm->is-a->wordType]
+[boundForm->hasProperty->closedClass]
+[boundForm->hasProperty->isBound]
+[owned-by->is-a->LinkType]
+# Stored the other way round (the UKS writes an inverse type's links reversed): [fido->owns->collar0].
+[owns->is-a->LinkType]
+[owned-by->inverseOf->owns]
+# Feet: an irregular plural; a dog's feet are a part of it ("the dogs' feet": has, not owns).
+[dog->has.4->foot]
+[cat->has.4->foot]
+
+# Classes for concepts the vocabulary names (otherwise they land under Unknown).
+[agreesWithPlural->is-a->Property]
+[agreesWithSingular->is-a->Property]
+[describesReferent->is-a->Property]
+[isDefinite->is-a->Property]
+[isModifier->is-a->Property]
+[lacksDeterminer->is-a->Property]
+[lendsMeaning->is-a->Property]
+[namesReferent->is-a->Property]
+[needsDeterminer->is-a->Property]
+[standsBare->is-a->Property]
+[animal->is-a->Object]
+[ball->is-a->Object]
+[dinner->is-a->Object]
+[bodyPart->is-a->Object]
+[foot->is-a->bodyPart]
+[location->is-a->Object]
+# What only language uses: function words' meanings, the query words', yes and no.
+[to->is-a->functionMeaning]
+[do->is-a->functionMeaning]
+[comma->is-a->functionMeaning]
+[pronounAntecedent->is-a->functionMeaning]
+[what->is-a->queryMeaning]
+[where->is-a->queryMeaning]
+[who->is-a->queryMeaning]
+[when->is-a->queryMeaning]
+[howMany->is-a->queryMeaning]
+[affirmative->is-a->answerMeaning]
+[negative->is-a->answerMeaning]
+# Members of a group: a is any member, the a specific one.
+[groupRelationship->is-a->Abstract]
+[a->is-a->groupRelationship]
+[the->is-a->groupRelationship]
+[spatialRelationship->is-a->Abstract]
+[behind->is-a->spatialRelationship]
+[near->is-a->spatialRelationship]
+[on->is-a->spatialRelationship]
+[under->is-a->spatialRelationship]
+[condition->is-a->Abstract]
+[hungry->is-a->condition]
+[wet->is-a->condition]
+[size->is-a->Abstract]
+# What modifies a relationship type (chases.can.not, located.should): modals.
+[linkTypeModifier->is-a->LinkType]
+# Modality says whether it can, might, should or will hold (a plain question doesn't take it as
+# holding); aspect how it holds (ongoing: "is chasing").
+[modality->is-a->linkTypeModifier]
+[aspect->is-a->linkTypeModifier]
+[can->is-a->modality]
+[might->is-a->modality]
+[should->is-a->modality]
+[will->is-a->modality]
+[ongoing->is-a->aspect]
+
+# The interpreter's link types, by kind (one parent each).
+[languageLink->is-a->LinkType]
+[recognitionStage->is-a->languageElement]
+[recognitionLink->is-a->languageLink]
+[wordLink->is-a->languageLink]
+[spelled->is-a->wordLink]
+[means->is-a->wordLink]
+[standsFor->is-a->wordLink]
+[inLanguage->is-a->wordLink]
+[writtenAs->is-a->wordLink]
+[hasInflection->is-a->wordLink]
+[morphologyLink->is-a->languageLink]
+[marksInflection->is-a->morphologyLink]
+[addsMeaning->is-a->morphologyLink]
+[addsWord->is-a->morphologyLink]
+[inflects->is-a->morphologyLink]
+[lacksInflection->is-a->morphologyLink]
+[derives->is-a->morphologyLink]
+[impliesClass->is-a->morphologyLink]
+[formEnding->is-a->morphologyLink]
+[baseEnding->is-a->morphologyLink]
+[formsInflection->is-a->morphologyLink]
+[readsBackward->is-a->morphologyLink]
+[grammarLink->is-a->languageLink]
+[hasWords->is-a->grammarLink]
+[actsOn->is-a->grammarLink]
+[precedesWord->is-a->grammarLink]
+[precedesWordStartingWith->is-a->grammarLink]
+[followsWord->is-a->grammarLink]
+[modifiesRelationship->is-a->grammarLink]
+[expectsSource->is-a->grammarLink]
+[expectsTarget->is-a->grammarLink]
+# What sentences mean beyond a fact: rules, conjunctions, assumptions, names, descriptions.
+[meaningLink->is-a->languageLink]
+[conditionalOn->is-a->meaningLink]
+[conjoinedWith->is-a->meaningLink]
+[assuming->is-a->meaningLink]
+[namedAs->is-a->meaningLink]
+[referentDescriptor->is-a->meaningLink]
+# While a sentence is read (removed once it is: ModuleInterpret.ForgetReading).
+[readingLink->is-a->languageLink]
+[hasCharacters->is-a->readingLink]
+[inflectedAs->is-a->readingLink]
+[alternativeValue->is-a->readingLink]
+[matchesTemplate->is-a->readingLink]
+[fills->is-a->readingLink]
+[inMatch->is-a->readingLink]
+# Where a kept fact came from.
+[provenanceLink->is-a->languageLink]
+[readBy->is-a->provenanceLink]
+[readFrom->is-a->provenanceLink]
+[statedBy->is-a->provenanceLink]
+[guessedWord->is-a->provenanceLink]
+
+# Words of these classes belong to no one language (ModuleInterpret.Languages): names, digits, punctuation.
+[isSharedAcrossLanguages->is-a->Property]
+[properNoun->hasProperty->isSharedAcrossLanguages]
+[numberWord->hasProperty->isSharedAcrossLanguages]
+[punctuation->hasProperty->isSharedAcrossLanguages]
+
+# ---------------------------------------------------------------------------------------------------
+# French words (a demonstration vocabulary). Everything above is BasicWords.txt without its words: the
+# grammar's classes and properties and the demonstration concepts and facts, which no language owns. A
+# French word means the same concept an English one does (wf:chien means dog), so knowledge is shared. French
+# words are labeled wf: (w:a and wf:a share a spelling and nothing else); names, digits and the comma are shared.
+# Only masculine adjectives so far (no agreement: "noire" is not read), and no elision (l', n').
+
+# Gender: an article agrees with its noun's gender and number.
+[grammaticalGender->is-a->wordType]
+[masculineGender->is-a->grammaticalGender]
+[feminineGender->is-a->grammaticalGender]
+
+# Articles. "le"/"la" before a singular common noun of their gender, "les" before a plural; "un"/"une"
+# and "des" likewise. precedesWord is about the next word that is not a modifier ("le chien noir").
+[wf:le->is-a->article]
+[wf:le->means->the]
+[wf:le->hasProperty->isDefinite]
+[wf:le->precedesWord->commonNoun]
+[wf:le->precedesWord->masculineGender]
+[wf:le->precedesWord->singular]
+[wf:le->spelled->^l e]
+[wf:la->is-a->article]
+[wf:la->means->the]
+[wf:la->hasProperty->isDefinite]
+[wf:la->precedesWord->commonNoun]
+[wf:la->precedesWord->feminineGender]
+[wf:la->precedesWord->singular]
+[wf:la->spelled->^l a]
+[wf:les->is-a->article]
+[wf:les->means->the]
+[wf:les->hasProperty->isDefinite]
+[wf:les->precedesWord->commonNoun]
+[wf:les->precedesWord->plural]
+[wf:les->spelled->^l e s]
+[wf:un->is-a->article]
+[wf:un->means->a]
+[wf:un->precedesWord->countNoun]
+[wf:un->precedesWord->masculineGender]
+[wf:un->precedesWord->singular]
+[wf:un->spelled->^u n]
+[wf:une->is-a->article]
+[wf:une->means->a]
+[wf:une->precedesWord->countNoun]
+[wf:une->precedesWord->feminineGender]
+[wf:une->precedesWord->singular]
+[wf:une->spelled->^u n e]
+[wf:des->is-a->article]
+[wf:des->means->a]
+[wf:des->precedesWord->countNoun]
+[wf:des->precedesWord->plural]
+[wf:des->spelled->^d e s]
+
+# Nouns. Regular plurals come from InflectionsFR.txt (chiens, animaux); none is stored.
+[w:fido->is-a->properNoun]
+[w:fido->means->fido]
+[w:fido->spelled->^f i d o]
+[wf:chien->is-a->countNoun]
+[wf:chien->is-a->masculineGender]
+[wf:chien->means->dog]
+[wf:chien->spelled->^c h i e n]
+[wf:chat->is-a->countNoun]
+[wf:chat->is-a->masculineGender]
+[wf:chat->means->cat]
+[wf:chat->spelled->^c h a t]
+[wf:animal->is-a->countNoun]
+[wf:animal->is-a->masculineGender]
+[wf:animal->means->animal]
+[wf:animal->spelled->^a n i m a l]
+[wf:oiseau->is-a->countNoun]
+[wf:oiseau->is-a->masculineGender]
+[wf:oiseau->means->bird]
+[wf:oiseau->spelled->^o i s e a u]
+[bird->is-a->animal]
+[wf:jardin->is-a->countNoun]
+[wf:jardin->is-a->masculineGender]
+[wf:jardin->means->yard]
+[wf:jardin->spelled->^j a r d i n]
+[wf:maison->is-a->countNoun]
+[wf:maison->is-a->feminineGender]
+[wf:maison->means->house]
+[wf:maison->spelled->^m a i s o n]
+[wf:cuisine->is-a->countNoun]
+[wf:cuisine->is-a->feminineGender]
+[wf:cuisine->means->kitchen]
+[wf:cuisine->spelled->^c u i s i n e]
+[wf:queue->is-a->countNoun]
+[wf:queue->is-a->feminineGender]
+[wf:queue->means->tail]
+[wf:queue->spelled->^q u e u e]
+[wf:patte->is-a->countNoun]
+[wf:patte->is-a->feminineGender]
+[wf:patte->means->leg]
+[wf:patte->spelled->^p a t t e]
+
+# Adjectives (masculine forms).
+[wf:noir->is-a->adjective]
+[wf:noir->means->black]
+[wf:noir->spelled->^n o i r]
+[wf:brun->is-a->adjective]
+[wf:brun->means->brown]
+[wf:brun->spelled->^b r u n]
+[wf:vert->is-a->adjective]
+[wf:vert->means->green]
+[wf:vert->spelled->^v e r t]
+[wf:petit->is-a->adjective]
+[wf:petit->means->small]
+[wf:petit->spelled->^p e t i t]
+[wf:grand->is-a->adjective]
+[wf:grand->means->large]
+[wf:grand->spelled->^g r a n d]
+[wf:mouillé->is-a->adjective]
+[wf:mouillé->means->wet]
+[wf:mouillé->spelled->^m o u i l l é]
+[wf:affamé->is-a->adjective]
+[wf:affamé->means->hungry]
+[wf:affamé->spelled->^a f f a m é]
+
+# Verbs: the third person singular is the base word (as in BasicWords: w:is, w:has); the plural agrees.
+[wf:est->is-a->copula]
+[wf:est->means->is.!]
+[wf:est->spelled->^e s t]
+[wf:sont->is-a->wordForm]
+[wf:est->hasPlural->wf:sont]
+[wf:sont->spelled->^s o n t]
+[wf:était->is-a->wordForm]
+[wf:étaient->is-a->wordForm]
+[wf:est->hasPastTense->wf:était]
+[wf:est->hasPastTense->wf:étaient]
+[wf:était->spelled->^é t a i t]
+[wf:étaient->spelled->^é t a i e n t]
+[wf:était->hasProperty->agreesWithSingular]
+[wf:étaient->hasProperty->agreesWithPlural]
+[wf:a->is-a->possessionVerb]
+[wf:a->means->has.!]
+[wf:a->spelled->^a]
+[wf:ont->is-a->wordForm]
+[wf:a->hasPlural->wf:ont]
+[wf:ont->spelled->^o n t]
+[wf:chasse->is-a->actionVerb]
+[wf:chasse->means->chases.!]
+[wf:chasse->spelled->^c h a s s e]
+[wf:chassent->is-a->wordForm]
+[wf:chasse->hasPlural->wf:chassent]
+[wf:chassent->spelled->^c h a s s e n t]
+
+# Where things are.
+[wf:dans->is-a->preposition]
+[wf:dans->means->located.!]
+[wf:dans->spelled->^d a n s]
+[wf:sous->is-a->preposition]
+[wf:sous->means->located.under.!]
+[wf:sous->spelled->^s o u s]
+[located.under->is-a->located]
+[wf:dehors->is-a->locativeAdverb]
+[wf:dehors->means->outside]
+[wf:dehors->spelled->^d e h o r s]
+[wf:dedans->is-a->locativeAdverb]
+[wf:dedans->means->inside]
+[wf:dedans->spelled->^d e d a n s]
+
+# Questions: "Où est Fido ?"; "Est-ce que Fido est noir ?" ("est-ce que" only marks a question).
+[wf:où->is-a->questionWord]
+[wf:où->means->where]
+[wf:où->spelled->^o ù]
+[wf:est-ce->is-a->phraseWord]
+[wf:est-ce->spelled->^e s t - c e]
+[wf:que->is-a->phraseWord]
+[wf:que->spelled->^q u e]
+
+# Joining clauses: "Fido est noir et Rover est brun", "Fido est mouillé si Fido est dehors".
+[wf:et->is-a->conjunction]
+[wf:et->hasProperty->joinsClauses]
+[wf:et->spelled->^e t]
+[wf:si->is-a->subordinator]
+[wf:si->spelled->^s i]
+[w:comma->is-a->punctuation]
+[w:comma->means->comma]
+[w:comma->hasProperty->joinsClauses]
+
+# Answers to "Vouliez-vous dire ... ?" (Did you mean ...?).
+[wf:oui->is-a->replyWord]
+[wf:oui->means->affirmative]
+[wf:oui->spelled->^o u i]
+[wf:non->is-a->replyWord]
+[wf:non->means->negative]
+[wf:non->spelled->^n o n]
+
+# Numbers: digits are number words; a number other than 1 comes before a plural.
+[w:0->is-a->numberWord]
+[w:0->means->0]
+[w:0->spelled->^0]
+[w:0->precedesWord->plural]
+[w:1->is-a->numberWord]
+[w:1->means->1]
+[w:1->spelled->^1]
+[w:2->is-a->numberWord]
+[w:2->means->2]
+[w:2->spelled->^2]
+[w:2->precedesWord->plural]
+[w:3->is-a->numberWord]
+[w:3->means->3]
+[w:3->spelled->^3]
+[w:3->precedesWord->plural]
+[w:4->is-a->numberWord]
+[w:4->means->4]
+[w:4->spelled->^4]
+[w:4->precedesWord->plural]
+[w:5->is-a->numberWord]
+[w:5->means->5]
+[w:5->spelled->^5]
+[w:5->precedesWord->plural]
+[w:6->is-a->numberWord]
+[w:6->means->6]
+[w:6->spelled->^6]
+[w:6->precedesWord->plural]
+[w:7->is-a->numberWord]
+[w:7->means->7]
+[w:7->spelled->^7]
+[w:7->precedesWord->plural]
+[w:8->is-a->numberWord]
+[w:8->means->8]
+[w:8->spelled->^8]
+[w:8->precedesWord->plural]
+[w:9->is-a->numberWord]
+[w:9->means->9]
+[w:9->spelled->^9]
+[w:9->precedesWord->plural]

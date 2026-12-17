@@ -616,6 +616,10 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         mi.Header = "Make Root";
         menu.Items.Add(mi);
         mi = new();
+        mi.Header = "Copy as Text";
+        mi.Click += (_, _) => CopyTreeText(tvi);
+        menu.Items.Add(mi);
+        mi = new();
         mi.Click += Mi_Click;
         mi.Header = "Fire";
         menu.Items.Add(mi);
@@ -922,7 +926,9 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
                 _isTextChangingInternally = false;
             }
         }
-        CommitRoot(comboRoot.Text);
+        // While typing, the text stays as typed: labels match regardless of case, so writing the
+        // matched label back ("No" finds NO) would replace the text and move the caret to the start.
+        CommitRoot(comboRoot.Text, keepTypedText: true);
     }
 
     private void ComboRoot_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -937,7 +943,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         CommitRoot(selectedRoot);
     }
 
-    private void CommitRoot(string root)
+    private void CommitRoot(string root, bool keepTypedText = false)
     {
         ModuleUKS parent = ParentModule as ModuleUKS;
         if (parent is null) return;
@@ -955,15 +961,87 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
             }
             AddRootToHistory(root);
         }
-        _isTextChangingInternally = true;
-        comboRoot.Text = root;
-        _isTextChangingInternally = false;
+        if (!keepTypedText)
+        {
+            _isTextChangingInternally = true;
+            comboRoot.Text = root;
+            _isTextChangingInternally = false;
+        }
         RootBackButton.IsEnabled = _previousRoots.Count > 0;
         parent.SetSavedDlgAttribute("Root", root);
         RequestUpdate();
     }
 
     //using the mouse-wheel while pressing ctrl key changes the font size
+    // Ctrl+A marks the whole tree for copying (the status line says so); Ctrl+C then copies every
+    // visible line, else the selected item and what is open under it. A click ends Ctrl+A. The keys
+    // are taken at the window, so they work with the mouse over the tree without clicking an entry
+    // first; with the keyboard in a text box (the root) they stay that box's, unless the mouse is
+    // over the tree.
+    private bool allSelected;
+
+    private void Dlg_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0 || contextMenuOpen) return;
+        if (!mouseInWindow && !theTreeView.IsKeyboardFocusWithin) return;
+        if (e.Key == Key.A)
+        {
+            SelectAll(true);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.C)
+        {
+            if (allSelected || theTreeView.SelectedItem is not TreeViewItem selected) CopyTreeText(null);
+            else CopyTreeText(selected);
+            e.Handled = true;
+        }
+    }
+
+    private void TheTreeView_PreviewMouseDown(object sender, MouseButtonEventArgs e) => SelectAll(false);
+
+    private void SelectAll(bool select)
+    {
+        if (select == allSelected) return;
+        allSelected = select;
+        SetStatus(select ? "All selected: Ctrl+C copies the tree as text" : mouseInWindow ? "Paused" : "OK");
+    }
+
+    /// <summary>
+    /// Puts the tree's text on the clipboard as shown, one line per item, indented two spaces per
+    /// level: the item given and what is expanded under it, or the whole tree for null. Collapsed
+    /// items' contents (not built yet) are left out.
+    /// </summary>
+    private void CopyTreeText(TreeViewItem from)
+    {
+        var text = new System.Text.StringBuilder();
+        if (from is not null) Append(from, 0);
+        else foreach (object item in theTreeView.Items) if (item is TreeViewItem tvi) Append(tvi, 0);
+        if (text.Length == 0) return;
+        try { Clipboard.SetText(text.ToString()); }
+        catch (System.Runtime.InteropServices.COMException) { return; } // The clipboard is busy: try again.
+        SelectAll(false);
+        SetStatus($"Copied {text.ToString().Split('\n').Length - 1} lines");
+
+        void Append(TreeViewItem item, int depth)
+        {
+            string header = HeaderText(item.Header);
+            if (header == "") return; // A placeholder for an unexpanded item's contents.
+            text.Append(new string(' ', 2 * depth)).AppendLine(header);
+            if (!item.IsExpanded) return;
+            foreach (object child in item.Items)
+                if (child is TreeViewItem tvi) Append(tvi, depth + 1);
+        }
+    }
+
+    private static string HeaderText(object header) => header switch
+    {
+        null => "",
+        string text => text,
+        TextBlock block => block.Text,
+        Panel panel => string.Join(" ", panel.Children.OfType<TextBlock>().Select(block => block.Text).Where(text => text != "")),
+        _ => header.ToString() ?? "",
+    };
+
     private void theTreeView_MouseWheel(object sender, MouseWheelEventArgs e)
     {
         if ((Keyboard.GetKeyStates(Key.LeftCtrl) & KeyStates.Down | Keyboard.GetKeyStates(Key.RightCtrl) & KeyStates.Down) != 0)

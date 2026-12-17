@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UKS;
+using UKS.Agents;
 using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
@@ -97,16 +98,48 @@ public sealed partial class ModuleInterpret
     }
 
     /// <summary>
-    /// The Thought a descriptor picks out, found or (in a statement) made. A descriptor nested in the
-    /// head ("the black dog in the kitchen") adds its description; the outermost decides how it is found.
+    /// One way to read what a descriptor picks out (phase 7c): an existing thing the description fits (a
+    /// query result, weight 1), or none, to be made (the weak default, newReferentReading's weight).
+    /// </summary>
+    private sealed record ReferentReading(Thought? Existing, float Weight);
+
+    /// <summary>
+    /// The Thought a descriptor picks out. Its readings (ReferentReadings) are what a query for the
+    /// description finds and, in a statement, a new one; the strongest is taken, made if it is the new one.
+    /// A descriptor nested in the head ("the black dog in the kitchen") adds its description; the outermost
+    /// decides how it is found.
     /// </summary>
     /// <returns>The referent, or null in a question when nothing fits.</returns>
-    /// <exception cref="UnclearReferentException">Several existing things fit.</exception>
+    /// <exception cref="UnclearReferentException">Several existing things fit equally.</exception>
     private Thought? Referent(Link descriptor, bool question)
     {
         if (Description(descriptor, question, out Thought? kindOf) is not { } described || kindOf is null) return null;
         var constraints = described.Select(part => (Type: Ordinary(part.Type), part.Target)).ToList();
+        bool kind = descriptor.LinkType == theUKS.Labeled("kindDescribedAs");
+        bool isGroup = descriptor.LinkType == theUKS.Labeled("groupDescribedAs");
 
+        List<ReferentReading> readings = ReferentReadings(kindOf, constraints, kind, isGroup, question);
+        if (readings.Count == 0) return null;
+        float strongest = readings.Max(reading => reading.Weight);
+        List<ReferentReading> taken = readings.Where(reading => reading.Weight == strongest).ToList();
+        List<Thought> existing = taken.Select(reading => reading.Existing).OfType<Thought>().ToList();
+        if (existing.Count > 1)
+            throw new UnclearReferentException(isGroup ? Reply("unclearGroupState", ("kindPart", PluralName(kindOf)))
+                : Reply("unclearReferentState", ("kindPart", Name(kindOf)), ("listPart", Joined("orState", existing.Select(Name)))));
+        if (existing.Count == 1) return existing[0];
+        Thought made = theUKS.GetOrAddThought(kind ? "isAnonymousClass" : isGroup ? "isGroup" : "isInstance", "Property");
+        return Described(kindOf, made, constraints);
+    }
+
+    /// <summary>
+    /// The readings of a description: the things a query for it finds (each at weight 1), and in a
+    /// statement a new one at the weight of newReferentReading (BasicWords-like data: weaker than any found
+    /// thing, so it is taken only when nothing is found). The class itself, if it fits, is the one reading
+    /// ("the brown dog" when dogs are brown: nothing to tell apart). A kind is found among the class's
+    /// anonymous classes; one thing or a group among its other descendants.
+    /// </summary>
+    private List<ReferentReading> ReferentReadings(Thought kindOf, List<(Thought Type, Thought Target)> constraints, bool kind, bool isGroup, bool question)
+    {
         bool Satisfies(Thought thought)
         {
             List<Link> attributes = theUKS.GetAttributes(thought).ToList();
@@ -114,27 +147,21 @@ public sealed partial class ModuleInterpret
                 ? StoredDescription(thought, kindOf, constraint.Type, constraint.Target) is not null
                 : attributes.Any(attribute => attribute.LinkType == constraint.Type && attribute.To == constraint.Target));
         }
-        // Nothing to tell apart when the class itself fits ("the brown dog" if dogs are brown); a
-        // referent named with no description ("the dog's") is still one of them.
-        if (constraints.Count > 0 && Satisfies(kindOf)) return kindOf;
+        if (constraints.Count > 0 && Satisfies(kindOf)) return [new ReferentReading(kindOf, 1)];
 
         Thought anonymousClass = theUKS.GetOrAddThought("isAnonymousClass", "Property");
         Thought group = theUKS.GetOrAddThought("isGroup", "Property");
-        if (descriptor.LinkType == theUKS.Labeled("kindDescribedAs"))
-        {
-            Thought? kind = kindOf.Children.FirstOrDefault(child => HasOwnProperty(child, anonymousClass) && Satisfies(child));
-            return kind ?? (question ? null : Described(kindOf, anonymousClass, constraints));
-        }
-
-        bool isGroup = descriptor.LinkType == theUKS.Labeled("groupDescribedAs");
-        var candidates = kindOf.Descendants.Where(thought => thought is not Link && !thought.Children.Any() &&
-            !HasOwnProperty(thought, anonymousClass) && HasOwnProperty(thought, group) == isGroup && Satisfies(thought)).Distinct().ToList();
-        if (candidates.Count > 1)
-            throw new UnclearReferentException(isGroup ? $"I can't tell which {PluralName(kindOf)} you mean."
-                : $"I can't tell which {Name(kindOf)} you mean: {string.Join(" or ", candidates.Select(Name))}.");
-        if (candidates.Count == 1) return candidates[0];
-        return question ? null : Described(kindOf, isGroup ? group : theUKS.GetOrAddThought("isInstance", "Property"), constraints);
+        IEnumerable<Thought> found = kind
+            ? kindOf.Children.Where(child => HasOwnProperty(child, anonymousClass) && Satisfies(child)).Take(1)
+            : kindOf.Descendants.Where(thought => thought is not Link && !thought.Children.Any() &&
+                !HasOwnProperty(thought, anonymousClass) && HasOwnProperty(thought, group) == isGroup && Satisfies(thought)).Distinct();
+        var readings = found.Select(thought => new ReferentReading(thought, 1)).ToList();
+        if (!question) readings.Add(new ReferentReading(null, NewReferentWeight));
+        return readings;
     }
+
+    // How strongly an unknown description is read as something new: the weight of newReferentReading.
+    private float NewReferentWeight => theUKS.Labeled("newReferentReading")?.Weight ?? 0.3f;
 
     // A description type the UKS stores the other way round (owned-by: [fido->owns->collar0]).
     private static bool IsInverted(Thought type) => type.GetTargetOfFirstLinkOfType("inverseOf") is not null;
@@ -268,7 +295,7 @@ public sealed partial class ModuleInterpret
         Thought? articleChoice = theUKS.Labeled(isGroup || HasOwnProperty(concept, theUKS.GetOrAddThought("isInstance", "Property")) ? "the" : "a");
         Thought? Slot(Thought phrase) => phrase.LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To;
         // Phrases with an article first: "the black dog", "a black dog", before "black dog".
-        var phrases = phraseClass.Children.Where(phrase => phrase.HasProperty("describesReferent") &&
+        var phrases = phraseClass.Children.Where(InLanguage).Where(phrase => phrase.HasProperty("describesReferent") &&
             phrase.GetTargetOfFirstLinkOfType(hasWords) is SeqElement pattern &&
             (!ContainsItsClass(pattern, phraseClass) || Slot(phrase)?.HasAncestor(phraseClass) == false))
             .OrderBy(phrase => !HasArticleElement((SeqElement)phrase.GetTargetOfFirstLinkOfType(hasWords))).ToList();
@@ -289,8 +316,8 @@ public sealed partial class ModuleInterpret
                 .FirstOrDefault(meaning => ReferenceEquals(meaning.From, slot));
             if (slot is null || description is null) continue;
             {
-                var bindings = new Dictionary<Thought, Thought>(ReferenceEqualityComparer.Instance);
-                if (!Unify(description, new Link(kindOf, fact.LinkType, fact.To), pattern, bindings, isType: false)) continue;
+                if (sentenceStage is null || theUKS.BindMeaning(sentenceStage, phrase, description, new Link(kindOf, fact.LinkType, fact.To))
+                    is not Dictionary<Thought, Thought> bindings) continue;
                 Thought? Bound(Thought value) => bindings.TryGetValue(value, out Thought? bound) ? bound :
                     articleChoice is not null && IsArticleElement(value) ? articleChoice : null;
                 foreach (List<Thought> words in ExpressTemplate(pattern, phrase, Bound, allowChoices))
@@ -299,7 +326,7 @@ public sealed partial class ModuleInterpret
         }
 
         // Last, its class with the article alone ("the dogs": a group named with no description).
-        foreach (Thought phrase in phraseClass.Children.Where(phrase => !phrase.HasProperty("describesReferent") &&
+        foreach (Thought phrase in phraseClass.Children.Where(InLanguage).Where(phrase => !phrase.HasProperty("describesReferent") &&
             phrase.GetTargetOfFirstLinkOfType(hasWords) is SeqElement pattern && HasArticleElement(pattern) &&
             !ContainsItsClass(pattern, phraseClass) && Slot(phrase) is not null))
         {
