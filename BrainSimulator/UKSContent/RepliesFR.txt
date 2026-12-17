@@ -27,6 +27,8 @@ nameInUseState|Je connais déjà {namePart} ; je ne peux pas encore faire de deu
 cannotNameState|Je ne peux nommer qu'une chose que je connais par une description, comme « le chien noir ».
 kindNameInUseState|Je connais déjà un {namePart}.
 becauseState|{resultPart}, parce que {conditionPart}.
+reasonState|Parce que {conditionPart}.
+noReasonState|{resultPart}, mais je ne sais pas pourquoi.
 ruleState|{resultPart} si {conditionPart}
 butState|{rulePart}, mais {factPart}.
 notKnownWhetherState|je ne sais pas si {clausePart}

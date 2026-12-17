@@ -19,19 +19,19 @@
 # Loaded after BasicWords.txt, which defines the letters, vowel/consonant and the inflections
 # plural, pastTense, pastParticiple, presentParticiple.
 
-[inflectionRule->is-a->languageElement]
+[inflectionRule->is-a->morphology]
 [formsInflection->is-a->LinkType]
 [baseEnding->is-a->LinkType]
 [formEnding->is-a->LinkType]
 [inflects->is-a->LinkType]
 [lacksInflection->is-a->LinkType]
-[letterRole->is-a->languageElement]
+[letterRole->is-a->morphology]
 [letterRole->hasProperty->isWildcard]
 [letterRole1->is-a->letterRole]
 [letterRole2->is-a->letterRole]
 [letterRole3->is-a->letterRole]
 [readsBackward->is-a->LinkType]
-[backwardPreference->is-a->languageElement]
+[backwardPreference->is-a->morphology]
 [backwardPreference->hasProperty->isExclusive]
 [preferred->is-a->backwardPreference]
 [avoided->is-a->backwardPreference]
@@ -294,7 +294,6 @@
 # spelling (ModuleInflect.Contraction). Exceptions are stored with the words (BasicWords.txt:
 # can't, cannot, won't).
 [addsWord->is-a->LinkType]
-[contraction->is-a->inflection]
 [negativeContraction->is-a->contraction]
 [negativeContraction->addsWord->w:not]
 [negativeContraction->inflects->auxiliary]

@@ -37,6 +37,7 @@ const DEFAULT_LAYOUT = { leftWidth: 0.30, left: [['experiment', 0.36], ['actions
 const STORE_VERSION = 2;  // 2: layouts saved with the graph's overlay renderer are dropped
 
 const ICON_MAX = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/></svg>';
+const ICON_CLOSE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
 const ICON_RESTORE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M5.5 5.5V3.8c0-.7.6-1.3 1.3-1.3h5.9c.7 0 1.3.6 1.3 1.3v5.9c0 .7-.6 1.3-1.3 1.3H10.5"/></svg>';
 
 // Returns the Dockview API, or null when the page stays undocked.
@@ -116,17 +117,34 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
     element.className = 'dock-header-actions';
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'dock-maximize';
-    element.append(button);
+    // Close: the panel showing in this group (the Panels menu or Reset layout brings it back).
+    const close = document.createElement('button');
+    close.type = 'button'; close.className = 'dock-maximize dock-close'; close.innerHTML = ICON_CLOSE;
+    element.append(button, close);
     const subscriptions = [];
     return {
       element,
-      init({ api: group, containerApi }) {
+      init({ api: group, group: view, containerApi }) {
         const update = () => {
           const maximized = group.isMaximized();
           button.hidden = group.location.type !== 'grid';
           button.innerHTML = maximized ? ICON_RESTORE : ICON_MAX;
           button.title = maximized ? 'Restore (Esc)' : 'Maximize';
           button.setAttribute('aria-label', button.title);
+          nameClose();
+        };
+        // Its tooltip names the panel showing now (tabs change, and a lab can retitle a panel).
+        const nameClose = () => {
+          const title = view.activePanel?.title;
+          close.title = title ? `Close ${title}` : 'Close';
+          close.setAttribute('aria-label', close.title);
+        };
+        close.addEventListener('pointerenter', nameClose);
+        close.addEventListener('focus', nameClose);
+        close.onclick = event => {
+          event.stopPropagation();
+          if (group.isMaximized()) group.exitMaximized();
+          view.activePanel?.api.close();
         };
         button.onclick = event => { event.stopPropagation(); group.isMaximized() ? group.exitMaximized() : group.maximize(); };
         subscriptions.push(containerApi.onDidMaximizedGroupChange(update), group.onDidLocationChange(update));

@@ -127,14 +127,14 @@
 [ongoingActionQueryTemplate->hasWords->^??.copula ??.nounPhrase.subjectRole ??.actionVerb.presentParticiple ??.nounPhrase.complementRole]
 [ongoingActionQueryTemplate->means->[??.nounPhrase.subjectRole->??.actionVerb.presentParticiple->??.nounPhrase.complementRole]]
 [ongoingActionQueryTemplate->hasProperty->asksQuestion]
-# "Does Fido chase cats?" (chases.?)
+# "Does Fido chase cats?" (chases.?) / "Can Fido chase cats?" (a modal modifies the type: chases.can.?)
 [actionQueryTemplate->is-a->template]
-[actionQueryTemplate->hasWords->^??.doAuxiliary ??.nounPhrase.subjectRole ??.actionVerb ??.nounPhrase.complementRole]
+[actionQueryTemplate->hasWords->^??.frontingAuxiliary ??.nounPhrase.subjectRole ??.actionVerb ??.nounPhrase.complementRole]
 [actionQueryTemplate->means->[??.nounPhrase.subjectRole->??.actionVerb->??.nounPhrase.complementRole]]
 [actionQueryTemplate->hasProperty->asksQuestion]
-# "What do dogs do?" asks for every relationship whose type is an action.
+# "What do dogs do?" / "What can Fido do?" asks for every relationship whose type is an action.
 [wildcardActionQueryTemplate->is-a->template]
-[wildcardActionQueryTemplate->hasWords->^w:what ??.doAuxiliary ??.nounPhrase w:does]
+[wildcardActionQueryTemplate->hasWords->^w:what ??.frontingAuxiliary ??.nounPhrase w:does]
 [wildcardActionQueryTemplate->means->[??.nounPhrase->action.?->??]]
 # "Where is Fido?" asks where it is located.
 [whereQueryTemplate->is-a->template]
@@ -143,11 +143,11 @@
 # "Where does Fido play fetch?" asks where the event is located. In a question the
 # action is looked up, not stated.
 [whereEventQueryTemplate->is-a->template]
-[whereEventQueryTemplate->hasWords->^w:where ??.doAuxiliary ??.nounPhrase.subjectRole ??.actionVerb ??.nounPhrase.complementRole]
+[whereEventQueryTemplate->hasWords->^w:where ??.frontingAuxiliary ??.nounPhrase.subjectRole ??.actionVerb ??.nounPhrase.complementRole]
 [whereEventQueryTemplate->means->[[??.nounPhrase.subjectRole->??.actionVerb->??.nounPhrase.complementRole]->located.?->??]]
 # "Where did Fido go?" (did lends the past: was.goes.?) / "Where has Fido gone?"
 [whereMotionQueryTemplate->is-a->template]
-[whereMotionQueryTemplate->hasWords->^w:where ??.doAuxiliary ??.nounPhrase ??.motionVerb]
+[whereMotionQueryTemplate->hasWords->^w:where ??.frontingAuxiliary ??.nounPhrase ??.motionVerb]
 [whereMotionQueryTemplate->means->[??.nounPhrase->??.motionVerb->??]]
 [whereMotionQueryTemplate->hasProperty->asksQuestion]
 [wherePerfectMotionQueryTemplate->is-a->template]
@@ -156,7 +156,7 @@
 [wherePerfectMotionQueryTemplate->hasProperty->asksQuestion]
 # "Did Fido go outside?" / "Has Fido gone outside?"
 [motionQueryTemplate->is-a->template]
-[motionQueryTemplate->hasWords->^??.doAuxiliary ??.nounPhrase.subjectRole ??.motionVerb ??.locativeAdverb]
+[motionQueryTemplate->hasWords->^??.frontingAuxiliary ??.nounPhrase.subjectRole ??.motionVerb ??.locativeAdverb]
 [motionQueryTemplate->means->[??.nounPhrase.subjectRole->??.motionVerb->??.locativeAdverb]]
 [motionQueryTemplate->hasProperty->asksQuestion]
 [perfectMotionQueryTemplate->is-a->template]
@@ -171,8 +171,9 @@
 [bareClassificationQueryTemplate->hasWords->^??.copula ??.noun.subjectRole ??.noun.complementRole]
 [bareClassificationQueryTemplate->means->[??.noun.subjectRole->is-a.?->??.noun.complementRole]]
 [bareClassificationQueryTemplate->hasProperty->lacksDeterminer]
+# "What is black?" / "Who is black?"
 [wildcardAttributeQueryTemplate->is-a->template]
-[wildcardAttributeQueryTemplate->hasWords->^w:what ??.copula ??.adjective]
+[wildcardAttributeQueryTemplate->hasWords->^??.thingQuestionWord ??.copula ??.adjective]
 [wildcardAttributeQueryTemplate->means->[??->is.?->??.adjective]]
 # "What is Fido?" A bare ?? operand is the open query variable, not a template element.
 [wildcardClassificationQueryTemplate->is-a->template]
@@ -196,10 +197,10 @@
 [wildcardClassificationPhraseQueryTemplate->means->[??.noun->is-a.?->??]]
 # "What does Fido have?" / "Do dogs have tails?"
 [wildcardPossessionQueryTemplate->is-a->template]
-[wildcardPossessionQueryTemplate->hasWords->^w:what ??.doAuxiliary ??.nounPhrase ??.possessionVerb]
+[wildcardPossessionQueryTemplate->hasWords->^w:what ??.frontingAuxiliary ??.nounPhrase ??.possessionVerb]
 [wildcardPossessionQueryTemplate->means->[??.nounPhrase->has.?->??]]
 [possessionQueryTemplate->is-a->template]
-[possessionQueryTemplate->hasWords->^??.doAuxiliary ??.nounPhrase.subjectRole ??.possessionVerb ??.nounPhrase.complementRole]
+[possessionQueryTemplate->hasWords->^??.frontingAuxiliary ??.nounPhrase.subjectRole ??.possessionVerb ??.nounPhrase.complementRole]
 [possessionQueryTemplate->means->[??.nounPhrase.subjectRole->has.?->??.nounPhrase.complementRole]]
 # "Is Fido not black?" / "Are dogs not cats?" match only an explicit negative relationship.
 [negativeAttributeQueryTemplate->is-a->template]
@@ -208,6 +209,79 @@
 [negativeClassificationQueryTemplate->is-a->template]
 [negativeClassificationQueryTemplate->hasWords->^??.copula ??.nounPhrase.subjectRole ??.negationWord ??.nounPhrase.complementRole]
 [negativeClassificationQueryTemplate->means->[??.nounPhrase.subjectRole->is-a.not.?->??.nounPhrase.complementRole]]
+
+# Who or what as the subject: the bare ?? is what is asked. The relationship comes from the
+# words, as in the statements ("Who was in the yard?" was.located.?), except where it is fixed.
+# "Who chases cats?" / "What chased the cat?" / "Who is chasing the cat?" (is chasing: auxiliaryVerb)
+[subjectActionQueryTemplate->is-a->template]
+[subjectActionQueryTemplate->hasWords->^??.thingQuestionWord ??.actionVerb ??.nounPhrase]
+[subjectActionQueryTemplate->means->[??->??.actionVerb->??.nounPhrase]]
+[subjectActionQueryTemplate->hasProperty->asksQuestion]
+# "Who is in the yard?" / "What is under the table?"
+[subjectLocativeQueryTemplate->is-a->template]
+[subjectLocativeQueryTemplate->hasWords->^??.thingQuestionWord ??.copula ??.preposition ??.nounPhrase]
+[subjectLocativeQueryTemplate->means->[??->??.preposition->??.nounPhrase]]
+[subjectLocativeQueryTemplate->hasProperty->asksQuestion]
+# "Who is outside?"
+[subjectLocativeAdverbQueryTemplate->is-a->template]
+[subjectLocativeAdverbQueryTemplate->hasWords->^??.thingQuestionWord ??.copula ??.locativeAdverb]
+[subjectLocativeAdverbQueryTemplate->means->[??->located.?->??.locativeAdverb]]
+# "Who has a ball?"
+[subjectPossessionQueryTemplate->is-a->template]
+[subjectPossessionQueryTemplate->hasWords->^??.thingQuestionWord ??.possessionVerb ??.nounPhrase]
+[subjectPossessionQueryTemplate->means->[??->??.possessionVerb->??.nounPhrase]]
+[subjectPossessionQueryTemplate->hasProperty->asksQuestion]
+# "Who went outside?"
+[subjectMotionQueryTemplate->is-a->template]
+[subjectMotionQueryTemplate->hasWords->^??.thingQuestionWord ??.motionVerb ??.locativeAdverb]
+[subjectMotionQueryTemplate->means->[??->??.motionVerb->??.locativeAdverb]]
+[subjectMotionQueryTemplate->hasProperty->asksQuestion]
+# Who or what as the object: "What does Fido chase?" / "Who can Fido chase?"
+[objectActionQueryTemplate->is-a->template]
+[objectActionQueryTemplate->hasWords->^??.thingQuestionWord ??.frontingAuxiliary ??.nounPhrase ??.actionVerb]
+[objectActionQueryTemplate->means->[??.nounPhrase->??.actionVerb->??]]
+[objectActionQueryTemplate->hasProperty->asksQuestion]
+# "What is Fido chasing?" (chases.ongoing.?)
+[objectOngoingActionQueryTemplate->is-a->template]
+[objectOngoingActionQueryTemplate->hasWords->^??.thingQuestionWord ??.copula ??.nounPhrase ??.actionVerb.presentParticiple]
+[objectOngoingActionQueryTemplate->means->[??.nounPhrase->??.actionVerb.presentParticiple->??]]
+[objectOngoingActionQueryTemplate->hasProperty->asksQuestion]
+# "Where is Fido going?" (goes.ongoing.?) / "Where is Fido chasing the cat?"
+[whereOngoingMotionQueryTemplate->is-a->template]
+[whereOngoingMotionQueryTemplate->hasWords->^w:where ??.copula ??.nounPhrase ??.motionVerb.presentParticiple]
+[whereOngoingMotionQueryTemplate->means->[??.nounPhrase->??.motionVerb.presentParticiple->??]]
+[whereOngoingMotionQueryTemplate->hasProperty->asksQuestion]
+[whereOngoingEventQueryTemplate->is-a->template]
+[whereOngoingEventQueryTemplate->hasWords->^w:where ??.copula ??.nounPhrase.subjectRole ??.actionVerb.presentParticiple ??.nounPhrase.complementRole]
+[whereOngoingEventQueryTemplate->means->[[??.nounPhrase.subjectRole->??.actionVerb.presentParticiple->??.nounPhrase.complementRole]->located.?->??]]
+# A modal before "be" (the copula's plain form) asks what can, should or will be: "Can Fido be
+# wet?" (is.can.?), "Will Fido be in the yard?" (located.will.?). The modal modifies the type.
+[modalAttributeQueryTemplate->is-a->template]
+[modalAttributeQueryTemplate->hasWords->^??.modalAuxiliary ??.nounPhrase w:be ??.adjective]
+[modalAttributeQueryTemplate->means->[??.nounPhrase->is.?->??.adjective]]
+[modalLocativeQueryTemplate->is-a->template]
+[modalLocativeQueryTemplate->hasWords->^??.modalAuxiliary ??.nounPhrase.subjectRole w:be ??.preposition ??.nounPhrase.complementRole]
+[modalLocativeQueryTemplate->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.complementRole]]
+[modalLocativeQueryTemplate->hasProperty->asksQuestion]
+[modalLocativeAdverbQueryTemplate->is-a->template]
+[modalLocativeAdverbQueryTemplate->hasWords->^??.modalAuxiliary ??.nounPhrase w:be ??.locativeAdverb]
+[modalLocativeAdverbQueryTemplate->means->[??.nounPhrase->located.?->??.locativeAdverb]]
+[modalClassificationQueryTemplate->is-a->template]
+[modalClassificationQueryTemplate->hasWords->^??.modalAuxiliary ??.nounPhrase.subjectRole w:be ??.nounPhrase.complementRole]
+[modalClassificationQueryTemplate->means->[??.nounPhrase.subjectRole->is-a.?->??.nounPhrase.complementRole]]
+# "Why is Fido wet?" means the yes/no question after "why" (a question clause: why joins clauses,
+# BasicWords); asksReason answers with the reason a rule gives (Explanation: ReasonFor).
+[asksReason->is-a->Property]
+[reasonRole->is-a->templateRole]
+[whyQueryTemplate->is-a->template]
+[whyQueryTemplate->hasWords->^w:why ??.questionClause.reasonRole]
+[whyQueryTemplate->means->??.questionClause.reasonRole]
+[whyQueryTemplate->hasProperty->asksReason]
+# "How many legs does a dog have?" The noun names the class of the answer (askedRole, as in "What
+# color is Fido?"), and the answer says the number the relationship carries ("A dog has 4 legs.").
+[howManyPossessionQueryTemplate->is-a->template]
+[howManyPossessionQueryTemplate->hasWords->^??.quantityQuestionPhrase ??.noun.askedRole ??.frontingAuxiliary ??.nounPhrase.subjectRole ??.possessionVerb]
+[howManyPossessionQueryTemplate->means->[??.nounPhrase.subjectRole->has.?->??.noun.askedRole]]
 
 # "A dog has 4 legs": one template for every number. A number word lends its meaning to the
 # relationship of its reading (Recognition: Lent), so has.! + 4 = has.4.!, the type the UKS
@@ -306,6 +380,12 @@
 [destinationPhrase->is-a->locativeAdverb]
 [destinationPhrase->hasWords->^??.directionWord ??.nounPhrase]
 [destinationPhrase->means->??.nounPhrase]
+# "should be", "can be", "will be" stand where a copula does ("Fido should be outside":
+# located.should.!); the modal modifies the relationship (Lent), "be" is the copula's plain form.
+[modalCopula->is-a->wordPhrase]
+[modalCopula->is-a->copula]
+[modalCopula->hasWords->^??.modalAuxiliary w:be]
+[modalCopula->means->is.!]
 
 # Clauses: a statement template whose meaning is one relationship can also be a clause of a
 # larger sentence, joined by a word that joinsClauses (BasicWords). A ??.clause element takes
@@ -374,5 +454,9 @@
 [possessionQueryTemplate->is-a->questionClause]
 [negativeAttributeQueryTemplate->is-a->questionClause]
 [negativeClassificationQueryTemplate->is-a->questionClause]
+[modalAttributeQueryTemplate->is-a->questionClause]
+[modalLocativeQueryTemplate->is-a->questionClause]
+[modalLocativeAdverbQueryTemplate->is-a->questionClause]
+[modalClassificationQueryTemplate->is-a->questionClause]
 # A comma is read as a word; a text file can't spell it, so its spelling is made here.
 

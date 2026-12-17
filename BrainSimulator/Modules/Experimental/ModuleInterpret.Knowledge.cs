@@ -80,6 +80,37 @@ public sealed partial class ModuleInterpret
         item.AddLink(inLanguage!, language);
     }
 
+    /// <summary>
+    /// The interpreter's categories have one parent each (BasicWords: lexicon, morphology, grammar, replies, working
+    /// memory, ...). A saved network may hold one under the parent an earlier version gave it as well: that parent is
+    /// removed. Each pair is a category and a parent it no longer has.
+    /// </summary>
+    private void PlaceLanguageCategories()
+    {
+        foreach (var (category, formerParent) in new[]
+        {
+            ("word", "languageElement"), ("inflection", "languageElement"), ("inflectionRule", "languageElement"),
+            ("letterRole", "languageElement"), ("backwardPreference", "languageElement"), ("grammaticalGender", "languageElement"),
+            ("languagePattern", "languageElement"), ("template", "languageElement"), ("phrase", "languageElement"),
+            ("templateMatches", "languageElement"), ("templateMatches", "Abstract"), ("newReferentReading", "languageElement"),
+            ("meaningAction", "languageElement"), ("reply", "languageElement"), ("replyState", "Abstract"), ("replyRole", "Abstract"),
+            ("Sentence", "languageElement"), ("p:is_a", "phrase"), ("contraction", "inflection"), ("w:should", "auxiliary"),
+            ("can", "linkTypeModifier"), ("might", "linkTypeModifier"), ("should", "linkTypeModifier"),
+            ("will", "linkTypeModifier"), ("ongoing", "linkTypeModifier"),
+            ("doAuxiliary", "auxiliary"), ("modalAuxiliary", "auxiliary"), ("w:what", "questionWord"), ("w:who", "questionWord"),
+        })
+            if (theUKS.Labeled(category) is Thought thought && thought.Parents.Count > 1) thought.RemoveParent(formerParent);
+        // Code makes some link types under LinkType itself (GetOrAddThought) and the engine its own under recognitionLink;
+        // the stage itself under Abstract. Their places are the language's (BasicWords): languageLink, languageElement.
+        if (theUKS.Labeled("recognitionStage") is Thought stages && stages.Parents.Count > 1) stages.RemoveParent("Abstract");
+        if (theUKS.Labeled("LinkType") is Thought linkType)
+            foreach (string category in new[] { "languageLink", "linkTypeModifier" })
+                foreach (Thought type in theUKS.Labeled(category)?.Descendants.ToList() ?? [])
+                    if (type.Parents.Count > 1 && type.Parents.Contains(linkType)) type.RemoveParent(linkType);
+        if (theUKS.Labeled("recognitionLink") is Thought recognition && recognition.Parents.Count > 1 && theUKS.Labeled("LinkType") is Thought root)
+            recognition.RemoveParent(root);
+    }
+
     // Whether a template, word or reply may be used in the current language: it belongs to none, or to it.
     private bool InLanguage(Thought thing) =>
         inLanguage is null || currentLanguage is null || thing.GetTargetOfFirstLinkOfType(inLanguage) is not Thought language ||
@@ -114,12 +145,10 @@ public sealed partial class ModuleInterpret
 
         hasWords = theUKS.GetOrAddThought("hasWords", "LinkType");
         means = theUKS.GetOrAddThought("means", "LinkType");
-        templateRoot = theUKS.GetOrAddThought("template", "LanguageElement");
-        phraseRoot = theUKS.GetOrAddThought("phrase", "LanguageElement");
         // One selectable class for both fixed phrases and wildcard templates, separate from words.
-        patternRoot = theUKS.GetOrAddThought("languagePattern", "LanguageElement");
-        templateRoot.AddParent(patternRoot);
-        phraseRoot.AddParent(patternRoot);
+        patternRoot = theUKS.GetOrAddThought("languagePattern", "grammar");
+        templateRoot = theUKS.GetOrAddThought("template", patternRoot);
+        phraseRoot = theUKS.GetOrAddThought("phrase", patternRoot);
         clause = theUKS.GetOrAddThought("clause", templateRoot);
         vlu = theUKS.Labeled("VLU");
         templateSequenceSearch = theUKS.GetOrAddThought("InterpretTemplateSearch", theUKS.Labeled("TemplateSequenceSearch"));
@@ -133,8 +162,8 @@ public sealed partial class ModuleInterpret
         // A sentence word fills a template element: the binding a MEANS role is resolved through.
         // GetMeanings records it while confirming that a template covers its run of words.
         fills = theUKS.GetOrAddThought("fills", "LinkType");
-        // Each match of a template is a Thought of its own (Recognition: RecordMatch).
-        matchRoot = theUKS.GetOrAddThought("templateMatches", "LanguageElement");
+        // Each match of a template is a Thought of its own (Recognition: RecordMatch), kept while its sentence is read.
+        theUKS.GetOrAddThought("templateMatches", "workingMemory");
         // Stage 1 of recognition (RECOGNITION.md): each word's spelling is a template, matched between c:sp.
         wordRoot = theUKS.Labeled("word");
         spelled = theUKS.Labeled("spelled");
@@ -232,6 +261,10 @@ public sealed partial class ModuleInterpret
             }
         }
 
+        // Gone: a verb class and word no template used.
+        foreach (string obsolete in new[] { "w:fed", "fed", "ongoingVerb" })
+            theUKS.Labeled(obsolete)?.Delete();
+
         // Move the previous experimental grouping when a saved network is reused.
         foreach (string name in new[] { "nounPhrase", "verbPhrase", "sentenceTemplate" })
             theUKS.Labeled(name)?.RemoveParent("phrase");
@@ -254,14 +287,14 @@ public sealed partial class ModuleInterpret
         if (theUKS.Labeled("w:comma") is Thought comma && comma.GetTargetOfFirstLinkOfType(spelled) is null)
             theUKS.CreateSpellingSequence(",", comma);
         // A description no known thing fits is read as something new: the weakest reading of a referent.
-        if (theUKS.GetOrAddThought("newReferentReading", "LanguageElement") is Thought newReferent) newReferent.Weight = 0.3f;
+        if (theUKS.GetOrAddThought("newReferentReading", "grammar") is Thought newReferent) newReferent.Weight = 0.3f;
         // Replies: phrases meaning the interpreter's states (Replies).
         foreach (string suffix in Languages) LoadReplies(suffix);
         // Stage 3 (RECOGNITION.md): what is done with a meaning is chosen by the action template it fits (the
         // most specific type first; one with no pattern, applyAction, acts on anything): Execute does it.
         foreach (string definition in new[]
         {
-            "[meaningAction->is-a->LanguageElement]",
+            "[meaningAction->is-a->grammar]",
             // (The action stage's root was briefly actionTemplate, the name of a sentence template.)
             "[actsOn->is-a->LinkType]",
             // "Fido is cold if Fido is outside": a rule, stored and not stated.
@@ -296,6 +329,8 @@ public sealed partial class ModuleInterpret
                 // clause template reads a clause of it, between words that join clauses (and, if, a comma).
                 passes: new RecognitionAgents.StagePasses(templateRoot,
                     new[] { clause, theUKS.Labeled("questionClause") }.OfType<Thought>().ToList(), joinsClauses));
+        theUKS.GetOrAddThought("Sentence", "workingMemory");
+        PlaceLanguageCategories();
     }
 
     /// <summary>

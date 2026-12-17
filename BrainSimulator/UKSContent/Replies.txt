@@ -27,6 +27,8 @@ nameInUseState|I already know {namePart}; I can't yet make two things one.
 cannotNameState|I can only name something I know by a description, like "the black dog".
 kindNameInUseState|I already know a {namePart}.
 becauseState|{resultPart}, because {conditionPart}.
+reasonState|Because {conditionPart}.
+noReasonState|{resultPart}, but I don't know why.
 ruleState|{resultPart} if {conditionPart}
 butState|{rulePart}, but {factPart}.
 notKnownWhetherState|I don't know whether {clausePart}

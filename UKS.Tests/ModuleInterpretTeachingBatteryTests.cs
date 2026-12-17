@@ -59,9 +59,9 @@ public class ModuleInterpretTeachingBatteryTests
     }
 
     // A question shape, taught by relationships in which ?? is what is asked, answers new questions.
+    // ("Who chased Fido?" is read without teaching now: ModuleInterpretQuestionTests.)
     [Theory]
     [InlineData("Fido is outside.", "Where does Fido sleep?", "[fido->located->??]", "Rover is inside.", "Where does Rover sleep?", "inside")]
-    [InlineData("The cat chased Fido.", "Who chased Fido?", "[??->was.chases->fido]", "The dog chased Rover.", "Who chased Rover?", "dog")]
     public void ATaughtQuestionShapeAnswersNewQuestions(string fact, string question, string explanation, string newFact, string newQuestion, string answer)
     {
         var (_, module) = FreshInterpreter();

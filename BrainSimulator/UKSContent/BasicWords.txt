@@ -2,7 +2,17 @@
 [Unknown->is-a->Thought] 1.00
 
 [languageElement->is-a->Thought] 1.00
-[word->is-a->languageElement] 1.00
+# What the interpreter knows about language, by kind (one parent each).
+[lexicon->is-a->languageElement]
+[word->is-a->lexicon] 1.00
+[morphology->is-a->languageElement]
+[grammar->is-a->languageElement]
+[templateRole->is-a->grammar]
+[functionMeaning->is-a->languageElement]
+[queryMeaning->is-a->languageElement]
+[answerMeaning->is-a->languageElement]
+[replies->is-a->languageElement]
+[workingMemory->is-a->languageElement]
 [phrase->is-a->languageElement] 1.00
 
 [wordType->is-a->word] 1.00
@@ -26,10 +36,14 @@
 [adjective->is-a->wordType] 1.00
 [article->is-a->wordType] 1.00
 [questionWord->is-a->wordType] 1.00
+# who and what ask for a thing ("Who chases cats?", "What is in the yard?").
+[thingQuestionWord->is-a->questionWord]
 [auxiliary->is-a->verb]
 [copula->is-a->auxiliary]
-[doAuxiliary->is-a->auxiliary]
-[ongoingVerb->is-a->verb]
+# The auxiliaries that front a question about an action and take the verb's plain form: do and the
+# modals ("Does Fido chase cats?", "Can Fido chase cats?").
+[frontingAuxiliary->is-a->auxiliary]
+[doAuxiliary->is-a->frontingAuxiliary]
 [possessionVerb->is-a->verb]
 [actionVerb->is-a->verb]
 [negationWord->is-a->wordType]
@@ -39,7 +53,7 @@
 # linked from its base word by an inflection link type, which marks the inflection it adds
 # ([w:dog->hasPlural->w:dogs]). A form carries only its spelling; when read, the sentence holds
 # its base word marked with the inflection. Verb agreement is the plural of the verb ("dogs have").
-[inflection->is-a->languageElement]
+[inflection->is-a->morphology]
 [plural->is-a->inflection]
 [wordForm->is-a->word]
 [hasInflection->is-a->LinkType]
@@ -68,7 +82,6 @@
 # Concepts and demonstration knowledge.
 [animal->is-a->Unknown] 1.00
 [bodyPart->is-a->Unknown] 1.00
-[color->is-a->Unknown] 1.00
 [size->is-a->Unknown] 1.00
 [number->is-a->Unknown] 1.00
 
@@ -131,7 +144,7 @@
 
 [w:a->is-a->article] 1.00
 [w:an->is-a->article] 1.00
-[w:what->is-a->questionWord] 1.00
+[w:what->is-a->thingQuestionWord] 1.00
 
 # Language-independent meanings.
 [w:the->means->the]
@@ -183,7 +196,6 @@
 
 # Fixed phrases with a specific meaning.
 [classificationPhrase->is-a->phrase]
-[p:is_a->is-a->phrase] 1.00
 [p:is_a->is-a->classificationPhrase]
 [p:is_a->means->is-a] 1.00
 [p:is_a->hasWords->^w:is w:a] 1.00
@@ -340,12 +352,31 @@
 [hasPastParticiple->is-a->hasInflection]
 [hasPastParticiple->marksInflection->pastParticiple]
 [pastParticiple->followsWord->perfectAuxiliary]
-[w:who->is-a->questionWord]
+[w:who->is-a->thingQuestionWord]
 [w:who->means->who]
 [w:who->spelled->^w h o]
 [w:where->is-a->questionWord]
 [w:where->means->where]
 [w:where->spelled->^w h e r e]
+# "Why is Fido wet?" asks the yes/no question after it (a clause, so why joins clauses) and
+# answers with the reason a rule gives.
+[w:why->is-a->questionWord]
+[w:why->means->why]
+[w:why->spelled->^w h y]
+[w:why->hasProperty->joinsClauses]
+# "How many legs does a dog have?" The phrase asks for the number a relationship carries (has.4).
+[w:how->is-a->questionWord]
+[w:how->means->how]
+[w:how->spelled->^h o w]
+[quantifier->is-a->wordType]
+[quantifier->hasProperty->closedClass]
+[w:many->is-a->quantifier]
+[w:many->means->many]
+[w:many->spelled->^m a n y]
+[quantityQuestionPhrase->is-a->phrase]
+[p:how_many->is-a->quantityQuestionPhrase]
+[p:how_many->means->howMany]
+[p:how_many->hasWords->^w:how w:many]
 [w:yard->is-a->countNoun]
 [w:yard->means->yard]
 [w:yard->spelled->^y a r d]
@@ -453,15 +484,11 @@
 [w:dinner->is-a->massNoun]
 [w:dinner->means->dinner]
 [w:dinner->spelled->^d i n n e r]
-[w:should->is-a->auxiliary]
 [w:should->means->should]
 [w:should->spelled->^s h o u l d]
 [w:be->is-a->auxiliary]
 [w:be->means->is]
 [w:be->spelled->^b e]
-[w:fed->is-a->ongoingVerb]
-[w:fed->means->fed]
-[w:fed->spelled->^f e d]
 
 # Digit words are adjectives, with a more specific quantity class.
 [0->is-a->number]
@@ -520,7 +547,7 @@
 [precedesWord->is-a->LinkType]
 [precedesWordStartingWith->is-a->LinkType]
 [followsWord->is-a->LinkType]
-[letterClass->is-a->Unknown]
+[letterClass->is-a->morphology]
 [vowel->is-a->letterClass]
 [consonant->is-a->letterClass]
 [c:A->is-a->vowel]
@@ -582,6 +609,9 @@
 [singular->is-a->inflection]
 [agreesInNumber->is-a->Property]
 [verb->hasProperty->agreesInNumber]
+# An auxiliary carries the agreement for the verb after it: "Fido can chase", not "can chases".
+[carriesAgreement->is-a->Property]
+[auxiliary->hasProperty->carriesAgreement]
 
 # Closed word classes: a fixed set of function words. A new word is never learned into one.
 [closedClass->is-a->Property]
@@ -600,7 +630,7 @@
 [negativeDeterminer->hasProperty->closedClass]
 [negativeDeterminer->modifiesRelationship->not]
 [w:no->is-a->negativeDeterminer]
-[modalAuxiliary->is-a->auxiliary]
+[modalAuxiliary->is-a->frontingAuxiliary]
 [w:should->is-a->modalAuxiliary]
 [w:should->modifiesRelationship->should]
 [w:can->is-a->modalAuxiliary]
@@ -687,6 +717,117 @@
 [w:feet->spelled->^f e e t]
 [dog->has.4->foot]
 [cat->has.4->foot]
+
+# Classes for concepts the vocabulary names (otherwise they land under Unknown).
+[agreesWithPlural->is-a->Property]
+[agreesWithSingular->is-a->Property]
+[describesReferent->is-a->Property]
+[isDefinite->is-a->Property]
+[isModifier->is-a->Property]
+[lacksDeterminer->is-a->Property]
+[lendsMeaning->is-a->Property]
+[namesReferent->is-a->Property]
+[needsDeterminer->is-a->Property]
+[standsBare->is-a->Property]
+[animal->is-a->Object]
+[ball->is-a->Object]
+[dinner->is-a->Object]
+[bodyPart->is-a->Object]
+[foot->is-a->bodyPart]
+[location->is-a->Object]
+# What only language uses: function words' meanings, the query words', yes and no.
+[to->is-a->functionMeaning]
+[do->is-a->functionMeaning]
+[comma->is-a->functionMeaning]
+[pronounAntecedent->is-a->functionMeaning]
+[what->is-a->queryMeaning]
+[where->is-a->queryMeaning]
+[who->is-a->queryMeaning]
+[why->is-a->queryMeaning]
+[how->is-a->queryMeaning]
+[when->is-a->queryMeaning]
+[howMany->is-a->queryMeaning]
+[affirmative->is-a->answerMeaning]
+[negative->is-a->answerMeaning]
+# Members of a group: a is any member, the a specific one.
+[groupRelationship->is-a->Abstract]
+[a->is-a->groupRelationship]
+[the->is-a->groupRelationship]
+[many->is-a->groupRelationship]
+[spatialRelationship->is-a->Abstract]
+[behind->is-a->spatialRelationship]
+[near->is-a->spatialRelationship]
+[on->is-a->spatialRelationship]
+[under->is-a->spatialRelationship]
+[condition->is-a->Abstract]
+[hungry->is-a->condition]
+[wet->is-a->condition]
+[size->is-a->Abstract]
+# What modifies a relationship type (chases.can.not, located.should): modals.
+[linkTypeModifier->is-a->LinkType]
+# Modality says whether it can, might, should or will hold (a plain question doesn't take it as
+# holding); aspect how it holds (ongoing: "is chasing").
+[modality->is-a->linkTypeModifier]
+[aspect->is-a->linkTypeModifier]
+[can->is-a->modality]
+[might->is-a->modality]
+[should->is-a->modality]
+[will->is-a->modality]
+[ongoing->is-a->aspect]
+
+# The interpreter's link types, by kind (one parent each).
+[languageLink->is-a->LinkType]
+[recognitionStage->is-a->languageElement]
+[recognitionLink->is-a->languageLink]
+[wordLink->is-a->languageLink]
+[spelled->is-a->wordLink]
+[means->is-a->wordLink]
+[standsFor->is-a->wordLink]
+[inLanguage->is-a->wordLink]
+[writtenAs->is-a->wordLink]
+[hasInflection->is-a->wordLink]
+[morphologyLink->is-a->languageLink]
+[marksInflection->is-a->morphologyLink]
+[addsMeaning->is-a->morphologyLink]
+[addsWord->is-a->morphologyLink]
+[inflects->is-a->morphologyLink]
+[lacksInflection->is-a->morphologyLink]
+[derives->is-a->morphologyLink]
+[impliesClass->is-a->morphologyLink]
+[formEnding->is-a->morphologyLink]
+[baseEnding->is-a->morphologyLink]
+[formsInflection->is-a->morphologyLink]
+[readsBackward->is-a->morphologyLink]
+[grammarLink->is-a->languageLink]
+[hasWords->is-a->grammarLink]
+[actsOn->is-a->grammarLink]
+[precedesWord->is-a->grammarLink]
+[precedesWordStartingWith->is-a->grammarLink]
+[followsWord->is-a->grammarLink]
+[modifiesRelationship->is-a->grammarLink]
+[expectsSource->is-a->grammarLink]
+[expectsTarget->is-a->grammarLink]
+# What sentences mean beyond a fact: rules, conjunctions, assumptions, names, descriptions.
+[meaningLink->is-a->languageLink]
+[conditionalOn->is-a->meaningLink]
+[conjoinedWith->is-a->meaningLink]
+[assuming->is-a->meaningLink]
+[namedAs->is-a->meaningLink]
+[referentDescriptor->is-a->meaningLink]
+# While a sentence is read (removed once it is: ModuleInterpret.ForgetReading).
+[readingLink->is-a->languageLink]
+[hasCharacters->is-a->readingLink]
+[inflectedAs->is-a->readingLink]
+[alternativeValue->is-a->readingLink]
+[matchesTemplate->is-a->readingLink]
+[fills->is-a->readingLink]
+[inMatch->is-a->readingLink]
+# Where a kept fact came from.
+[provenanceLink->is-a->languageLink]
+[readBy->is-a->provenanceLink]
+[readFrom->is-a->provenanceLink]
+[statedBy->is-a->provenanceLink]
+[guessedWord->is-a->provenanceLink]
 
 # Words of these classes belong to no one language (ModuleInterpret.Languages): names, digits, punctuation.
 [isSharedAcrossLanguages->is-a->Property]

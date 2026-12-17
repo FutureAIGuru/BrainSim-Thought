@@ -425,6 +425,8 @@ body.docked { overflow: hidden; }
 .dock-maximize:hover:not(:disabled) { opacity: 1; color: var(--blue); background: #33204b; border: 0; }
 .dock-maximize svg { width: 13px; height: 13px; }
 .dock-maximize[hidden] { display: none; }
+.dock-close:hover:not(:disabled) { color: #ff8a8a; }
+.dock-header-actions { gap: 2px; }
 @media (hover: none) { .dock-maximize { opacity: .8; } }
 
 /* Windows (lab-window.js): Thought Manager and help. On a docked page each is

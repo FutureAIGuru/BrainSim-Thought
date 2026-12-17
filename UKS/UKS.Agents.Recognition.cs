@@ -34,16 +34,26 @@ public static class RecognitionAgents
          "valueLink", "modifierLink", "restrictedBy", "guessedValue", "guessableAs", "closedProperty", "contextLink",
          "spanningClass", "clauseClass", "joinedBy"];
 
+    private static readonly string[] MatchLinks = ["matchOf", "startsMatch", "endsAt", "yields", "rewrittenAs", "hasHead", "matchPart"];
+
     /// <summary>
     /// Creates the recognition vocabulary: recognitionStage, the stage link types, the match record's
     /// link types (shared with ModuleInterpret's own matches) and yields.
     /// </summary>
     public static void EnsureRecognitionStructure(this UKS store)
     {
-        store.GetOrAddThought("recognitionStage", "Abstract");
-        store.GetOrAddThought("templateMatches", "Abstract");
-        foreach (string linkType in StageLinks.Concat(["matchOf", "startsMatch", "endsAt", "yields", "rewrittenAs", "hasHead", "matchPart"]))
-            store.GetOrAddThought(linkType, "LinkType");
+        // Made if missing, never given another parent: a host may keep them elsewhere (ModuleInterpret: templateMatches
+        // in its working memory).
+        if (store.Labeled("recognitionStage") is null) store.GetOrAddThought("recognitionStage", "Abstract");
+        if (store.Labeled("templateMatches") is null) store.GetOrAddThought("templateMatches", "Abstract");
+        // The link types: a stage's (stageLink) and a match record's (matchLink), under recognitionLink.
+        if (store.Labeled("recognitionLink") is null) store.GetOrAddThought("recognitionLink", "LinkType");
+        foreach (var (group, linkTypes) in new[] { ("stageLink", StageLinks), ("matchLink", MatchLinks) })
+        {
+            if (store.Labeled(group) is null) store.GetOrAddThought(group, "recognitionLink");
+            foreach (string linkType in linkTypes)
+                if (store.Labeled(linkType) is null) store.GetOrAddThought(linkType, group);
+        }
     }
 
     /// <summary>
@@ -907,6 +917,17 @@ public static class RecognitionAgents
     private static List<(Thought, float)> Inherited(UKS store, Thought template, Thought linkType) =>
         store.GetAttributes(template).Where(link => ReferenceEquals(link.LinkType, linkType) && link.To is not null)
             .Select(link => (link.To!, link.Weight)).ToList();
+
+    /// <summary>
+    /// Removes the matches of a stage's templates recorded on an input sequence, from first on: working data, once
+    /// what was read is kept elsewhere.
+    /// </summary>
+    public static void ForgetMatches(this UKS store, Thought stage, SeqElement first)
+    {
+        ArgumentNullException.ThrowIfNull(stage);
+        ArgumentNullException.ThrowIfNull(first);
+        ClearMatches(first, null, Read(stage));
+    }
 
     // Removes the matches of a stage's templates an earlier reading recorded on a (shared) input sequence: from
     // first on, or only those of the span from first to last.

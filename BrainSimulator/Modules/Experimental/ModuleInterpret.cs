@@ -49,7 +49,6 @@ public sealed partial class ModuleInterpret : ModuleBase
     private Thought? closedClass;
     private Thought? joinsClauses;
     private Thought? clause;
-    private Thought? matchRoot;
     // Stage 1 of recognition (RECOGNITION.md): words recognized in the input's characters.
     private Thought? wordStage;
     private Thought? hasCharacters;
@@ -240,15 +239,18 @@ public sealed partial class ModuleInterpret : ModuleBase
                 // No match is not proof of falsity, so an empty result is answered "no" only when a
                 // known fact rules it out (exclusive with it, or its negation). Rules that bear on the
                 // question explain the answer (Explanation).
+                bool asksReason = TemplateOf(winner).HasProperty("asksReason");
                 Answer = executed.Count == 0 && refutation is not null ? Reply("refutedState", ("clausePart", Clause(refutation))) :
                     executed.Count == 0 ? (Reply("notKnownState") + " " + WhyNotKnown()).TrimEnd() : string.Join("\n",
-                    executed.Select(result => Answered(result, sentenceThought)).Distinct());
+                    executed.Select(result => asksReason ? ReasonFor(result, sentenceThought) : Answered(result, sentenceThought)).Distinct());
                 return report + QueryReport(executed, Answer) + TemplatesSaidReport() + RulesSaidReport();
             }
             // A statement that stated nothing was not understood after all: the next input may explain it.
             if (executed.Count == 0) pendingSentence = sentence;
             Answer = executed.Count == 0 ? Reply("notUnderstoodState") : Reply("understoodState") + (stillLearning ? StillLearningNote : "");
-            return report + StatementReport(executed);
+            report += StatementReport(executed);
+            if (keep) ForgetReading(sentenceThought);
+            return report;
         }
         catch (UncertainSpellingException question)
         {
@@ -419,21 +421,14 @@ public sealed partial class ModuleInterpret : ModuleBase
         if (unknown.Count > 0) throw new FormatException($"Unknown words: {string.Join(", ", unknown.Distinct())}.");
         if (readingsOf.Count == 0) return null;
 
-        theUKS.GetOrAddThought("Sentence", "LanguageElement");
+        theUKS.GetOrAddThought("Sentence", "workingMemory");
         Thought sentenceThought = theUKS.GetOrAddThought("SentenceIn*", "Sentence");
         SeqElement sequence = theUKS.AddSequenceAndLink(sentenceThought, hasWords, readingsOf.Select(readings => readings[0].Word).ToList(), allowCompression: false);
         if (characters is not null) sentenceThought.AddLink(hasCharacters!, characters);
         // The UKS stores each word sequence once, so an identical sequence is shared with earlier input,
         // including input with other inflections ("Was Fido black?" and "Is Fido black?" hold the same
         // base words). Each reading starts afresh: clear what an earlier reading recorded on it.
-        for (SeqElement? shared = sequence; shared is not null; shared = shared.NXT)
-            foreach (Link reading in shared.LinksTo.Where(link => link.LinkType == inflectedAs || link.LinkType == matchesTemplate ||
-                link.LinkType == startsMatch || link.LinkType == alternativeValue ||
-                link.LinkType == fills || link.LinkType == vlu && link.To?.HasAncestor(patternRoot) == true).ToList())
-            {
-                shared.RemoveLink(reading);
-                if (reading.LinkType == startsMatch) reading.To?.Delete();  // the earlier reading's match
-            }
+        ForgetReading(sequence, keepWords: false);
         // Mark each sentence element with its inflection, walking the elements and the words together.
         SeqElement? element = sequence;
         var elements = new List<SeqElement>();
@@ -457,6 +452,33 @@ public sealed partial class ModuleInterpret : ModuleBase
             unsettledWords[elements[index]] = (spelling, readingsOf[index], line);
 
         return sentenceThought;
+    }
+
+    /// <summary>
+    /// Removes what reading a sentence recorded on its words (matches, what each word filled, phrase facets) and,
+    /// for a kept sentence, the word and inflection stages' matches on its characters: working data, gone once the
+    /// facts it stated and their provenance are kept (RecordReading). keepWords keeps what each word was read as
+    /// (inflectedAs, alternativeValue), part of the record of the sentence.
+    /// </summary>
+    private void ForgetReading(SeqElement sequence, bool keepWords)
+    {
+        for (SeqElement? shared = sequence; shared is not null; shared = shared.NXT)
+            foreach (Link reading in shared.LinksTo.Where(link => !keepWords && (link.LinkType == inflectedAs || link.LinkType == alternativeValue) ||
+                link.LinkType == matchesTemplate || link.LinkType == startsMatch ||
+                link.LinkType == fills || link.LinkType == vlu && link.To?.HasAncestor(patternRoot) == true).ToList())
+            {
+                shared.RemoveLink(reading);
+                if (reading.LinkType == startsMatch) reading.To?.Delete();  // the earlier reading's match
+            }
+    }
+
+    // A kept sentence keeps its words and what they were read as, not the readings' working data.
+    private void ForgetReading(Thought sentenceThought)
+    {
+        if (sentenceThought.GetTargetOfFirstLinkOfType(hasWords!) is SeqElement words) ForgetReading(words, keepWords: true);
+        if (sentenceThought.GetTargetOfFirstLinkOfType(hasCharacters!) is SeqElement characters)
+            foreach (Thought? stage in new[] { wordStage, inflectionStage })
+                if (stage is not null) theUKS.ForgetMatches(stage, characters);
     }
 
     // The input as characters: its words' letters with c:sp before, between and after them. Stored flat,
@@ -1019,6 +1041,10 @@ public sealed partial class ModuleInterpret : ModuleBase
             }
             if (question && !type.HasProperty("isHistorical"))
                 applied = applied.Where(result => result.LinkType?.HasProperty("isHistorical") != true);
+            // "Where is Fido?" asks where Fido is, not where Fido should or will be: an answer whose type a
+            // modality qualifies (located.should; BasicWords) answers only a question asking it.
+            if (question)
+                applied = applied.Where(result => Modalities(result.LinkType).All(Modalities(type).Contains));
             if (question && type.HasProperty("isHistorical"))
             {
                 List<Link> remembered = Remembered(executed);
@@ -1031,6 +1057,11 @@ public sealed partial class ModuleInterpret : ModuleBase
         }
         return results;
     }
+
+    // The modalities qualifying a relationship type (located.should: should).
+    private List<Thought> Modalities(Thought? type) =>
+        type is null || theUKS.Labeled("modality") is not Thought modality ? [] :
+            type.Ancestors.Where(ancestor => ancestor.Parents.Contains(modality)).ToList();
 
     /// <summary>
     /// What is remembered of the past relationship a query asks about: the values displaced from the

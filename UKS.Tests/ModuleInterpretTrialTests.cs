@@ -290,10 +290,11 @@ public class ModuleInterpretTrialTests
         Assert.Same(store.Labeled(wordClass), Assert.Single(store.Labeled("w:hungry").Parents));
     }
 
-    // No template covers "The hungry should be fed" (there is no passive template), so it is not
-    // understood, and nothing is learned from it.
+    // No template covers a passive ("was given ... by"), so it is not understood, and nothing is
+    // learned from it. ("The hungry should be fed" is read since "should be" stands for a copula:
+    // the hungry thing should be fed.)
     [Theory]
-    [InlineData("The hungry should be fed", "w:hungry")]
+    [InlineData("The ball was given to Fido by Rover", "w:given")]
     // A misspelling ("Teh", "dgo") is asked about instead: ModuleInterpretSpellingTests.
     public void Section6_ASentenceThatIsNotUnderstoodTeachesNothing(string sentence, string word)
     {

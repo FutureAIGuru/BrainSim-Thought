@@ -50,7 +50,7 @@ public class SeqElement : Thought
             foreach (var link in LinksTo.Where(link => link.LinkType == Store.Labeled("VLU") &&
                 (link.To?.HasProperty("isSequenceMetadata") == true) == metadata).ToList()) RemoveLink(link);
             if (value is not null)
-                AddLink(Store.GetOrAddThought("VLU", "LinkType")!, value);
+                AddLink(Store.Labeled("VLU") ?? Store.GetOrAddThought("VLU", "LinkType")!, value);
         }
     }
 
@@ -65,6 +65,6 @@ public class SeqElement : Thought
         foreach (Link old in LinksTo.Where(link => link.LinkType == Store.Labeled(linkTypeLabel)))
             RemoveLink(old);
         if (value is not null)
-            AddLink(Store.GetOrAddThought(linkTypeLabel, "LinkType")!, value);
+            AddLink(Store.Labeled(linkTypeLabel) ?? Store.GetOrAddThought(linkTypeLabel, "LinkType")!, value);
     }
 }

@@ -4,7 +4,17 @@
 [Unknown->is-a->Thought] 1.00
 
 [languageElement->is-a->Thought] 1.00
-[word->is-a->languageElement] 1.00
+# What the interpreter knows about language, by kind (one parent each).
+[lexicon->is-a->languageElement]
+[word->is-a->lexicon] 1.00
+[morphology->is-a->languageElement]
+[grammar->is-a->languageElement]
+[templateRole->is-a->grammar]
+[functionMeaning->is-a->languageElement]
+[queryMeaning->is-a->languageElement]
+[answerMeaning->is-a->languageElement]
+[replies->is-a->languageElement]
+[workingMemory->is-a->languageElement]
 [phrase->is-a->languageElement] 1.00
 
 [wordType->is-a->word] 1.00
@@ -26,15 +36,15 @@
 [questionWord->is-a->wordType] 1.00
 [auxiliary->is-a->verb]
 [copula->is-a->auxiliary]
-[doAuxiliary->is-a->auxiliary]
-[ongoingVerb->is-a->verb]
+[frontingAuxiliary->is-a->auxiliary]
+[doAuxiliary->is-a->frontingAuxiliary]
 [possessionVerb->is-a->verb]
 [actionVerb->is-a->verb]
 [negationWord->is-a->wordType]
 [numberWord->is-a->wordType]
 
 # its base word marked with the inflection. Verb agreement is the plural of the verb ("dogs have").
-[inflection->is-a->languageElement]
+[inflection->is-a->morphology]
 [plural->is-a->inflection]
 [wordForm->is-a->word]
 [hasInflection->is-a->LinkType]
@@ -58,7 +68,6 @@
 # Concepts and demonstration knowledge.
 [animal->is-a->Unknown] 1.00
 [bodyPart->is-a->Unknown] 1.00
-[color->is-a->Unknown] 1.00
 [size->is-a->Unknown] 1.00
 [number->is-a->Unknown] 1.00
 
@@ -198,7 +207,7 @@
 [precedesWord->is-a->LinkType]
 [precedesWordStartingWith->is-a->LinkType]
 [followsWord->is-a->LinkType]
-[letterClass->is-a->Unknown]
+[letterClass->is-a->morphology]
 [vowel->is-a->letterClass]
 [consonant->is-a->letterClass]
 [c:A->is-a->vowel]
@@ -252,7 +261,7 @@
 [negativeDeterminer->is-a->wordType]
 [negativeDeterminer->hasProperty->closedClass]
 [negativeDeterminer->modifiesRelationship->not]
-[modalAuxiliary->is-a->auxiliary]
+[modalAuxiliary->is-a->frontingAuxiliary]
 # "Fido was in the yard" is was.located.!, "Fido was a dog" was.is-a.!.
 [copula->hasProperty->lendsInflection]
 # "Fido goes to the yard": "to" and a place say where something goes.
@@ -276,6 +285,114 @@
 [dog->has.4->foot]
 [cat->has.4->foot]
 
+# Classes for concepts the vocabulary names (otherwise they land under Unknown).
+[agreesWithPlural->is-a->Property]
+[agreesWithSingular->is-a->Property]
+[describesReferent->is-a->Property]
+[isDefinite->is-a->Property]
+[isModifier->is-a->Property]
+[lacksDeterminer->is-a->Property]
+[lendsMeaning->is-a->Property]
+[namesReferent->is-a->Property]
+[needsDeterminer->is-a->Property]
+[standsBare->is-a->Property]
+[animal->is-a->Object]
+[ball->is-a->Object]
+[dinner->is-a->Object]
+[bodyPart->is-a->Object]
+[foot->is-a->bodyPart]
+[location->is-a->Object]
+# What only language uses: function words' meanings, the query words', yes and no.
+[to->is-a->functionMeaning]
+[do->is-a->functionMeaning]
+[comma->is-a->functionMeaning]
+[pronounAntecedent->is-a->functionMeaning]
+[what->is-a->queryMeaning]
+[where->is-a->queryMeaning]
+[who->is-a->queryMeaning]
+[when->is-a->queryMeaning]
+[howMany->is-a->queryMeaning]
+[affirmative->is-a->answerMeaning]
+[negative->is-a->answerMeaning]
+# Members of a group: a is any member, the a specific one.
+[groupRelationship->is-a->Abstract]
+[a->is-a->groupRelationship]
+[the->is-a->groupRelationship]
+[spatialRelationship->is-a->Abstract]
+[behind->is-a->spatialRelationship]
+[near->is-a->spatialRelationship]
+[on->is-a->spatialRelationship]
+[under->is-a->spatialRelationship]
+[condition->is-a->Abstract]
+[hungry->is-a->condition]
+[wet->is-a->condition]
+[size->is-a->Abstract]
+# What modifies a relationship type (chases.can.not, located.should): modals.
+[linkTypeModifier->is-a->LinkType]
+# Modality says whether it can, might, should or will hold (a plain question doesn't take it as
+# holding); aspect how it holds (ongoing: "is chasing").
+[modality->is-a->linkTypeModifier]
+[aspect->is-a->linkTypeModifier]
+[can->is-a->modality]
+[might->is-a->modality]
+[should->is-a->modality]
+[will->is-a->modality]
+[ongoing->is-a->aspect]
+
+# The interpreter's link types, by kind (one parent each).
+[languageLink->is-a->LinkType]
+[recognitionStage->is-a->languageElement]
+[recognitionLink->is-a->languageLink]
+[wordLink->is-a->languageLink]
+[spelled->is-a->wordLink]
+[means->is-a->wordLink]
+[standsFor->is-a->wordLink]
+[inLanguage->is-a->wordLink]
+[writtenAs->is-a->wordLink]
+[hasInflection->is-a->wordLink]
+[morphologyLink->is-a->languageLink]
+[marksInflection->is-a->morphologyLink]
+[addsMeaning->is-a->morphologyLink]
+[addsWord->is-a->morphologyLink]
+[inflects->is-a->morphologyLink]
+[lacksInflection->is-a->morphologyLink]
+[derives->is-a->morphologyLink]
+[impliesClass->is-a->morphologyLink]
+[formEnding->is-a->morphologyLink]
+[baseEnding->is-a->morphologyLink]
+[formsInflection->is-a->morphologyLink]
+[readsBackward->is-a->morphologyLink]
+[grammarLink->is-a->languageLink]
+[hasWords->is-a->grammarLink]
+[actsOn->is-a->grammarLink]
+[precedesWord->is-a->grammarLink]
+[precedesWordStartingWith->is-a->grammarLink]
+[followsWord->is-a->grammarLink]
+[modifiesRelationship->is-a->grammarLink]
+[expectsSource->is-a->grammarLink]
+[expectsTarget->is-a->grammarLink]
+# What sentences mean beyond a fact: rules, conjunctions, assumptions, names, descriptions.
+[meaningLink->is-a->languageLink]
+[conditionalOn->is-a->meaningLink]
+[conjoinedWith->is-a->meaningLink]
+[assuming->is-a->meaningLink]
+[namedAs->is-a->meaningLink]
+[referentDescriptor->is-a->meaningLink]
+# While a sentence is read (removed once it is: ModuleInterpret.ForgetReading).
+[readingLink->is-a->languageLink]
+[hasCharacters->is-a->readingLink]
+[inflectedAs->is-a->readingLink]
+[alternativeValue->is-a->readingLink]
+[matchesTemplate->is-a->readingLink]
+[fills->is-a->readingLink]
+[inMatch->is-a->readingLink]
+# Where a kept fact came from.
+[provenanceLink->is-a->languageLink]
+[readBy->is-a->provenanceLink]
+[readFrom->is-a->provenanceLink]
+[statedBy->is-a->provenanceLink]
+[guessedWord->is-a->provenanceLink]
+
 # Words of these classes belong to no one language (ModuleInterpret.Languages): names, digits, punctuation.
 [isSharedAcrossLanguages->is-a->Property]
 [properNoun->hasProperty->isSharedAcrossLanguages]
@@ -290,7 +407,7 @@
 # Only masculine adjectives so far (no agreement: "noire" is not read), and no elision (l', n').
 
 # Gender: an article agrees with its noun's gender and number.
-[grammaticalGender->is-a->languageElement]
+[grammaticalGender->is-a->wordType]
 [masculineGender->is-a->grammaticalGender]
 [feminineGender->is-a->grammaticalGender]
 

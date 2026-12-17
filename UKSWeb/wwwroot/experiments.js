@@ -1,6 +1,6 @@
 import { sandbox, request } from './sandbox.js?v=20261105-resume';
 import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261213-root';
-import { dockLab } from './lab-dock.js?v=20261216-columns';
+import { dockLab } from './lab-dock.js?v=20261217-close';
 import { createDemoComponents } from './demo-components.js?v=20261216-combo2';
 import { createUKSTree } from './uks-tree.js?v=20261214-tree2';
 import { createWindow } from './lab-window.js?v=20261212-windows';

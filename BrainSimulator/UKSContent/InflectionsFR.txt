@@ -3,18 +3,18 @@
 # with formEnding. A child rule is an exception to its parent; the most specific whose base ending matches wins.
 # Only noun plurals so far.
 
-[inflectionRule->is-a->languageElement]
+[inflectionRule->is-a->morphology]
 [baseEnding->is-a->LinkType]
 [formEnding->is-a->LinkType]
 [inflects->is-a->LinkType]
 [lacksInflection->is-a->LinkType]
-[letterRole->is-a->languageElement]
+[letterRole->is-a->morphology]
 [letterRole->hasProperty->isWildcard]
 [letterRole1->is-a->letterRole]
 [letterRole2->is-a->letterRole]
 [letterRole3->is-a->letterRole]
 [readsBackward->is-a->LinkType]
-[backwardPreference->is-a->languageElement]
+[backwardPreference->is-a->morphology]
 [backwardPreference->hasProperty->isExclusive]
 [preferred->is-a->backwardPreference]
 [avoided->is-a->backwardPreference]

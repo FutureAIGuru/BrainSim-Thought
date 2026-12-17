@@ -23,9 +23,9 @@ public sealed partial class ModuleInterpret
     // Stores each reply phrase (on reload, replacing what it said before).
     private void LoadReplies(string suffix)
     {
-        Thought replyRoot = theUKS.GetOrAddThought("reply", "LanguageElement")!;
-        Thought stateRoot = theUKS.GetOrAddThought("replyState", "Abstract")!;
-        Thought roleRoot = theUKS.GetOrAddThought("replyRole", "Abstract")!;
+        Thought replyRoot = theUKS.GetOrAddThought("reply", "replies")!;
+        Thought stateRoot = theUKS.GetOrAddThought("replyState", "replies")!;
+        Thought roleRoot = theUKS.GetOrAddThought("replyRole", "replies")!;
         writtenAs = theUKS.GetOrAddThought("writtenAs", "LinkType")!;
         capitalMark = theUKS.GetOrAddThought("capitalMark", "character")!;
         foreach (string line in File.ReadLines(ContentFile("Replies", suffix)))

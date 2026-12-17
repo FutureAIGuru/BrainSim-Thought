@@ -172,7 +172,7 @@ public partial class ModuleWord : ModuleBase
     private Thought EnsureWordRoot()
     {
         theUKS.GetOrAddThought("LanguageElement", "Thought");
-        Thought wordRoot = theUKS.GetOrAddThought("Word", "LanguageElement");
+        Thought wordRoot = theUKS.GetOrAddThought("Word", theUKS.GetOrAddThought("lexicon", "LanguageElement"));
         wordRoot.RemoveParent("Thought");
         wordRoot.RemoveParent("Object");
         Thought retVal = wordRoot;

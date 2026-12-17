@@ -94,11 +94,20 @@ public sealed partial class ModuleInterpret
     /// A yes answer with its reason: "Fido is wet, because Fido is outside." Unchanged when no rule
     /// with all its conditions met supports it (the fact is simply stored, or inherited).
     /// </summary>
-    private string WithReason(string answer, Link result)
-    {
-        RuleEvidence? rule = evidence.FirstOrDefault(rule => rule.Result.To == result.To && rule.Held.Count == rule.Conditions.Count);
-        return rule is null ? answer : Reply("becauseState", ("resultPart", answer.TrimEnd('.')), ("conditionPart", Conditions(rule)));
-    }
+    private string WithReason(string answer, Link result) =>
+        HeldRule(result) is RuleEvidence rule ? Reply("becauseState", ("resultPart", answer.TrimEnd('.')), ("conditionPart", Conditions(rule))) : answer;
+
+    /// <summary>
+    /// The answer to "Why ...?" (a template that asksReason): the reason a rule gives ("Because Fido is
+    /// outside."), else the fact and that no reason is known ("Fido is black, but I don't know why.").
+    /// </summary>
+    private string ReasonFor(Link result, Thought question) =>
+        HeldRule(result) is RuleEvidence rule ? Reply("reasonState", ("conditionPart", Conditions(rule))) :
+            Reply("noReasonState", ("resultPart", (GenerateSentence(result, question) ?? result.ToString()).TrimEnd('.')));
+
+    // A rule supporting an answer: its result is the answer's, and all its conditions held.
+    private RuleEvidence? HeldRule(Link result) =>
+        evidence.FirstOrDefault(rule => rule.Result.To == result.To && rule.Held.Count == rule.Conditions.Count);
 
     /// <summary>
     /// Why an answer is not known, from each rule that could have given it: "Fido is wet if Fido is
