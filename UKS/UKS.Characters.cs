@@ -21,9 +21,17 @@ public partial class UKS
     /// <summary>The label prefix of character Thoughts (c:A is the letter a).</summary>
     public const string CharacterPrefix = "c:";
 
-    /// <summary>The label of a character's Thought, e.g. c:A for 'a' (letters are upper-cased).</summary>
-    public static string GetCharacterLabel(char character) =>
-        CharacterPrefix + char.ToUpperInvariant(character);
+    /// <summary>
+    /// The label of a character's Thought, e.g. c:A for 'a' (letters are upper-cased); a space is c:sp, the
+    /// boundary between words in a character sequence (RECOGNITION.md); a period is c:dot, since a dot in a
+    /// label composes meaning (UKS.Labels.cs).
+    /// </summary>
+    public static string GetCharacterLabel(char character) => character switch
+    {
+        ' ' => CharacterPrefix + "sp",
+        '.' => CharacterPrefix + "dot",
+        _ => CharacterPrefix + char.ToUpperInvariant(character),
+    };
 
     /// <summary>The Thought for a written character (under character), created if needed.</summary>
     public Thought GetOrAddCharacter(char character)

@@ -1,0 +1,35 @@
+# English replies (ModuleInterpret.Replies.cs): what the interpreter says about its own state. Each line is a
+# state, a bar, and how the reply meaning it is written; {role} marks where a sentence, word or name is put in.
+
+understoodState|OK.
+notUnderstoodState|I don't understand.
+askToRephraseState|I don't understand. Can you say it another way?
+rephraseAfterProblemState|{problemPart} Can you say it another way?
+stillLearningState|(I'm still learning sentences like this one.)
+notKnownState|I don't know.
+neverMindState|OK, never mind.
+noSentenceState|Enter a sentence.
+nothingToUndoState|Nothing to undo.
+undoneState|Undone: {sentencePart}
+suggestionState|Did you mean "{wordPart}"?
+correctionsState|(I read {listPart}.)
+correctionState|"{typedPart}" as "{wordPart}"
+nowUnderstoodState|Thanks, I understand now.
+stillNotReadState|I still can't read it that way.
+undoFirstState|"{sentencePart}" stated something. Undo it first, then give the relationships again.
+nothingToExplainState|Relationships explain a sentence I didn't understand, and none is waiting.
+notMentionedState|Those relationships don't mention anything in "{sentencePart}". Can you say it another way?
+unclearUnitState|I can't tell which "{wordPart}" you mean.
+noAntecedentState|I don't know what the pronoun refers to.
+unclearGroupState|I can't tell which {kindPart} you mean.
+unclearReferentState|I can't tell which {kindPart} you mean: {listPart}.
+nameInUseState|I already know {namePart}; I can't yet make two things one.
+cannotNameState|I can only name something I know by a description, like "the black dog".
+kindNameInUseState|I already know a {namePart}.
+becauseState|{resultPart}, because {conditionPart}.
+ruleState|{resultPart} if {conditionPart}
+butState|{rulePart}, but {factPart}.
+notKnownWhetherState|I don't know whether {clausePart}
+refutedState|No, {clausePart}.
+andState|{firstPart} and {restPart}
+orState|{firstPart} or {restPart}

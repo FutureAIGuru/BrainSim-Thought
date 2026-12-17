@@ -1,6 +1,6 @@
 import { createQueryPanel } from './uks-query.js?v=20261212-windows';
 import { createSequencePanel } from './uks-sequences.js?v=20261203-float';
-import { createAlgorithmPanel, algorithmNames } from './uks-algorithms.js?v=20261214-source';
+import { createAlgorithmPanel, algorithmNames } from './uks-algorithms.js?v=20261216-combo2';
 
 const queryNames=new Set(['thought-selector','attribute-editor','attribute-choices','attribute-search','attribute-results','candidate-results']);
 const sequenceNames=new Set(['word-input','color-pad','note-keyboard','sequence-input','sequence-actions','sequence-finder','sequence-match','remember-sequence','tune-selector','playback','sequence-library','sequence-results']);
@@ -10,7 +10,7 @@ const sequenceNames=new Set(['word-input','color-pad','note-keyboard','sequence-
 // query/editor names to uks-query.js, sequence/music names to uks-sequences.js and
 // algorithm names (Lab 5) to uks-algorithms.js.
 // Labels and actual control markup are created in those two files, not here.
-export function createDemoComponents({request,graph,perform,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps}) {
+export function createDemoComponents({request,graph,perform,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps,panelTitle}) {
   const specs=steps.flatMap(step=>step.choices || []).filter(entry=>entry && typeof entry==='object');
   const queryNeeded=!!query || specs.some(spec=>queryNames.has(spec.component));
   const sequenceNeeded=!!sequence || specs.some(spec=>sequenceNames.has(spec.component));
@@ -51,7 +51,7 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
   const eventGraphViews = new Map();
   const seenEventSequences = new Set();
   const q=queryNeeded?createQueryPanel({request,graph,perform,feedback,onSubject,onStoreChange,placeEditor:windows?.attributeEditor,config:{...defaults,...query},controls:document.createElement('div'),results:queryResults}):null;
-  const a=algorithmsNeeded?createAlgorithmPanel({request,graph,perform,feedback}):null;
+  const a=algorithmsNeeded?createAlgorithmPanel({request,graph,perform,feedback,panelTitle}):null;
   const s=sequenceNeeded?createSequencePanel({request,graph,perform,feedback,config:{words:[],fragments:[],notes:['C4','D4','E4','F4','G4','A4','B4','C5'],tunes:[],...sequence},controls:document.createElement('div'),results:sequenceResults}):null;
   for(const id of ['#query-controls','#query-results']) {const legacy=document.querySelector(id);if(legacy)legacy.style.display='none';}
   let mode='attributes',active=new Set(),mounted=[];

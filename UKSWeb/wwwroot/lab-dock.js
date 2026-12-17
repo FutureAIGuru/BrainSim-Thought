@@ -27,6 +27,8 @@
 // first one showing. Panels: experiment, actions, tryThis, graph. A panel not
 // listed starts closed (the Panels menu reopens it). Reset layout returns to
 // this layout. Editing it in the page replaces a layout the tab had saved.
+// A third column goes between them: middle: [['actions']], with middleWidth
+// (its share of the page width, default 0.30); the right column takes the rest.
 
 import { allWindows, windowComponent, useDock, resetWindows } from './lab-window.js?v=20261212-windows';
 
@@ -157,22 +159,27 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
       return { names: known, share: Number.isFinite(share) ? share : null };
     }).filter(row => row.names.length);
   }
-  const columns = { left: rows(layout.left), right: rows(layout.right) };
+  const columns = { left: rows(layout.left), middle: rows(layout.middle), right: rows(layout.right) };
   const leftWidth = Number.isFinite(layout.leftWidth) ? layout.leftWidth : DEFAULT_LAYOUT.leftWidth;
+  const middleWidth = Number.isFinite(layout.middleWidth) ? layout.middleWidth : 0.30;
 
   function pageLayout() {
     api.clear();
     const width = host.clientWidth, height = host.clientHeight;
-    const built = [columns.left, columns.right].filter(column => column.length);
+    const widths = [[columns.left, leftWidth], [columns.middle, middleWidth], [columns.right, null]]
+      .filter(([column]) => column.length);
+    const built = widths.map(([column]) => column);
     // First each column's top panel, side by side; then the rows below them.
     built.forEach((column, index) => addPanel(column[0].names[0],
-      index ? { position: { referencePanel: built[0][0].names[0], direction: 'right' } } : {}));
+      index ? { position: { referencePanel: built[index - 1][0].names[0], direction: 'right' } } : {}));
     for (const column of built) column.forEach((row, index) => {
       if (index) addPanel(row.names[0], { position: { referencePanel: column[index - 1].names[0], direction: 'below' } });
       for (const tab of row.names.slice(1)) addPanel(tab, { position: { referencePanel: row.names[0], direction: 'within' }, inactive: true });
     });
     // Each new panel splits its neighbor's space, so sizes are set at the end.
-    if (built.length === 2) api.getPanel(built[0][0].names[0]).group.api.setSize({ width: Math.round(width * leftWidth) });
+    // Every column but the last gets its width; the last takes what is left.
+    widths.slice(0, -1).forEach(([column, share]) =>
+      api.getPanel(column[0].names[0]).group.api.setSize({ width: Math.round(width * share) }));
     for (const column of built) for (const row of column.slice(0, -1))
       if (row.share) api.getPanel(row.names[0]).group.api.setSize({ height: Math.round(height * row.share) });
   }
@@ -181,12 +188,12 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
   function showPanel(id) {
     const existing = api.getPanel(id);
     if (existing) { existing.api.setActive(); return; }
-    const side = columns.right.some(row => row.names.includes(id)) ? 'right' : 'left';
+    const side = ['right', 'middle'].find(name => columns[name].some(row => row.names.includes(id))) || 'left';
     const open = names => names.map(name => api.getPanel(name)).filter(Boolean);
     const inColumn = open(columns[side].flatMap(row => row.names));
     const anywhere = open(Object.keys(panels));
     if (inColumn.length) addPanel(id, { position: { referencePanel: inColumn.at(-1).id, direction: 'below' } });
-    else if (anywhere.length) addPanel(id, { position: { referencePanel: anywhere[0].id, direction: side } });
+    else if (anywhere.length) addPanel(id, { position: { referencePanel: anywhere[0].id, direction: side === 'left' ? 'left' : 'right' } });
     else addPanel(id);
   }
 
@@ -194,7 +201,7 @@ export function dockLab(layout = DEFAULT_LAYOUT) {
 
   // SAVED LAYOUT: per page and tab; an outdated or broken one falls back to the default.
   // The key includes the page's layout, so editing it takes effect at once.
-  const storeKey = `uks-lab-layout:${STORE_VERSION}:${location.pathname}:${hash(JSON.stringify([columns, leftWidth]))}`;
+  const storeKey = `uks-lab-layout:${STORE_VERSION}:${location.pathname}:${hash(JSON.stringify([columns, leftWidth, middleWidth]))}`;
   let restored = false;
   try {
     const saved = JSON.parse(sessionStorage.getItem(storeKey) || 'null');

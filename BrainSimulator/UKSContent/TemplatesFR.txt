@@ -1,0 +1,120 @@
+# French sentence templates and phrases for ModuleInterpret (Language = "FR"), in the form of Templates.txt.
+# They mean the same relationships the English ones do; only the words and their order differ. A MEANS operand
+# refers to the template element whose value is the same Thought; roles tell repeated classes apart.
+
+[!->is-a->LinkType]
+[!->hasProperty->setRelationship]
+[templateRole->hasProperty->isWildcard]
+[subjectRole->is-a->templateRole]
+[complementRole->is-a->templateRole]
+[placeRole->is-a->templateRole]
+[headRole->is-a->templateRole]
+[nounPhrase->is-a->template]
+[asksQuestion->is-a->Property]
+[referentDescriptor->is-a->LinkType]
+[oneDescribedAs->is-a->referentDescriptor]
+[groupDescribedAs->is-a->referentDescriptor]
+[kindDescribedAs->is-a->referentDescriptor]
+
+# Noun phrases. "le chien", "un chat", "des animaux".
+[groupeNominalArticle->is-a->nounPhrase]
+[groupeNominalArticle->hasWords->^??.article ??.noun]
+[groupeNominalArticle->means->??.noun]
+# "Fido": a name stands bare (a singular common noun never does: lacksDeterminer).
+[groupeNominalNu->is-a->nounPhrase]
+[groupeNominalNu->hasWords->^??.noun]
+[groupeNominalNu->means->??.noun]
+[groupeNominalNu->hasProperty->lacksDeterminer]
+# "le chien noir": the adjective follows the noun. The phrase means the thing the description picks out.
+[groupeNominalDecrit->is-a->nounPhrase]
+[groupeNominalDecrit->hasWords->^??.article ??.noun ??.adjective]
+[groupeNominalDecrit->means->??.noun]
+[groupeNominalDecrit->means->[??.noun->is.!->??.adjective]]
+[groupeNominalDecrit->hasProperty->describesReferent]
+# "le chat dans la cuisine".
+[groupeNominalPlace->is-a->nounPhrase]
+[groupeNominalPlace->hasWords->^??.nounPhrase.subjectRole ??.preposition ??.nounPhrase.placeRole]
+[groupeNominalPlace->means->??.nounPhrase.subjectRole]
+[groupeNominalPlace->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.placeRole]]
+[groupeNominalPlace->hasProperty->describesReferent]
+
+# Statements.
+# "Fido est un chien." / "Les chiens sont des animaux."
+[phraseClassification->is-a->template]
+[phraseClassification->hasWords->^??.nounPhrase.subjectRole ??.copula ??.nounPhrase.complementRole]
+[phraseClassification->means->[??.nounPhrase.subjectRole->is-a.!->??.nounPhrase.complementRole]]
+# "Fido est noir." The copula supplies the relationship (and its tense: "Fido était noir").
+[phraseAttribut->is-a->template]
+[phraseAttribut->hasWords->^??.nounPhrase ??.copula ??.adjective]
+[phraseAttribut->means->[??.nounPhrase->??.copula->??.adjective]]
+# "Fido est dans le jardin." The preposition supplies the relationship (w:dans means located.!).
+[phraseLieu->is-a->template]
+[phraseLieu->hasWords->^??.nounPhrase.subjectRole ??.copula ??.preposition ??.nounPhrase.complementRole]
+[phraseLieu->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.complementRole]]
+# "Fido est dehors."
+[phraseLieuAdverbe->is-a->template]
+[phraseLieuAdverbe->hasWords->^??.nounPhrase ??.copula ??.locativeAdverb]
+[phraseLieuAdverbe->means->[??.nounPhrase->located.!->??.locativeAdverb]]
+# "Le chien a une queue."
+[phrasePossession->is-a->template]
+[phrasePossession->hasWords->^??.nounPhrase.subjectRole ??.possessionVerb ??.nounPhrase.complementRole]
+[phrasePossession->means->[??.nounPhrase.subjectRole->??.possessionVerb->??.nounPhrase.complementRole]]
+# "Le chien a 4 pattes." The number lends its meaning: has.4.
+[phraseQuantite->is-a->template]
+[phraseQuantite->hasWords->^??.nounPhrase.subjectRole ??.possessionVerb ??.numberWord ??.noun.complementRole]
+[phraseQuantite->means->[??.nounPhrase.subjectRole->??.possessionVerb->??.noun.complementRole]]
+# "Fido chasse le chat."
+[phraseAction->is-a->template]
+[phraseAction->hasWords->^??.nounPhrase.subjectRole ??.actionVerb ??.nounPhrase.complementRole]
+[phraseAction->means->[??.nounPhrase.subjectRole->??.actionVerb->??.nounPhrase.complementRole]]
+
+# Questions. "Où est Fido ?"
+[questionOu->is-a->template]
+[questionOu->hasWords->^wf:où ??.copula ??.nounPhrase]
+[questionOu->means->[??.nounPhrase->located.?->??]]
+# "Est-ce que Fido est noir ?" "est-ce que" makes a statement a question.
+[questionAttribut->is-a->template]
+[questionAttribut->hasWords->^wf:est-ce wf:que ??.nounPhrase ??.copula ??.adjective]
+[questionAttribut->means->[??.nounPhrase->??.copula->??.adjective]]
+[questionAttribut->hasProperty->asksQuestion]
+[questionClassification->is-a->template]
+[questionClassification->hasWords->^wf:est-ce wf:que ??.nounPhrase.subjectRole ??.copula ??.nounPhrase.complementRole]
+[questionClassification->means->[??.nounPhrase.subjectRole->is-a.?->??.nounPhrase.complementRole]]
+[questionLieu->is-a->template]
+[questionLieu->hasWords->^wf:est-ce wf:que ??.nounPhrase.subjectRole ??.copula ??.preposition ??.nounPhrase.complementRole]
+[questionLieu->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.complementRole]]
+[questionLieu->hasProperty->asksQuestion]
+[questionLieuAdverbe->is-a->template]
+[questionLieuAdverbe->hasWords->^wf:est-ce wf:que ??.nounPhrase ??.copula ??.locativeAdverb]
+[questionLieuAdverbe->means->[??.nounPhrase->located.?->??.locativeAdverb]]
+[questionPossession->is-a->template]
+[questionPossession->hasWords->^wf:est-ce wf:que ??.nounPhrase.subjectRole ??.possessionVerb ??.nounPhrase.complementRole]
+[questionPossession->means->[??.nounPhrase.subjectRole->??.possessionVerb->??.nounPhrase.complementRole]]
+[questionPossession->hasProperty->asksQuestion]
+
+# Clauses. "Fido est noir et Rover est brun." / "Fido est mouillé si Fido est dehors." (a rule)
+[firstClauseRole->is-a->templateRole]
+[secondClauseRole->is-a->templateRole]
+[resultRole->is-a->templateRole]
+[conditionRole->is-a->templateRole]
+[phraseComposee->is-a->template]
+[phraseComposee->hasWords->^??.clause.firstClauseRole wf:et ??.clause.secondClauseRole]
+[phraseComposee->means->[??.clause.firstClauseRole->conjoinedWith.!->??.clause.secondClauseRole]]
+[conditionalOn->is-a->LinkType]
+[phraseCondition->is-a->template]
+[phraseCondition->hasWords->^??.clause.resultRole wf:si ??.clause.conditionRole]
+[phraseCondition->means->[??.clause.resultRole->conditionalOn.!->??.clause.conditionRole]]
+[phraseClassification->is-a->clause]
+[phraseAttribut->is-a->clause]
+[phraseLieu->is-a->clause]
+[phraseLieuAdverbe->is-a->clause]
+[phrasePossession->is-a->clause]
+[phraseQuantite->is-a->clause]
+[phraseAction->is-a->clause]
+[phraseComposee->is-a->clause]
+[questionClause->is-a->template]
+[questionAttribut->is-a->questionClause]
+[questionClassification->is-a->questionClause]
+[questionLieu->is-a->questionClause]
+[questionLieuAdverbe->is-a->questionClause]
+[questionPossession->is-a->questionClause]

@@ -1,7 +1,7 @@
 import { sandbox, request } from './sandbox.js?v=20261105-resume';
 import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261213-root';
-import { dockLab } from './lab-dock.js?v=20261213-truth';
-import { createDemoComponents } from './demo-components.js?v=20261214-source';
+import { dockLab } from './lab-dock.js?v=20261216-columns';
+import { createDemoComponents } from './demo-components.js?v=20261216-combo2';
 import { createUKSTree } from './uks-tree.js?v=20261214-tree2';
 import { createWindow } from './lab-window.js?v=20261212-windows';
 
@@ -22,11 +22,17 @@ export async function startExperiment({
   seedGroups = [],
   seedText = []
 }) {
+  // ?ex=4 (or Ex=4) opens the lab at that experiment, as if the ones before it were done.
+  const startAt = Number.parseInt([...new URLSearchParams(location.search)].find(([name]) => name.toLowerCase() === 'ex')?.[1], 10);
   const $ = selector => document.querySelector(selector);
   // Panels first, so the graph is created in its final container.
   // The Thought Manager and help windows (lab-window.js) float above the
   // panels; the Panels menu lists them too, so they can be opened in any step.
-  dockLab(layout);
+  const dock = dockLab(layout);
+  // A step's component may show something else in a panel and name it (Lab 5: the program
+  // where the graph was); a null title restores the panel's own.
+  const panelTitles = { graph: 'Knowledge graph' };
+  const panelTitle = (id, title) => dock?.getPanel(id)?.api.setTitle(title || panelTitles[id] || id);
   const created = new Map();
   const completed = new Set();
   const resolvedFacts = new Map();
@@ -302,7 +308,7 @@ export async function startExperiment({
         created.clear();
         resolvedFacts.clear();
         for (const finished of completed) if (finished >= index) completed.delete(finished);
-        queryPanel = createDemoComponents({request,graph,perform:run,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps});
+        queryPanel = createDemoComponents({request,graph,perform:run,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps,panelTitle});
       }
       ($('.action-zone') || $('#choices')).scrollTop = 0;
       showStep();
@@ -496,7 +502,7 @@ export async function startExperiment({
           body: JSON.stringify({ content: await response.text() }) });
       }
     }
-    queryPanel = createDemoComponents({request,graph,perform:run,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps});
+    queryPanel = createDemoComponents({request,graph,perform:run,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps,panelTitle});
     await synchronize({ fit: true });
     // Query demos show their graph root immediately; attribute results still wait
     // for a selection. Sequence demos wait until the user chooses a sequence.
@@ -518,6 +524,12 @@ export async function startExperiment({
   } catch (error) { feedback(error.message, true); }
   finally { busy = false; controls(); }
   if (queryPanel) await run(() => queryPanel.activate());
+  // ?ex=4 (read at the start: sandbox.js rewrites the address once the root is known).
+  const target = startAt - 1;
+  if (Number.isInteger(target) && target > 0 && target < steps.length && target !== step) {
+    for (let index = 0; index < target; index++) completed.add(index);
+    await moveStep(target);
+  }
   stateReady=sandbox.available && !!graph;
   saveState();
   document.addEventListener('input',scheduleSave);

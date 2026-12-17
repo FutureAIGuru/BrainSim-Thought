@@ -257,8 +257,9 @@ public class ModuleInterpretTests
         Assert.Same(store.Labeled("w:chasing"), store.Labeled("w:chases").GetTargetOfFirstLinkOfType("hasPresentParticiple"));
         Assert.Same(store.Labeled("ongoing"), store.Labeled("presentParticiple").GetTargetOfFirstLinkOfType("addsMeaning"));
         // nounPhrase1-3, nounPhrase4 with a prepositional phrase, nounPhrase5 (adjective and noun),
-        // conjoinedNounPhrase, noNounPhrase and possessivePhrase.
-        Assert.Equal(8,store.Labeled("nounPhrase").Children.Count(child => !child.HasProperty("isWildcard")));
+        // conjoinedNounPhrase, noNounPhrase and possessivePhrase (English's: French has its own).
+        Assert.Equal(8,store.Labeled("nounPhrase").Children.Count(child => !child.HasProperty("isWildcard") &&
+            ReferenceEquals(child.GetTargetOfFirstLinkOfType("inLanguage"), store.Labeled("languageEN"))));
         Assert.Single(store.Labeled("verbPhrase").Children.Where(child => !child.HasProperty("isWildcard")));
         foreach (string name in new[] { "nounPhrase1", "nounPhrase2", "nounPhrase3", "verbPhrase1",
             "sentenceTemplate", "classificationTemplate", "copulaClassificationTemplate", "copulaAttributeTemplate" })

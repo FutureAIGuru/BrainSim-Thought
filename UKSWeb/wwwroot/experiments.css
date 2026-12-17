@@ -205,7 +205,9 @@ dialog li, .help-window li { margin: 10px 0; }
 
 /* Author-written demo instructions may include paragraphs and HTML lists. */
 #try-this { margin-top: 3px; font-size: inherit; }
-#try-this p + p, #prompt-copy p + p { margin-top: .5em; }
+#try-this p + p { margin-top: .5em; }
+/* Every paragraph, including the first after the opening lines (p + p missed that one). */
+#prompt-copy p { margin-top: .7em; }
 #try-this ul, #try-this ol, #prompt-copy ul, #prompt-copy ol { margin: .4em 0; padding-left: 1.6em; }
 #try-this li + li, #prompt-copy li + li { margin-top: .25em; }
 
@@ -457,8 +459,45 @@ dialog:has(#attribute-box) { overflow: visible; }
 .algorithm-actions + .algorithm-actions, .demo-component + .demo-component { margin-top: 10px; }
 .algorithm-answer { margin: 0 0 4px; font-weight: 600; }
 .word-order label { display: flex; flex-direction: column; gap: 4px; }
+.word-combo { position: relative; display: flex; z-index: 30; }
+.word-combo:focus-within { z-index: 31; }  /* its open list goes over the box below */
+.word-combo input { flex: 1; min-width: 0; border-radius: 5px 0 0 5px; }
+.word-combo > button { flex: 0 0 32px; padding: 4px; border-left: 0; border-radius: 0 5px 5px 0; }
+.word-order input[aria-invalid="true"] { border-color: #ff6b6b; box-shadow: 0 0 0 2px #ff6b6b55; }
+/* Lab 5 step 5: the program where the graph was (it covers the graph panel's content). */
+.workspace { position: relative; }
+.program-cover { position: absolute; inset: 0; z-index: 50; background: var(--panel); }  /* above the root combo (30) */
 .component-results .case-title { display: flex; justify-content: space-between; gap: 8px; }
-.component-results section.chosen-case { border-left: 3px solid var(--blue); padding-left: 8px; }
+.component-results section.chosen-case { border: 2px solid var(--highlight); border-radius: 6px; padding: 6px 8px;
+  background: var(--highlight-bg); box-shadow: 0 0 12px #ffc23d66; }
+
+/* Lab 5: a program as its instruction and context blocks. The chosen case and the step just executed
+   are highlighted in amber, which stands out from the page's blues and purples. */
+:root { --highlight: #ffc23d; --highlight-bg: #3a2a08; }
+.program-blocks { display: flex; flex-direction: column; gap: 8px; }
+.program-block-list { display: flex; flex-direction: column; gap: 6px; }
+.program-pointers { display: flex; flex-wrap: wrap; gap: 6px 18px; font-weight: 600; }
+.program-pointer { white-space: nowrap; }
+.program-blocks-window { padding: 8px; overflow: auto; height: 100%; box-sizing: border-box; }
+.program-blocks-window .program-pointers { position: sticky; top: -8px; z-index: 1; margin: -8px -8px 0; padding: 6px 8px;
+  background: #1d1030; border-bottom: 1px solid var(--border); }
+.program-blocks .program-source-button { align-self: flex-start; width: auto; min-height: 0; padding: 3px 12px; }
+.program-block { border: 2px solid var(--border); border-radius: 6px; padding: 4px 8px; background: var(--panel); }
+.program-block.context-block { border-color: #76559a; }
+.block-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
+.block-kind { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.block-step { margin: 0; font-size: 14px; line-height: 1.25; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px;
+  padding: 1px 6px; border: 2px solid transparent; border-radius: 5px; }
+.block-step code { font-family: inherit; font-size: 14px; overflow-wrap: anywhere; }
+.block-arrow { color: var(--muted); }
+.block-end { color: var(--muted); font-style: italic; }
+.test-weight { margin-left: auto; color: var(--muted); }
+.block-case { border: 2px solid transparent; border-radius: 6px; padding: 1px 2px; margin-top: 2px; }
+.block-case .case-title { display: flex; align-items: baseline; gap: 10px; padding: 0 6px; }
+.case-score { color: var(--muted); }
+.chosen-badge { margin-left: auto; color: #1a1205; background: var(--highlight); font-weight: 700; font-size: 12px;
+  padding: 1px 8px; border-radius: 10px; }
+.block-case.is-chosen, .block-step.is-current, .program-block.is-current { border-color: var(--highlight); background: var(--highlight-bg); box-shadow: 0 0 12px #ffc23d66; }
 .program-source-window pre { white-space: pre; margin: 4px 0 0; padding: 8px;
   font-size: 11px; line-height: 1.35; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
 .docked .panels-menu .window-item { border-top: 1px solid var(--border); border-radius: 0 0 5px 5px; margin-top: 4px; padding-top: 8px; }

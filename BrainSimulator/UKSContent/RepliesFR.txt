@@ -1,0 +1,35 @@
+# French replies (ModuleInterpret.Replies.cs, Language = "FR"): a state, a bar, and how the reply meaning it is
+# written; {role} marks where a sentence, word or name is put in.
+
+understoodState|D'accord.
+notUnderstoodState|Je ne comprends pas.
+askToRephraseState|Je ne comprends pas. Pouvez-vous le dire autrement ?
+rephraseAfterProblemState|{problemPart} Pouvez-vous le dire autrement ?
+stillLearningState|(J'apprends encore les phrases comme celle-ci.)
+notKnownState|Je ne sais pas.
+neverMindState|D'accord, tant pis.
+noSentenceState|Entrez une phrase.
+nothingToUndoState|Rien à annuler.
+undoneState|Annulé : {sentencePart}
+suggestionState|Vouliez-vous dire « {wordPart} » ?
+correctionsState|(J'ai lu {listPart}.)
+correctionState|« {typedPart} » comme « {wordPart} »
+nowUnderstoodState|Merci, je comprends maintenant.
+stillNotReadState|Je ne peux toujours pas la lire ainsi.
+undoFirstState|« {sentencePart} » a affirmé quelque chose. Annulez-le d'abord, puis redonnez les relations.
+nothingToExplainState|Les relations expliquent une phrase que je n'ai pas comprise, et aucune n'attend.
+notMentionedState|Ces relations ne mentionnent rien de « {sentencePart} ». Pouvez-vous le dire autrement ?
+unclearUnitState|Je ne sais pas quel « {wordPart} » vous voulez dire.
+noAntecedentState|Je ne sais pas à quoi le pronom se rapporte.
+unclearGroupState|Je ne sais pas quels {kindPart} vous voulez dire.
+unclearReferentState|Je ne sais pas quel {kindPart} vous voulez dire : {listPart}.
+nameInUseState|Je connais déjà {namePart} ; je ne peux pas encore faire de deux choses une seule.
+cannotNameState|Je ne peux nommer qu'une chose que je connais par une description, comme « le chien noir ».
+kindNameInUseState|Je connais déjà un {namePart}.
+becauseState|{resultPart}, parce que {conditionPart}.
+ruleState|{resultPart} si {conditionPart}
+butState|{rulePart}, mais {factPart}.
+notKnownWhetherState|je ne sais pas si {clausePart}
+refutedState|Non, {clausePart}.
+andState|{firstPart} et {restPart}
+orState|{firstPart} ou {restPart}

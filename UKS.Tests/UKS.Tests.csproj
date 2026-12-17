@@ -50,6 +50,12 @@
     <Compile Include="..\BrainSimulator\Modules\Experimental\ModuleInflect.cs" Link="Modules\ModuleInflect.cs" />
     <None Include="..\BrainSimulator\UKSContent\BasicWords.txt" Link="UKSContent\BasicWords.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\BrainSimulator\UKSContent\Inflections.txt" Link="UKSContent\Inflections.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\BrainSimulator\UKSContent\Templates.txt" Link="UKSContent\Templates.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\BrainSimulator\UKSContent\Replies.txt" Link="UKSContent\Replies.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\BrainSimulator\UKSContent\BasicWordsFR.txt" Link="UKSContent\BasicWordsFR.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\BrainSimulator\UKSContent\InflectionsFR.txt" Link="UKSContent\InflectionsFR.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\BrainSimulator\UKSContent\TemplatesFR.txt" Link="UKSContent\TemplatesFR.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\BrainSimulator\UKSContent\RepliesFR.txt" Link="UKSContent\RepliesFR.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\BrainSimulator\UKSContent\WordNetWords.txt" Link="UKSContent\WordNetWords.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\BrainSimulator\UKSContent\InterpretTrials.txt" Link="UKSContent\InterpretTrials.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

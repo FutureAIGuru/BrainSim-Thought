@@ -38,6 +38,8 @@ public sealed class Sandbox(string id, UKS.UKS store, string? demo)
 
     /// <summary>What the runner's last wave executed, in readable form.</summary>
     public string[] RunnerLastWave { get; set; } = [];
+    /// <summary>The IDs of what the runner's last wave executed (steps, instructions, context blocks).</summary>
+    public string[] RunnerLastWaveIds { get; set; } = [];
 
     /// <summary>Stops what runs in the background (the runner's timer) when the sandbox is discarded.</summary>
     public void Discard()

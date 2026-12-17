@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="experiments.css?v=20261214-source">
+    <link rel="stylesheet" href="experiments.css?v=20261216-combo2">
 </head>
 <body class="guided-demo relationship-demo">
     <main>
@@ -70,7 +70,7 @@
     <script src="external/dockview-core-8.9.0.min.js"></script>
 
     <script type="module">
-        import { startExperiment } from './experiments.js?v=20261214-tree2';
+        import { startExperiment } from './experiments.js?v=20261216-combo2';
 
         // The facts, programs (FollowWord, Alphabetize) and their data are in lab5-algorithms.txt,
         // imported into a new sandbox (seedText below).
@@ -98,10 +98,14 @@
                 }],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    In earlier labs, a Relationship was a fact to store. A Relationship can also be a question.
-                    Adding <em>.?</em> to its type asks "is this so?" The graph shows what the UKS knows about
-                    Fido: he is a dog and he is brown.
-                    <p>Click <strong>Is Fido a dog?</strong></p>
+                    We know that brains can learn and execute small programs, from alphabetizing words to
+                    following instructions. But neurons have no conventional processor or programming language.
+                    How might they do it? Chapter 10 of <em>AI With Understanding</em> proposes that algorithms
+                    can be built from ordinary Atomic Thoughts and Relationships.
+                    <p>First, a program must test what it knows. Adding <em>.?</em> to a Relationship type asks
+                    whether that Relationship exists, without changing anything. A wildcard (<em>??</em>) can
+                    ask which targets match.</p>
+                    <p>Begin with <strong>Is Fido a dog?</strong></p>
                 `,
                 try: `
                     <ol>
@@ -132,9 +136,11 @@
                 }],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    Adding <em>.!</em> to a Relationship's type makes it an order: "make this so". Carrying it out
-                    writes the ordinary Relationship into the UKS.
-                    <p>Click <strong>Is Fido friendly?</strong></p>
+                    Testing knowledge is useful, but a program must also be able to change its working state.
+                    Adding <em>.!</em> to a Relationship type means "create or update this Relationship."
+                    It writes an ordinary Relationship into the UKS, where later tests can find it.
+                    <p>Combined, <em>.?</em> and <em>.!</em> let a procedure respond to what it knows and
+                    record new information. Try asking whether Fido is friendly, then make it so.</p>
                 `,
                 try: `
                     <ol>
@@ -164,11 +170,13 @@
                 }],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    A variable is a Thought that points at another Thought. The variable <em>a1</em> points with a
-                    <em>REF</em> link, and it can point at only one Thought at a time. The <em>@</em> path
-                    <em>@.^a1 REF</em> means "the Thought a1 points at", so one question can be about different
-                    Thoughts.
-                    <p>Click <strong>Point a1 at Fido</strong>.</p>
+                    A reusable program must work on different Thoughts without changing its instructions.
+                    For that, it needs a temporary reference. Here, <em>a1</em> is a Thought whose exclusive
+                    <em>REF</em> Relationship points to Fido or Felix.
+                    <p>The <em>@</em> mechanism follows a path through Relationships:
+                    <em>@.^a1 REF</em> means "whatever a1 currently points to." We can test that Thought
+                    without knowing in advance which one it will be.</p>
+                    <p>Start with <strong>Point a1 at Fido</strong>.</p>
                 `,
                 try: `
                     <ol>
@@ -189,40 +197,39 @@
                 inheritChoices: false,
                 choices: [
                     {
-                        component: 'instruction-buttons', id: 'walk', variable: 'a1',
-                        graph: { show: ['[cat->spelled->??]', 'a1', '[a1->REF->??]'] },
-                        instructions: [
-                            { caption: 'Point at the first letter — [a1 → REF.! → @.^cat spelled]', instruction: 'pointAtFirstLetter' },
-                            { caption: 'Move to the next letter — [a1 → REF.! → @.^a1 REF NXT]', instruction: 'movePointer' }
-                        ]
+                        component: 'program-blocks', id: 'walk', task: 'FollowWord', variables: ['a1'],
+                        graph: { show: ['[cat->spelled->??]', 'a1', '[a1->REF->??]'] }
                     },
-                    { component: 'runner-controls', task: 'FollowWord', intervalMs: 800 },
-                    { component: 'context-cases', block: 'FollowWord_Responses' }
+                    { component: 'runner-controls', task: 'FollowWord', intervalMs: 800 }
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    The word <em>cat</em> is spelled by a sequence: a row of elements, each holding one letter and
-                    linked to the next by <em>NXT</em>. Pointing a1 at an element and then moving it along the row
-                    walks the word.
-                    <p>Click <strong>Point at the first letter</strong>.</p>
+                    Now the pieces work together as a small program, FollowWord. It walks a1 along the spelling
+                    of <em>cat</em>, a sequence whose elements are connected by <em>NXT</em>.
+                    <p>The program is made of blocks, shown in the Actions panel. An <strong>instruction
+                    block</strong> carries out its instructions, then hands on to the next block. A
+                    <strong>context block</strong> chooses: each of its cases tests the UKS, and the case that
+                    scores highest runs its block.</p>
+                    <p>Click <strong>Start over</strong>, then <strong>Single step</strong>.</p>
                 `,
                 try: `
                     <ol>
-                        <li>Click <strong>Point at the first letter</strong>. The path <em>@.^cat spelled</em> leads
-                            from cat to its first element, and a1 points there.</li>
-                        <li>Click <strong>Move to the next letter</strong> twice. <em>@.^a1 REF NXT</em> is "the
-                            element after the one a1 points at". At T there is no next element, so moving again
-                            changes nothing.</li>
-                        <li>A program has to decide when to stop. The context block at the bottom asks "is there a
-                            next element?": the case that fits best, Continue or Done, is chosen. Move the pointer
-                            and watch the choice change at T.</li>
-                        <li>Click <strong>Start over</strong>, then <strong>Single step</strong> repeatedly, or
-                            <strong>Run in slow motion</strong>. The program FollowWord does the same thing by itself:
-                            point at the first letter, then move while the context block chooses Continue. It stops
-                            when the block chooses Done.</li>
+                        <li>Click <strong>Start over</strong>, then <strong>Single step</strong>. Each step executes
+                            one wave, and what it executed is highlighted. First the instruction
+                            <em>[a1 → REF.! → @.^cat spelled]</em> follows the path from cat to its first letter,
+                            and a1 points at C.</li>
+                        <li>Keep stepping. When the context block <em>FollowWord_Responses</em> is evaluated, it
+                            asks "does the letter a1 points at have a next one?" and marks the case it chose.
+                            At C, <em>cFollowContinue</em> wins and runs <em>FollowWord_Continue</em>.</li>
+                        <li><em>FollowWord_Continue</em>'s instruction, <em>@.^a1 REF NXT</em>, is "the letter after
+                            the one a1 points at". Then it hands back to the context block, which chooses again.</li>
+                        <li>At T there is no next letter, so <em>cFollowDone</em> wins. It adds an always-true test
+                            to "has a next letter" weighted −1, so it scores above 0 only at the end.
+                            <em>FollowWord_Done</em> has no instructions, so the run ends there.</li>
+                        <li><strong>Run in slow motion</strong> does the same thing by itself.</li>
                     </ol>
                     <p>There is no program counter. Each step that runs fires the next one, and the context block
-                    fires whichever response it chooses.</p>
+                    fires the block of the case it chooses.</p>
                 `
             },
             {
@@ -230,15 +237,22 @@
                 inheritChoices: false,
                 clearGraph: true,
                 choices: [
-                    { component: 'word-order', task: 'Alphabetize', words: ['cat', 'car', 'cart', 'apple', 'zebra'] },
-                    { component: 'program-source', file: 'lab5-algorithms.txt', from: '# Alphabetize', title: 'The Alphabetize program' }
+                    { component: 'word-order', task: 'Alphabetize', words: ['cat', 'car', 'cart', 'apple', 'zebra'], stepwise: true },
+                    // The program as blocks, where the graph was: this step doesn't need the graph.
+                    { component: 'program-blocks', task: 'Alphabetize', variables: ['p1', 'p2', 'a2'],
+                      place: 'graph', title: 'The Alphabetize program',
+                      source: { file: 'lab5-algorithms.txt', from: '# Alphabetize', title: 'The Alphabetize program (source)' } }
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    A longer program decides which of two words comes first in alphabetical order. It is made of
-                    the same pieces: pointers that move along sequences, questions, and context blocks that decide
-                    what to do next.
-                    <p>Choose two words and click <strong>Which comes first?</strong></p>
+                    If a brain can follow a sequence, test conditions, and update Relationships, can it
+                    alphabetize unfamiliar words? Chapter 10 combines those operations into a larger procedure.
+                    Two references move through the words; a Context Block recognizes whether their letters
+                    differ or a word has ended.
+                    <p>When letters differ, another procedure follows the learned alphabet sequence to find
+                    which comes first. The result is stored as an ordinary Relationship, not just displayed.
+                    Type two words, or pick them from the lists, and click <strong>Which comes first?</strong>
+                    The program itself is shown where the graph was.</p>
                 `,
                 try: `
                     <ol>
@@ -246,10 +260,15 @@
                             other order.</li>
                         <li>Try <strong>car</strong> and <strong>cart</strong>. Their letters agree until car runs
                             out, so a different case of the context block decides.</li>
-                        <li>Try a word with itself.</li>
-                        <li>Click <strong>Show the program</strong>. It walks both words together, a pointer on
+                        <li>Try a word with itself, then words of your own. A new word is spelled in the UKS
+                            first, as a sequence of letters.</li>
+                        <li>Look at the program. It walks both words together, a pointer on
                             each (<em>cWords</em>). At the first pair of different letters, it walks the alphabet from
                             A (<em>cLetters</em>): whichever word's letter it reaches first comes first.</li>
+                        <li>Choose two words, click <strong>Start over</strong>, then <strong>Single step</strong> to
+                            watch it: p1 and p2 move along the words, a2 along the alphabet, and each context block
+                            marks the case it chose. <strong>Show the source</strong>, above the program, shows the
+                            same program as text.</li>
                     </ol>
                     <p>The answer is written as a Relationship: <em>[zebra → GT → apple]</em> says zebra comes after
                     apple. The program is stored as Thoughts, so another program could read it, or change it.</p>
@@ -264,9 +283,12 @@
             // Panels: experiment, actions, tryThis, graph. Each row is [panel, share of the column's height];
             // the last row takes the rest. [['experiment', 'tryThis'], 0.5] stacks panels as tabs.
             // A panel left out starts closed (the Panels menu reopens it).
+            // Three columns: the Actions panel gets a full column, room to read its answers.
             layout: {
-                leftWidth: 0.30,   // the left column's share of the page width
-                left: [['experiment', 0.20], ['actions', 0.50], ['tryThis']],
+                leftWidth: 0.22,     // the left column's share of the page width
+                middleWidth: 0.30,   // the middle column's share; the graph takes the rest
+                left: [['experiment', 0.45], ['tryThis']],
+                middle: [['actions']],
                 right: [['graph']]
             },
             // First position of the floating windows, measured from a corner of an area.

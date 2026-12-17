@@ -69,8 +69,9 @@ public class ModuleInterpretWordsAboutWordsTests
         var (store, module) = FreshInterpreter();
         module.Input("The plural of goose is geese.", rememberUnknownWords: true);
 
-        // "gooses" is no longer read as the plural by rule.
-        Assert.ThrowsAny<Exception>(() => module.GetSequenceFromText("gooses"));
+        // "gooses" is no longer read as the plural by rule: only as a misspelling, asked about.
+        module.Input("gooses", rememberUnknownWords: true);
+        Assert.Equal("Did you mean \"goose\"?", module.Answer);
         AssertIsPluralOf(store, "geese", "goose");
     }
 

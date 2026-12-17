@@ -621,6 +621,10 @@
 [w:can->hasNegativeContraction->w:can't]
 [w:can->hasNegativeContraction->w:cannot]
 [w:will->hasNegativeContraction->w:won't]
+# What they stand for, read by the word stage.
+[w:can't->standsFor->^w:can w:not]
+[w:cannot->standsFor->^w:can w:not]
+[w:won't->standsFor->^w:will w:not]
 # The copula lends its tense, as the do auxiliary does, to a relationship it doesn't supply itself:
 # "Fido was in the yard" is was.located.!, "Fido was a dog" was.is-a.!.
 [copula->hasProperty->lendsInflection]
@@ -654,6 +658,22 @@
 [w:'s->means->owned-by]
 [w:'s->hasProperty->isDefinite]
 [w:'s->spelled->^' s]
+# Written forms that attach to the word before them (the word stage, RECOGNITION.md: "Fido's" is fido +
+# 's, "isn't" is + n't, "dogs'" dogs + '), and what each stands for, weighted: 's is the possessive marker
+# unless a reading of the sentence needs is or has ("Fido's outside", "Fido's gone").
+[boundForm->is-a->wordType]
+[boundForm->hasProperty->closedClass]
+[boundForm->hasProperty->isBound]
+[w:'s->hasProperty->isBound]
+[w:'s->standsFor->w:'s] 1
+[w:'s->standsFor->w:is] 0.6
+[w:'s->standsFor->w:has] 0.3
+[w:'->is-a->boundForm]
+[w:'->spelled->^']
+[w:'->standsFor->w:'s]
+[w:n't->is-a->boundForm]
+[w:n't->spelled->^n ' t]
+[w:n't->standsFor->w:not]
 [owned-by->is-a->LinkType]
 # Stored the other way round (the UKS writes an inverse type's links reversed): [fido->owns->collar0].
 [owns->is-a->LinkType]
@@ -667,3 +687,9 @@
 [w:feet->spelled->^f e e t]
 [dog->has.4->foot]
 [cat->has.4->foot]
+
+# Words of these classes belong to no one language (ModuleInterpret.Languages): names, digits, punctuation.
+[isSharedAcrossLanguages->is-a->Property]
+[properNoun->hasProperty->isSharedAcrossLanguages]
+[numberWord->hasProperty->isSharedAcrossLanguages]
+[punctuation->hasProperty->isSharedAcrossLanguages]

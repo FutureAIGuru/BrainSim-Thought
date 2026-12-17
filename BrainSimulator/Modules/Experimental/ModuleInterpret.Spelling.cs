@@ -9,8 +9,9 @@ using UKS.Helpers;
 namespace BrainSimulator.Modules;
 
 // Misspellings: a spelling with no exact match is looked up approximately (the same letters jumbled,
-// or one missing or extra) before it is taken as a new word. One clear candidate is read in its place
-// and the reply says so; a doubtful one is asked about, and the answer decides.
+// or one missing or extra); the close words are readings of it, before a new word (ResolveReadings). A
+// clear one the sentence takes is read in its place and the reply says so; a doubtful one is asked
+// about, and the answer decides; one no reading takes is not asked about.
 public sealed partial class ModuleInterpret
 {
     private const float SureCorrection = 0.85f;
@@ -34,36 +35,23 @@ public sealed partial class ModuleInterpret
         public Thought Suggestion { get; } = suggestion;
     }
 
-    /// <summary>
-    /// The word a spelling with no exact match stands for, if it is close to one: the only candidate
-    /// at SureCorrection or above. Null if nothing is close (a new word).
-    /// </summary>
-    /// <exception cref="UncertainSpellingException">A candidate is close but not clearly the one.</exception>
-    private Thought? CorrectedSpelling(string spelling)
-    {
-        if (notMisspelled.Contains(spelling)) return null;
-        if (!acceptedCorrections.TryGetValue(spelling, out Thought? word))
-        {
-            List<(Thought word, float confidence)> close = CloseWords(spelling);
-            if (close.Count == 0 || close[0].confidence < PossibleCorrection) return null;
-            bool clear = close[0].confidence >= SureCorrection && (close.Count == 1 || close[1].confidence < SureCorrection);
-            if (!clear) throw new UncertainSpellingException(spelling, close[0].word);
-            word = close[0].word;
-        }
-        corrections.Add((spelling, word));
-        return word;
-    }
+    // The words a spelling with no exact match may be a misspelling of, closest first (none if it was said
+    // not to be one; the accepted one if it was): candidates at PossibleCorrection or above. Which one, if
+    // any, is the sentence's to decide (ResolveReadings).
+    private List<(Thought word, float confidence)> CloseReadings(Piece piece) =>
+        notMisspelled.Contains(piece.Spelling) ? [] :
+        acceptedCorrections.TryGetValue(piece.Spelling, out Thought? accepted) ? [(accepted, 1f)] :
+        CloseWords(piece).Where(candidate => candidate.confidence >= PossibleCorrection).ToList();
 
     // The words a spelling may be a misspelling of, most likely first, one per base word. Regular plurals
     // are not stored, so a misspelled plural ("anaimals") is also looked up by its singular as the plural
-    // rules give it ("anaimal"), and a word close to that stands for its regular plural (the rule form,
-    // read as the word + plural).
-    private List<(Thought word, float confidence)> CloseWords(string spelling)
+    // rules give it ("anaimal", by the inflection stage), and a word close to that stands for its regular
+    // plural (the rule form, read as the word + plural).
+    private List<(Thought word, float confidence)> CloseWords(Piece piece)
     {
-        var close = ModuleWord.FindWordsCloseTo(theUKS, spelling);
-        if (PluralsByRule && inflector is not null && plural is not null)
-            foreach (string stem in inflector.Guesses(spelling)
-                .Where(guess => ReferenceEquals(guess.Inflection, plural) && guess.Stem != spelling).Select(guess => guess.Stem).Distinct())
+        var close = ModuleWord.FindWordsCloseTo(theUKS, piece.Spelling);
+        if (piece.Start is not null && piece.End is not null)
+            foreach (string stem in PluralStems(piece.Start, piece.End, piece.Spelling).Select(guess => guess.stem))
                 foreach (var (word, confidence) in ModuleWord.FindWordsCloseTo(theUKS, stem))
                     if (RegularPlural(word) is Thought form) close.Add((form, confidence));
         return close
@@ -74,7 +62,8 @@ public sealed partial class ModuleInterpret
 
     // The note added to a reply when a spelling was read as another word.
     private string CorrectionNote() => corrections.Count == 0 ? "" :
-        " (I read " + string.Join(", ", corrections.Select(correction => $"\"{correction.Typed}\" as \"{Spelling(correction.Word)}\"")) + ".)";
+        " " + Reply("correctionsState", ("listPart", string.Join(", ", corrections.Select(correction =>
+            Reply("correctionState", ("typedPart", correction.Typed), ("wordPart", Spelling(correction.Word)))))));
 
     /// <summary>
     /// Takes an input as the answer to "Did you mean...?" if it is one: a lone word meaning

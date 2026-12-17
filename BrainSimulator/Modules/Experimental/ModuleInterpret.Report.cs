@@ -11,7 +11,7 @@ namespace BrainSimulator.Modules;
 // Interpret reads as its stages. Tests assert on this text.
 public sealed partial class ModuleInterpret
 {
-    private const string StillLearningNote = " (I'm still learning sentences like this one.)";
+    private string StillLearningNote => " " + Reply("stillLearningState");
 
     private const string NotUnderstoodReport =
         "\n\nNot understood\nNo template covers the whole sentence, so nothing was stored or learned." +

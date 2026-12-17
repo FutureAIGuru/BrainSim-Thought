@@ -76,5 +76,6 @@ api.MapPost   ("/runner/run-on-timer", RunnerEndpoints.RunOnTimer);    // one wa
 api.MapPost   ("/runner/stop",      RunnerEndpoints.Stop);             // end the run
 api.MapPost   ("/runner/execute",   RunnerEndpoints.ExecuteInstruction); // execute one instruction (?instruction=)
 api.MapGet    ("/runner/context",   RunnerEndpoints.GetContextCases);  // how a context block's cases score now (?block=)
+api.MapGet    ("/runner/program",   RunnerEndpoints.GetProgram);       // a program's code and context blocks (?task=)
 
 await app.RunAsync();

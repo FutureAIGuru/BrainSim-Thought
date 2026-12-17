@@ -210,8 +210,11 @@ public class ModuleInterpretInflectionTests
         module.Initialize();
 
         Assert.Null(store.Labeled("w:dogs"));
-        // Not a known word: "dogs" is new, or a misspelling of "dog".
-        Assert.ThrowsAny<Exception>(() => module.GetSequenceFromText("dogs"));
+        // Not a known word: "dogs" is not read as dog + plural (it is close only to "does", which fits nowhere,
+        // so it is a new word).
+        SeqElement dogs = Assert.Single(SentenceElements(store, module, "dogs"));
+        Assert.NotEqual("w:dog", dogs.VLU.Label);
+        Assert.Null(dogs.GetTargetOfFirstLinkOfType("inflectedAs"));
         Assert.Equal("w:foot", Assert.Single(SentenceElements(store, module, "feet")).VLU.Label);
     }
 
@@ -258,9 +261,13 @@ public class ModuleInterpretInflectionTests
     {
         var (store, module) = FreshInterpreter();
 
-        module.Input("Fido glorps Rover.", rememberUnknownWords: true);
+        string report = module.Input("Fido glorps Rover.", rememberUnknownWords: true);
 
+        // Read once: "glorps" as a new noun's plural fits no place, so the verb's place took it as a word of its own
+        // (the sentence states nothing, so nothing is kept).
         Assert.Null(store.Labeled("w:glorp"));
+        Assert.Null(store.Labeled("glorp"));
+        Assert.Contains("glorps → w:glorps (not known: a new word, its class to be guessed", report);
     }
 
     [Fact]
@@ -276,7 +283,9 @@ public class ModuleInterpretInflectionTests
         Assert.Contains("animals → w:animal + plural (the regular plural of a known word, by the rule sDefault)\nSentence input: ^w:horse w:is w:animal", report);
         Assert.StartsWith("horses → ", report);
         report = module.Input("Fdio isn't chasing Rover.", rememberUnknownWords: true);
-        Assert.Contains("fdio → w:fido (a misspelling of a known word)\nisn't → is + not (a contraction", report);
+        // The word stage reads "isn't" as is + n't, and n't stands for not.
+        Assert.Contains("fdio → w:fido (a misspelling of a known word)\nisn't → is + n't (read as the words it stands for)", report);
+        Assert.Contains("n't → w:not (a known word)", report);
     }
 
     [Fact]
