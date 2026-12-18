@@ -990,6 +990,19 @@ public sealed partial class ModuleInterpret : ModuleBase
                 results.AddRange(Execute([asked]));
                 continue;
             }
+            // "When was Fido in the yard?" / "Where was Fido yesterday?": a question about what another
+            // question finds ([question->atTime.?->??]). The inner question is asked first, then this one
+            // of each relationship it found: the answer is the relationship placed at its time.
+            // A wildcard query finds copies (FindLinks): what is known about a relationship is on the stored one.
+            if (question && action.From is Link inner && IsQuery(inner))
+            {
+                foreach (Link answer in Execute([inner]))
+                {
+                    Link found = theUKS.GetLink(answer.From, answer.LinkType, answer.To) ?? answer;
+                    results.AddRange(Execute([new Link(found, action.LinkType, action.To)]));
+                }
+                continue;
+            }
             Thought? from = Resolved(action.From, question), to = Resolved(action.To, question);
             if (from is null || to is null) continue;
             // A statement nested as an operand (a clause of "A and B", an event placed somewhere) was

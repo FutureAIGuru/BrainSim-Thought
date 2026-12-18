@@ -226,6 +226,7 @@ public sealed partial class ModuleInterpret
                     (lentInflection is null || words.Any(word => ReferenceEquals(InflectionOfForm(word), lentInflection))))
                 {
                     string sentence = Format(words);
+                    lastSaidWords = words;
                     templatesSaid.Add((sentence, expression.Template));
                     return sentence;
                 }
@@ -281,6 +282,12 @@ public sealed partial class ModuleInterpret
                     foreach (List<Thought> words in WordPhrasesFor(wordClass, concept)) yield return words;
                 continue;
             }
+            // A statement in a clause's place ("Fido was in the yard" before "yesterday") is said as a sentence of its own.
+            if (concept is Link statement && (ReferenceEquals(wordClass, clause) || wordClass.HasAncestor(clause)))
+            {
+                if (WordsSaying(statement) is List<Thought> clauseWords) yield return clauseWords;
+                continue;
+            }
             // A referent with no word of its own ("the black dog") is said by its class and description.
             if (IsMadeReferent(concept))
             {
@@ -316,6 +323,24 @@ public sealed partial class ModuleInterpret
                     }
             }
         }
+    }
+
+    // The words of the last sentence Generate said.
+    private List<Thought>? lastSaidWords;
+
+    // The words a fact is said with as a sentence of its own (GenerateSentence's passes), or null. What
+    // the sentence around it is being said with (a lent tense, a modifier) is not lent to it.
+    private List<Thought>? WordsSaying(Link fact)
+    {
+        var saved = (lentMeaning, lentInflection, wordPhraseFactType, lentModifier);
+        (lentMeaning, lentInflection, wordPhraseFactType, lentModifier) = (null, null, null, null);
+        try
+        {
+            lastSaidWords = null;
+            return (Generate(fact) ?? GenerateWithLentInflection(fact) ?? GenerateWithLentMeaning(fact) ?? GenerateWithWordPhrases(fact)) is null
+                ? null : lastSaidWords;
+        }
+        finally { (lentMeaning, lentInflection, wordPhraseFactType, lentModifier) = saved; }
     }
 
     // A phrase's word sequences with only base words first, then those with an inflected form, each in the
@@ -552,9 +577,16 @@ public sealed partial class ModuleInterpret
     private string Spelling(Thought word) =>
         ruleForms.TryGetValue(word, out RuleForm? made) ? made.Spelling :
         word.GetTargetOfFirstLinkOfType(spelled) is SeqElement spelling
-            ? string.Concat(theUKS.EnumerateSequenceElements(spelling)
-                .Select(letter => letter.VLU.Label[UKS.UKS.CharacterPrefix.Length..])).ToLowerInvariant()
+            ? string.Concat(theUKS.EnumerateSequenceElements(spelling).Select(letter => CharacterText(letter.VLU))).ToLowerInvariant()
             : word.Label;
+
+    // A character Thought as written (UKS.GetCharacterLabel reversed: c:dot is a period, c:sp a space).
+    private static string CharacterText(Thought character) => character.Label[UKS.UKS.CharacterPrefix.Length..] switch
+    {
+        string sp when sp.Equals("sp", StringComparison.OrdinalIgnoreCase) => " ",
+        string dot when dot.Equals("dot", StringComparison.OrdinalIgnoreCase) => ".",
+        string other => other,
+    };
 
     // A sentence starts with a capital and ends with a period; a clause inside a sentence does neither.
     // A proper noun is capitalized anywhere ("...if Fido is outside").

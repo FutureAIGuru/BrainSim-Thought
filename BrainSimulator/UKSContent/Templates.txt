@@ -399,6 +399,23 @@
 [compoundTemplate->is-a->template]
 [compoundTemplate->hasWords->^??.clause.firstClauseRole w:and ??.clause.secondClauseRole]
 [compoundTemplate->means->[??.clause.firstClauseRole->conjoinedWith.!->??.clause.secondClauseRole]]
+# "Fido was in the yard yesterday": a statement placed at a time, [statement->atTime.!->yesterday].
+# The statement is stated too (a nested write). The time word joinsClauses, so the clause ends before it.
+[timedStatementRole->is-a->templateRole]
+[timedClauseTemplate->is-a->template]
+[timedClauseTemplate->hasWords->^??.clause.timedStatementRole ??.timeWord]
+[timedClauseTemplate->means->[??.clause.timedStatementRole->atTime.!->??.timeWord]]
+# "When was Fido in the yard?" asks the time of what the question after "when" finds (when joins
+# clauses, BasicWords): [question->atTime.?->??]. "Where was Fido yesterday?" / "Was Fido in the yard
+# yesterday?" ask a question placed at a time: what it finds that is at that time. Execute asks the
+# inner question first, then this one of each relationship found.
+[timedQuestionRole->is-a->templateRole]
+[whenQueryTemplate->is-a->template]
+[whenQueryTemplate->hasWords->^w:when ??.questionClause.timedQuestionRole]
+[whenQueryTemplate->means->[??.questionClause.timedQuestionRole->atTime.?->??]]
+[timedQueryTemplate->is-a->template]
+[timedQueryTemplate->hasWords->^??.questionClause.timedQuestionRole ??.timeWord]
+[timedQueryTemplate->means->[??.questionClause.timedQuestionRole->atTime.?->??.timeWord]]
 # "A and B and C" is "(A and B) and C": a compound is a clause, so it can be the first clause
 # of the next one (each match is recorded on its own; Recognition: RecordMatch).
 # "Fido is cold if Fido is outside." A rule: neither clause is stated (Execute stores them
@@ -430,6 +447,7 @@
 [negativeAttributeTemplate->is-a->clause]
 [negativeClassificationTemplate->is-a->clause]
 [compoundTemplate->is-a->clause]
+[timedClauseTemplate->is-a->clause]
 [quantityPossession->is-a->clause]
 [namingTemplate->is-a->clause]
 # "Is Fido green if Fido is outside?" A question asked on an assumption: Execute states the
@@ -458,5 +476,7 @@
 [modalLocativeQueryTemplate->is-a->questionClause]
 [modalLocativeAdverbQueryTemplate->is-a->questionClause]
 [modalClassificationQueryTemplate->is-a->questionClause]
+# "Where was Fido" can be placed at a time too (timedQueryTemplate).
+[whereQueryTemplate->is-a->questionClause]
 # A comma is read as a word; a text file can't spell it, so its spelling is made here.
 

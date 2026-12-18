@@ -317,6 +317,8 @@ public partial class UKS
         Thought? isNegative = GetOrAddThought("isNegative", "Property");
         foreach (string markerLabel in new[] { "NOT", "NO" })
             Labeled(markerLabel)?.AddLink("hasProperty", isNegative);
+        // Entailment between relationship types came later (UKS.Entailment.cs).
+        AddEntailmentKnowledge();
         if (Labeled("has-child") is Thought hasChild)
         {
             Thought? inverseOf = Labeled("inverseOf");

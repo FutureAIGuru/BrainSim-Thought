@@ -173,6 +173,7 @@ public partial class UKS
         AddStatement("NO", "is-a", "ClauseType");
         AddStatement("NOT", "hasProperty", "isNegative");
         AddStatement("NO", "hasProperty", "isNegative");
+        AddEntailmentKnowledge();
 
         //Numbers
         GetOrAddThought("number", "abstract");

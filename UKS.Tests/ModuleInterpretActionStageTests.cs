@@ -43,8 +43,11 @@ public class ModuleInterpretActionStageTests
         // Write the phrase for "not known" another way: the same question is answered in it.
         Thought phrase = store.Labeled("notKnownReply")!, writtenAs = store.Labeled("writtenAs")!;
         phrase.RemoveLinks(writtenAs);
-        store.AddSequenceAndLink(phrase, writtenAs,
-            [store.Labeled("capitalMark")!, .. "je ne sais pas.".Select(store.GetOrAddCharacter)], allowCompression: false);
+        // A reply is written in words: its first value the word, then marks (a capital, no space before it).
+        SeqElement written = store.AddSequenceAndLink(phrase, writtenAs,
+            new[] { "w:je", "w:ne", "w:sais", "w:pas", "w:period" }.Select(label => store.Labeled(label)!).ToList(), allowCompression: false)!;
+        written.AddLink("VLU", store.Labeled("capitalMark")!);
+        store.EnumerateSequenceElements(written).Last().AddLink("VLU", store.Labeled("joinMark")!);
         module.Input("Is Fido purple?", rememberUnknownWords: true);
 
         Assert.Equal("Je ne sais pas.", module.Answer);

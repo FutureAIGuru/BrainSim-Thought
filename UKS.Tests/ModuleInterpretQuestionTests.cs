@@ -42,6 +42,53 @@ public class ModuleInterpretQuestionTests
     }
 
     [Theory]
+    [InlineData("Fido was in the yard yesterday.", "was.located", "yard", "Where was Fido?", "Fido was in a yard.")]
+    [InlineData("Fido chased the cat yesterday.", "was.chases", "cat", "Did Fido chase the cat?", "Fido chased the cat.")]
+    public void AStatementCanBePlacedAtATime(string statement, string type, string target, string question, string answer)
+    {
+        var (store, module) = FreshInterpreter();
+
+        // Any statement, then a time word (it ends the clause, as "and" does): both are stated.
+        Assert.Equal("OK.", Say(module, statement));
+        Link fact = Assert.IsType<Link>(Fact(store, "fido", type, target));
+        Assert.Contains(fact.LinksTo, link => link.LinkType?.Label == "atTime" && link.To?.Label == "yesterday");
+        Assert.Equal(answer, Say(module, question));
+    }
+
+    [Theory]
+    [InlineData("When was Fido in the yard?", "Fido was in the yard yesterday.")]
+    [InlineData("Where was Fido yesterday?", "Fido was in a yard yesterday.")]
+    [InlineData("Was Fido in the yard yesterday?", "Fido was in the yard yesterday.")]
+    [InlineData("When did Fido chase the cat?", "Fido chased the cat yesterday.")]
+    [InlineData("Where was Rover yesterday?", "I don't know.")]
+    [InlineData("When was Rover in the kitchen?", "I don't know.")]
+    public void AQuestionCanAskTheTime(string question, string answer)
+    {
+        var (_, module) = FreshInterpreter();
+
+        // The question after "when", or before the time word, is asked first; then the time of what it finds.
+        Assert.Equal("OK.", Say(module, "Fido was in the yard yesterday."));
+        Assert.Equal("OK.", Say(module, "Fido chased the cat yesterday."));
+        Assert.Equal("OK.", Say(module, "Rover was in the kitchen."));
+        Assert.Equal(answer, Say(module, question));
+    }
+
+    [Fact]
+    public void WhatIsHappeningOrHappenedCanHappen()
+    {
+        var (_, module) = FreshInterpreter();
+
+        // The UKS's entailments (UKS.Entailment.cs), not the interpreter's: chases.ongoing gives chases.can.
+        Assert.Equal("OK.", Say(module, "fido is chasing the cat."));
+        Assert.Equal("Fido can chase the cat.", Say(module, "can fido chase the cat?"));
+        Assert.Equal("Fido can chase a cat.", Say(module, "What can Fido do?"));
+        Assert.Equal("Fido can chase the cat.", Say(module, "Who can chase the cat?"));
+        Assert.Equal("I don't know.", Say(module, "Should Fido chase the cat?"));
+        Assert.Equal("OK.", Say(module, "Fido ate dinner."));
+        Assert.Equal("Fido can eat dinner.", Say(module, "Can Fido eat dinner?"));
+    }
+
+    [Theory]
     [InlineData("Fido chases cats.", "Who chases cats?", "Fido chases cats.")]
     [InlineData("Fido chases cats.", "What chases cats?", "Fido chases cats.")]
     [InlineData("Fido is in the yard.", "Who is in the yard?", "Fido is in the yard.")]

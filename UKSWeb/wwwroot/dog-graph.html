@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>dog</title>
+  <style>html, body { margin: 0; height: 100%; overflow: hidden; background: #06010f; cursor: none; }</style>
+</head>
+<body>
+  <div id="graph"></div>
+  <script src="external/3d-force-graph-1.80.1.min.js"></script>
+  <script type="module">
+    // A throwaway clip: one node, labeled dog, then 20 attributes in quick succession.
+    const { default: SpriteText } = await import('./external/three-spritetext-1.10.0.mjs');
+    const ATTRIBUTES = [
+      ['is-a', 'mammal'], ['is-a', 'pet'], ['has.4', 'leg'], ['has', 'tail'], ['has', 'fur'],
+      ['has.2', 'ear'], ['has', 'nose'], ['has.42', 'tooth'], ['can', 'bark'], ['can', 'run'],
+      ['can', 'swim'], ['can', 'fetch'], ['eats', 'meat'], ['is', 'loyal'], ['is', 'friendly'],
+      ['likes', 'bone'], ['likes', 'ball'], ['chases', 'cat'], ['sleeps-in', 'doghouse'], ['lives-with', 'person']];
+    const dog = { id: 'dog', label: '', color: '#ffd166', size: 9 };
+    const nodes = [], links = [];
+    const graph = new ForceGraph3D(document.getElementById('graph'))
+      .backgroundColor('#06010f').showNavInfo(false).enableNavigationControls(false)
+      .nodeVal(n => n.size).nodeRelSize(2.2).nodeColor(n => n.color).nodeOpacity(1).nodeLabel(() => '')
+      .nodeThreeObjectExtend(true)
+      .nodeThreeObject(n => {
+        if (!n.label) return null;
+        const sprite = new SpriteText(n.label);
+        sprite.color = '#ffffff'; sprite.textHeight = n === dog ? 9 : 5;
+        sprite.position.y = n === dog ? 11 : 7;
+        return sprite;
+      })
+      .linkColor(l => l.color).linkWidth(0.8).linkOpacity(0.7)
+      .linkDirectionalArrowLength(4).linkDirectionalArrowRelPos(0.9).linkDirectionalArrowColor(l => l.color)
+      .linkDirectionalParticles(2).linkDirectionalParticleWidth(1.5).linkDirectionalParticleColor(l => l.color)
+      .linkThreeObjectExtend(true)
+      .linkThreeObject(l => {
+        const sprite = new SpriteText(l.type);
+        sprite.color = l.color; sprite.textHeight = 3.6;
+        return sprite;
+      })
+      .linkPositionUpdate((sprite, { start, end }) => {
+        Object.assign(sprite.position, { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2, z: (start.z + end.z) / 2 });
+      })
+      .graphData({ nodes, links });
+    graph.d3Force('link').distance(55);
+    graph.d3Force('charge').strength(-120);
+    graph.cameraPosition({ x: 0, y: 0, z: 230 });
+
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const update = () => graph.graphData({ nodes, links });
+    await wait(1200);
+    dog.x = dog.y = dog.z = 0; dog.fx = 0; dog.fy = 0; dog.fz = 0;  // stays at the center
+    nodes.push(dog); update();
+    await wait(1500);
+    dog.label = 'dog'; graph.nodeThreeObject(graph.nodeThreeObject());
+    await wait(1500);
+    for (const [index, [type, target]] of ATTRIBUTES.entries()) {
+      const hue = Math.round(index * 360 / ATTRIBUTES.length);
+      const angle = index * 2.4, rise = (index % 5 - 2) * 8;
+      const node = { id: target, label: target, color: `hsl(${hue}, 85%, 62%)`, size: 3,
+        x: Math.cos(angle) * 15, y: rise, z: Math.sin(angle) * 15 };
+      nodes.push(node);
+      links.push({ source: dog, target: node, type, color: `hsl(${hue}, 85%, 72%)` });
+      update();
+      await wait(350);
+    }
+    // A slow turn around the finished graph.
+    let angle = 0;
+    (function turn() {
+      angle += 0.0025;
+      graph.cameraPosition({ x: 230 * Math.sin(angle), y: 30, z: 230 * Math.cos(angle) }, { x: 0, y: 0, z: 0 });
+      requestAnimationFrame(turn);
+    })();
+  </script>
+</body>
+</html>

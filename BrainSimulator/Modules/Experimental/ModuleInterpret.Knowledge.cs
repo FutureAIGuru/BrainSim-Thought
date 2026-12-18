@@ -284,8 +284,12 @@ public sealed partial class ModuleInterpret
             MarkLanguage([ContentFile("Templates", suffix)], suffix);
         }
         currentLanguage ??= Languages.Count > 0 ? LanguageThought(Languages[0]) : null;
-        if (theUKS.Labeled("w:comma") is Thought comma && comma.GetTargetOfFirstLinkOfType(spelled) is null)
-            theUKS.CreateSpellingSequence(",", comma);
+        // Punctuation is spelled here: a text file can't spell it (BasicWords names the words).
+        foreach (var (label, text) in new[] { ("w:comma", ","), ("w:period", "."), ("w:questionMark", "?"), ("w:colon", ":"),
+            ("w:semicolon", ";"), ("w:openParenthesis", "("), ("w:closeParenthesis", ")"), ("w:quotationMark", "\""),
+            ("w:openGuillemet", "«"), ("w:closeGuillemet", "»") })
+            if (theUKS.Labeled(label) is Thought mark && mark.GetTargetOfFirstLinkOfType(spelled) is null)
+                theUKS.CreateSpellingSequence(text, mark);
         // A description no known thing fits is read as something new: the weakest reading of a referent.
         if (theUKS.GetOrAddThought("newReferentReading", "grammar") is Thought newReferent) newReferent.Weight = 0.3f;
         // Replies: phrases meaning the interpreter's states (Replies).

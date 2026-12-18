@@ -584,7 +584,7 @@ public static class RecognitionAgents
             }
             if (added) allowLoneGuesses = false;
             else if (deferredAtClauseStart && !allowLoneGuessesAtClauseStarts) allowLoneGuessesAtClauseStarts = added = true;
-            else if (lookForClauses && !allowClauses && stage.Passes.ClauseClasses?.Count > 0 && clauseStarts.Count > 1 && !IsCovered(first, stage))
+            else if (lookForClauses && !allowClauses && stage.Passes.ClauseClasses?.Count > 0 && HasJoining(first, stage) && !IsCovered(first, stage))
                 allowClauses = added = true;
             else if (deferred && !allowLoneGuesses) allowLoneGuesses = added = true;
         } while (added);
@@ -599,6 +599,15 @@ public static class RecognitionAgents
 
     private static bool Joins(SeqElement element, Stage stage) =>
         stage.Passes.JoinedBy is Thought joinedBy && element.VLU?.HasProperty(joinedBy) == true;
+
+    // Whether the input has a joining element: one at the end ("Fido was in the yard yesterday") ends a
+    // clause though no clause starts after it.
+    private static bool HasJoining(SeqElement first, Stage stage)
+    {
+        for (SeqElement? element = first; element is not null; element = element.NXT)
+            if (Joins(element, stage)) return true;
+        return false;
+    }
 
     // Where a clause can start: the first element, and each one right after a joining element.
     private static HashSet<SeqElement> ClauseStarts(SeqElement first, Stage stage)

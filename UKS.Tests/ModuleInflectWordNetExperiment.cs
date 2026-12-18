@@ -29,7 +29,7 @@ public class ModuleInflectWordNetExperiment
         string[] spellings = ["washes", "horses", "roses", "buses", "kisses", "boxes", "liked", "walked", "cooled",
             "smiled", "hoped", "stopped", "visited", "opened", "quizzed", "flying", "lying", "taller", "quickly",
             "gently", "basically", "fully", "hardly", "largely", "barked", "barks", "mice", "children", "swam",
-            "better", "running", "glorped"];
+            "better", "running", "glorped", "lighter", "lighters", "lightly", "publicly", "scarcely", "pemmican", "offer", "number", "corner", "butter", "hammer", "flower", "slipper"];
         double total = 0;
         foreach (string spelling in spellings)
         {

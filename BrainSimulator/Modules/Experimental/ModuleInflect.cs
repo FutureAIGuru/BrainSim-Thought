@@ -68,12 +68,14 @@ public sealed class ModuleInflect : ModuleBase
     private void LoadInflectionKnowledge()
     {
         GetUKS();
+        bool imported = false;
         foreach (string file in KnowledgeFiles)
         {
             string marker = "loaded_" + Path.GetFileNameWithoutExtension(file);
             if (theUKS.Labeled(marker) is not null) continue;
             theUKS.ImportTextFile(Path.Combine(AppContext.BaseDirectory, "UKSContent", file));
             theUKS.GetOrAddThought(marker, theUKS.GetOrAddThought("loadedKnowledgeFile", "Abstract"));
+            imported = true;
         }
         spelled = theUKS.Labeled("spelled");
         wordRoot = theUKS.Labeled("word");
@@ -95,6 +97,34 @@ public sealed class ModuleInflect : ModuleBase
         readsBackward = theUKS.Labeled("readsBackward");
         avoided = theUKS.Labeled("avoided");
         ruleAttributes.Clear();
+        if (imported) RemoveRegularDerivedForms();
+    }
+
+    // A stored form is an exception, kept only where the rules would spell it otherwise. WordNetWords
+    // writes each adverb WordNet derives from an adjective as that adjective's stored adverbial form
+    // ([w:quick->hasAdverbial->w:quickly]); the ones the rules spell the same are removed here, so
+    // "quickly" is read as quick + adverbial and "publicly" (the rules give publically) stays stored.
+    // Only derivations: BasicWords still stores regular verb forms ModuleInterpret reads (transitional).
+    private void RemoveRegularDerivedForms()
+    {
+        if (theUKS.Labeled("derivation") is not Thought derivation || hasInflection is null || marksInflection is null) return;
+        foreach (Thought linkType in hasInflection.Descendants.ToList())
+        {
+            if (linkType.GetTargetOfFirstLinkOfType(marksInflection) is not Thought inflection || !inflection.HasAncestor(derivation)) continue;
+            foreach (Link link in linkType.LinksAsType.ToList())
+            {
+                if (link.From is not Thought baseWord || link.To is not Thought form) continue;
+                // Another stored form of the same inflection would still block the rule.
+                if (StoredForms(baseWord, inflection).Skip(1).Any()) continue;
+                if (baseWord.HasProperty(closedClass) || !InflectionsOf(baseWord).Contains(inflection)) continue;
+                if (ApplyRules(StemSpelling(baseWord), inflection, out _) != Spelling(form)) continue;
+                baseWord.RemoveLink(link);
+                if (BasesOf(form).Any()) continue;
+                // A word in its own right (only: adjective, adverb) stays one; a mere form goes, spelling and all.
+                if (IsBaseWord(form)) form.RemoveParent(wordForm!);
+                else form.Delete();
+            }
+        }
     }
 
     #region Report

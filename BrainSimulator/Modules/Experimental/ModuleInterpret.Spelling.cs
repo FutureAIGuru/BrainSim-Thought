@@ -54,7 +54,9 @@ public sealed partial class ModuleInterpret
             foreach (string stem in PluralStems(piece.Start, piece.End, piece.Spelling).Select(guess => guess.stem))
                 foreach (var (word, confidence) in ModuleWord.FindWordsCloseTo(theUKS, stem))
                     if (RegularPlural(word) is Thought form) close.Add((form, confidence));
+        // A word of no class yet (one only a reply says, or heard and not yet read) is no sure word to correct to.
         return close
+            .Where(candidate => unknownWordType is null || !(BaseWordOf(candidate.word, out _) ?? candidate.word).HasAncestor(unknownWordType))
             .OrderByDescending(candidate => candidate.confidence)
             .DistinctBy(candidate => BaseWordOf(candidate.word, out _) ?? candidate.word)
             .ToList();

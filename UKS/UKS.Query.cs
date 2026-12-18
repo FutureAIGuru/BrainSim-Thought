@@ -107,6 +107,8 @@ public partial class UKS
     public IReadOnlyList<Link> GetEvidence(Link attribute)
     {
         ArgumentNullException.ThrowIfNull(attribute);
+        // An entailed result: the known link's evidence, then the rules (UKS.Entailment.cs).
+        if (EntailmentEvidence(attribute) is List<Link> entailed) return entailed;
         List<Link> evidence = new();
         if (attribute.From is not Thought source) return evidence;
         Thought? inheritable = Labeled("inheritable");

@@ -1,12 +1,21 @@
 """Builds UKSContent/WordNetWords.txt from WordNet 3.1 (index.*, data.*, *.exc).
-usage: python -I make_wordnet_words.py <wordnet dict dir> <BasicWords.txt> <output> [--all]
-By default only lemmas that occur in WordNet's sense-tagged corpus (tagsense_cnt > 0): the full
-list (85k entries) takes the UKS about 20 minutes to load."""
+usage: python -I make_wordnet_words.py <wordnet dict dir> <BasicWords.txt> <output> [--all] [--min-zipf N]
+By default only lemmas whose spelling is common in everyday English: a Zipf frequency of at least
+3.0 (about once per million words) by the wordfreq package (pip install wordfreq; its data is
+CC BY-SA 4.0, credited in the output). The full list (77k entries) takes the UKS about 20 minutes
+to load. (Before 2026-12-18 the lemmas in WordNet's sense-tagged corpus were taken: a sample of
+1961 texts, which had pemmican and not lighter.)
+A regular adverb is not stored: an adverb WordNet derives from an adjective (its pertainym) is
+written as that adjective's stored adverbial form, and ModuleInflect removes it after the import if
+the rules spell it the same (quickly); one they don't stays a stored form."""
 import re, sys
 from collections import defaultdict
 
 dict_dir, basic_words, out_path = sys.argv[1:4]
 include_all = '--all' in sys.argv[4:]
+min_zipf = float(sys.argv[sys.argv.index('--min-zipf') + 1]) if '--min-zipf' in sys.argv else 3.0
+if not include_all:
+    from wordfreq import zipf_frequency
 POS = {'noun': 'n', 'verb': 'v', 'adj': 'a', 'adv': 'r'}
 CLASS = {'v': 'verb', 'a': 'adjective', 'r': 'adverb'}
 word_re = re.compile(r'^[a-z]+$')
@@ -51,9 +60,9 @@ for name, p in POS.items():
     for line in open(f'{dict_dir}/index.{name}', encoding='utf-8'):
         if line.startswith('  '): continue
         fields = line.split()
-        lemma, pointer_count = fields[0], int(fields[3])
-        tagged = int(fields[4 + pointer_count + 1])
-        if word_re.match(lemma) and len(lemma) > 1 and (include_all or tagged > 0): lemmas[p].add(lemma)
+        lemma = fields[0]
+        if word_re.match(lemma) and len(lemma) > 1 and (include_all or zipf_frequency(lemma, 'en') >= min_zipf):
+            lemmas[p].add(lemma)
 lowercase_noun = set()
 for line in open(f'{dict_dir}/data.noun', encoding='utf-8'):
     if line.startswith('  '): continue
@@ -63,12 +72,39 @@ for line in open(f'{dict_dir}/data.noun', encoding='utf-8'):
         word = re.sub(r'\(.*\)$', '', fields[4 + 2 * i])
         if word.islower(): lowercase_noun.add(word)
 
+# Adverbs WordNet derives from an adjective (pertainym pointers, "\\" in data.adv: quickly from
+# quick). The pointer's last four hex digits are the source and target word numbers in their synsets.
+def synset_words(fields):
+    return [re.sub(r'\(.*\)$', '', fields[4 + 2 * i]).lower() for i in range(int(fields[3], 16))]
+adjective_words = {}
+for line in open(f'{dict_dir}/data.adj', encoding='utf-8'):
+    if not line.startswith('  '): adjective_words[line[:8]] = synset_words(line.split(' '))
+adverb_bases = defaultdict(set)    # adverb -> adjectives it is derived from
+for line in open(f'{dict_dir}/data.adv', encoding='utf-8'):
+    if line.startswith('  '): continue
+    fields = line.split(' ')
+    words = synset_words(fields)
+    at = 4 + 2 * len(words)
+    for i in range(int(fields[at])):
+        symbol, offset, pos, numbers = fields[at + 1 + 4 * i: at + 5 + 4 * i]
+        if symbol != '\\' or pos not in 'as' or offset not in adjective_words: continue
+        source, target = int(numbers[:2], 16), int(numbers[2:], 16)
+        targets = adjective_words[offset]
+        for word in (words if source == 0 else [words[source - 1]]):
+            for base in (targets if target == 0 else [targets[target - 1]]):
+                if base != word: adverb_bases[word].add(base)
+
 def spelled(word): return '^' + ' '.join(word)
 BASIC_START = "# Classes WordNet gives words BasicWords defines (w:dog is also a verb). BEGIN"
 BASIC_END = "# Classes WordNet gives words BasicWords defines. END"
 
 # One entry per spelling, with an is-a link for each of its classes (w:good is-a adjective and
 # is-a commonNoun): English is overwhelmingly ambiguous, and a word's classes are its parents.
+def adjective_label(base):
+    """The label of the adjective spelled base: WordNet's entry or BasicWords' word, if either has it."""
+    if base in lemmas['a'] and base not in known: return f'w:{base}'
+    return next((label for label in labels_spelled.get(base, []) if already_has(label, 'adjective')), None)
+derived_adverbs = set()
 lines = []
 entries = {}
 classes = defaultdict(list)
@@ -81,6 +117,13 @@ for p in 'nvar':
             if any(already_has(label, wclass) for label in spelled_as): continue
             bases = [label for label in spelled_as if word_classes[label] - {'wordForm'}]
             basic_lines.append(f'[{(bases or spelled_as)[0]}->is-a->{wclass}]')
+            continue
+        # A derived adverb is its adjective's form, not a word of its own (written below). WordNet
+        # also derives comparative adverbs (quicker, fastest: "more quickly"); like the -er/-est
+        # forms of the exception lists below, they are comparatives the rules spell: not written.
+        if p == 'r' and any(adjective_label(base) for base in adverb_bases.get(lemma, ())):
+            if lemma.endswith('er') or lemma.endswith('est'): continue
+            derived_adverbs.add(lemma)
             continue
         classes[lemma].append(wclass)
 for lemma in sorted(classes):
@@ -96,10 +139,11 @@ for lemma in sorted(classes):
 # comparative).
 exceptions = []
 skipped = defaultdict(int)
-def exception(form, base, p, link, tag):  # tag: unused, kept for reading
-    if (base, p) not in entries or not word_re.match(form): skipped['no entry'] += 1; return
+def exception(form, base, p, link, tag, base_label=None):  # tag: unused, kept for reading
+    base_label = base_label or entries.get((base, p))
+    if base_label is None or not word_re.match(form): skipped['no entry'] += 1; return
     label = f'w:{form}'
-    new_lines = [f'[{label}->is-a->wordForm]', f'[{entries[(base, p)]}->{link}->{label}]']
+    new_lines = [f'[{label}->is-a->wordForm]', f'[{base_label}->{link}->{label}]']
     if form not in classes and form not in known: new_lines.insert(1, f'[{label}->spelled->{spelled(form)}]')
     exceptions.extend(line for line in new_lines if line not in emitted)
     emitted.update(new_lines)
@@ -118,17 +162,26 @@ for name, p in [('noun', 'n'), ('verb', 'v'), ('adj', 'a')]:
                 if form.endswith('ing'): exception(form, base, p, 'hasPresentParticiple', 'ing')
                 elif form.endswith('s') and not form.endswith('ss'): exception(form, base, p, 'hasThirdPersonSingular', 's')
                 else: skipped['verb, past or participle'] += 1
+for adverb in sorted(derived_adverbs):
+    for base in sorted(adverb_bases[adverb]):
+        if adjective_label(base): exception(adverb, base, 'a', 'hasAdverbial', 'ly', adjective_label(base))
 
 with open(out_path, 'w', encoding='utf-8', newline='\n') as out:
-    out.write('''# Vocabulary from WordNet 3.1 (generated by make_wordnet_words.py; do not edit by hand): the
-# lemmas that occur in WordNet's sense-tagged corpus, a proxy for common words.
-# Loaded by ModuleInflect after BasicWords.txt and Inflections.txt; not by ModuleInterpret.
+    chosen = 'every lemma' if include_all else \
+        f'the\n# lemmas common in everyday English: a Zipf frequency of at least {min_zipf} in the wordfreq package'
+    out.write(f'# Vocabulary from WordNet 3.1 (generated by make_wordnet_words.py; do not edit by hand): {chosen}.\n')
+    out.write('''# Loaded by ModuleInflect after BasicWords.txt and Inflections.txt; not by ModuleInterpret.
 # Spellings and word classes only: no meanings. One entry per spelling, a parent per class
 # (w:bark is-a commonNoun, is-a verb). Spellings BasicWords already has get no entry of their own;
 # the classes WordNet adds to them (w:dog is also a verb) are in the first section. A noun WordNet only ever capitalizes
 # is a properNoun. Irregular forms come from WordNet's exception lists where the inflection is
 # clear from the spelling (plurals, -ing, -er/-est); a verb form that may be the past or the past
-# participle (swam, swum) is left out.
+# participle (swam, swum) is left out. An adverb WordNet derives from an adjective is that
+# adjective's stored adverbial form ([w:quick->hasAdverbial->w:quickly]); ModuleInflect removes
+# the ones the rules spell anyway after importing this file, so only irregular ones stay.
+#
+# Words chosen by frequency from wordfreq (Robyn Speer, https://github.com/rspeer/wordfreq), whose
+# data is licensed CC BY-SA 4.0; only the choice of words, not their frequencies, is used here.
 #
 # WordNet license (from its data files; it must appear on all copies):
 ''')

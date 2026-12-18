@@ -432,6 +432,16 @@
 [w:comma->is-a->punctuation]
 [w:comma->means->comma]
 [w:comma->hasProperty->joinsClauses]
+# The punctuation replies are written with (ModuleInterpret.Replies), spelled in LoadLanguageKnowledge too.
+[w:period->is-a->punctuation]
+[w:questionMark->is-a->punctuation]
+[w:colon->is-a->punctuation]
+[w:semicolon->is-a->punctuation]
+[w:openParenthesis->is-a->punctuation]
+[w:closeParenthesis->is-a->punctuation]
+[w:quotationMark->is-a->punctuation]
+[w:openGuillemet->is-a->punctuation]
+[w:closeGuillemet->is-a->punctuation]
 # Pronouns stand for something already mentioned, their antecedent (ModuleInterpret.Pronouns.cs):
 # within the sentence the first thing it is about ("Fido is cold if he is outside"), otherwise
 # what the previous sentence was about ("Fido is outside. Is he cold?"). Gender and number are
@@ -679,6 +689,22 @@
 [w:before->means->before]
 [w:before->modifiesRelationship->before]
 [w:before->spelled->^b e f o r e]
+# "Fido was in the yard yesterday": a word naming a time (timedClauseTemplate). It ends the
+# statement before it, as "if" and "and" do (joinsClauses), so any statement reads up to it.
+[timeWord->is-a->wordType]
+[timeWord->hasProperty->closedClass]
+[timeWord->hasProperty->joinsClauses]
+[timePoint->is-a->Abstract]
+[yesterday->is-a->timePoint]
+[w:yesterday->is-a->timeWord]
+[w:yesterday->means->yesterday]
+[w:yesterday->spelled->^y e s t e r d a y]
+[atTime->is-a->LinkType]
+# "When was Fido in the yard?": the question after "when" is a clause of its own (whenQueryTemplate).
+[w:when->is-a->questionWord]
+[w:when->means->when]
+[w:when->spelled->^w h e n]
+[w:when->hasProperty->joinsClauses]
 # The possessive marker, the word a possessive adds (Inflections.txt: "Fido's" is fido + 's). A
 # possessive is definite, as "the" is ("Fido's collar": the collar owned by Fido; "Fido's bowls":
 # the group of bowls owned by Fido).

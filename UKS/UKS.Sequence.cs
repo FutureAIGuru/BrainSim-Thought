@@ -46,9 +46,10 @@ public partial class UKS
 
         // does the exact sequence already exist?
         //  (wildcards are not allowed)
-        var existing = FindSequencesByActivation(targets, "ExactSequenceSearch");
-        if (existing.Count > 0)
-            return existing[0].seqNode;
+        // The search ranks partial matches too ("red" finds "redonnez" at 0.375): only the same sequence is it.
+        foreach (var (seqNode, confidence) in FindSequencesByActivation(targets, "ExactSequenceSearch"))
+            if (confidence >= 1 && FlattenSequence(seqNode).SequenceEqual(targets))
+                return seqNode;
 
         //check for any existing sequences which begins with the targets[startIndex]
         (Thought? seqStart, int length) FindExistingSubsequence(int startIndex)
