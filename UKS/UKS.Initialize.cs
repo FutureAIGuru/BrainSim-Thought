@@ -148,7 +148,6 @@ public partial class UKS
         AddStatement("is-a", "hasProperty", "isTransitive");
         AddStatement("is-a", "hasProperty", "inheritable");
         AddStatement("has", "hasProperty", "isTransitive");
-        AddStatement("has", "hasProperty", "inheritable");
         AddStatement("located-in", "is-a", "LinkType");
         AddStatement("located-in", "hasProperty", "isEphemeral");
         AddStatement("attention-focus", "is-a", "LinkType");
