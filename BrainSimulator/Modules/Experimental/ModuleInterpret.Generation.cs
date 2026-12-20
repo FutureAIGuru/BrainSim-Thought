@@ -219,7 +219,7 @@ public sealed partial class ModuleInterpret
         foreach (bool allowChoices in new[] { false, true })
             foreach (RecognitionAgents.Expression expression in theUKS.Express(sentenceStage, fact, means,
                 (template, bound) => ExpressTemplate((SeqElement)template.GetTargetOfFirstLinkOfType(hasWords), template, bound, allowChoices),
-                template => !template.HasProperty(asksQuestion) && InLanguage(template)))
+                template => !template.HasProperty(asksQuestion) && !template.HasProperty("readsOnly") && InLanguage(template)))
             {
                 List<Thought> words = expression.Values.ToList();
                 if (FollowsWordOrder(words) && SaysLentMeaning(words) && ModifiersFit(words) &&

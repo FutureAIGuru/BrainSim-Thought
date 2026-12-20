@@ -14,6 +14,7 @@ undoneState|Annulé : {sentencePart}
 suggestionState|Vouliez-vous dire « {wordPart} » ?
 correctionsState|(J'ai lu {listPart}.)
 correctionState|« {typedPart} » comme « {wordPart} »
+approximateReadingState|(Je l'ai lu comme « {sentencePart} ».)
 nowUnderstoodState|Merci, je comprends maintenant.
 stillNotReadState|Je ne peux toujours pas la lire ainsi.
 undoFirstState|« {sentencePart} » a affirmé quelque chose. Annulez-le d'abord, puis redonnez les relations.

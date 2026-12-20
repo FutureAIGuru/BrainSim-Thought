@@ -109,19 +109,6 @@
 # A template that asksQuestion turns the relationship its words supply into a query: the
 # same template asks "Is Fido brown?" (is.?) and "Was Fido brown?" (was.is.?).
 [asksQuestion->is-a->Property]
-[attributeQueryTemplate->is-a->template]
-[attributeQueryTemplate->hasWords->^??.copula ??.nounPhrase ??.adjective]
-[attributeQueryTemplate->means->[??.nounPhrase->??.copula->??.adjective]]
-[attributeQueryTemplate->hasProperty->asksQuestion]
-# "Is Fido in the yard?"
-[locativeQueryTemplate->is-a->template]
-[locativeQueryTemplate->hasWords->^??.copula ??.nounPhrase.subjectRole ??.preposition ??.nounPhrase.complementRole]
-[locativeQueryTemplate->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.complementRole]]
-[locativeQueryTemplate->hasProperty->asksQuestion]
-# "Is Fido outside?" (the question of locativeAdverbTemplate)
-[locativeAdverbQueryTemplate->is-a->template]
-[locativeAdverbQueryTemplate->hasWords->^??.copula ??.nounPhrase ??.locativeAdverb]
-[locativeAdverbQueryTemplate->means->[??.nounPhrase->located.?->??.locativeAdverb]]
 # "Is Fido chasing the cat?" (chases.ongoing.?)
 [ongoingActionQueryTemplate->is-a->template]
 [ongoingActionQueryTemplate->hasWords->^??.copula ??.nounPhrase.subjectRole ??.actionVerb.presentParticiple ??.nounPhrase.complementRole]
@@ -136,10 +123,6 @@
 [wildcardActionQueryTemplate->is-a->template]
 [wildcardActionQueryTemplate->hasWords->^w:what ??.frontingAuxiliary ??.nounPhrase w:does]
 [wildcardActionQueryTemplate->means->[??.nounPhrase->action.?->??]]
-# "Where is Fido?" asks where it is located.
-[whereQueryTemplate->is-a->template]
-[whereQueryTemplate->hasWords->^w:where ??.copula ??.nounPhrase]
-[whereQueryTemplate->means->[??.nounPhrase->located.?->??]]
 # "Where does Fido play fetch?" asks where the event is located. In a question the
 # action is looked up, not stated.
 [whereEventQueryTemplate->is-a->template]
@@ -163,9 +146,6 @@
 [perfectMotionQueryTemplate->hasWords->^??.perfectAuxiliary ??.nounPhrase.subjectRole ??.motionVerb.pastParticiple ??.locativeAdverb]
 [perfectMotionQueryTemplate->means->[??.nounPhrase.subjectRole->??.motionVerb.pastParticiple->??.locativeAdverb]]
 [perfectMotionQueryTemplate->hasProperty->asksQuestion]
-[classificationQueryTemplate->is-a->template]
-[classificationQueryTemplate->hasWords->^??.copula ??.nounPhrase.subjectRole ??.nounPhrase.complementRole]
-[classificationQueryTemplate->means->[??.nounPhrase.subjectRole->is-a.?->??.nounPhrase.complementRole]]
 # Handles adjacent bare nouns without merging their phrases.
 [bareClassificationQueryTemplate->is-a->template]
 [bareClassificationQueryTemplate->hasWords->^??.copula ??.noun.subjectRole ??.noun.complementRole]
@@ -179,13 +159,10 @@
 [wildcardClassificationQueryTemplate->is-a->template]
 [wildcardClassificationQueryTemplate->hasWords->^w:what ??.copula ??.nounPhrase]
 [wildcardClassificationQueryTemplate->means->[??.nounPhrase->is-a.?->??]]
-# "What color is Fido?" The noun names the class of the answer: a word in the asked role
+# "What color" (askedClassComplement), "How many legs": the noun names the class of the answer: a word in the asked role
 # means the query variable of its class (Recognition: Bind, ??.color), and Execute keeps
 # only answers of that class (the UKS's filterBy).
 [askedRole->is-a->templateRole]
-[askedClassQueryTemplate->is-a->template]
-[askedClassQueryTemplate->hasWords->^w:what ??.noun.askedRole ??.copula ??.nounPhrase.subjectRole]
-[askedClassQueryTemplate->means->[??.nounPhrase.subjectRole->is.?->??.noun.askedRole]]
 # "Where was Fido before?" "before" modifies the relationship (BasicWords): the latest of
 # what is remembered (Execute).
 [whereBeforeQueryTemplate->is-a->template]
@@ -202,13 +179,6 @@
 [possessionQueryTemplate->is-a->template]
 [possessionQueryTemplate->hasWords->^??.frontingAuxiliary ??.nounPhrase.subjectRole ??.possessionVerb ??.nounPhrase.complementRole]
 [possessionQueryTemplate->means->[??.nounPhrase.subjectRole->has.?->??.nounPhrase.complementRole]]
-# "Is Fido not black?" / "Are dogs not cats?" match only an explicit negative relationship.
-[negativeAttributeQueryTemplate->is-a->template]
-[negativeAttributeQueryTemplate->hasWords->^??.copula ??.nounPhrase ??.negationWord ??.adjective]
-[negativeAttributeQueryTemplate->means->[??.nounPhrase->is.not.?->??.adjective]]
-[negativeClassificationQueryTemplate->is-a->template]
-[negativeClassificationQueryTemplate->hasWords->^??.copula ??.nounPhrase.subjectRole ??.negationWord ??.nounPhrase.complementRole]
-[negativeClassificationQueryTemplate->means->[??.nounPhrase.subjectRole->is-a.not.?->??.nounPhrase.complementRole]]
 
 # Who or what as the subject: the bare ?? is what is asked. The relationship comes from the
 # words, as in the statements ("Who was in the yard?" was.located.?), except where it is fixed.
@@ -217,15 +187,6 @@
 [subjectActionQueryTemplate->hasWords->^??.thingQuestionWord ??.actionVerb ??.nounPhrase]
 [subjectActionQueryTemplate->means->[??->??.actionVerb->??.nounPhrase]]
 [subjectActionQueryTemplate->hasProperty->asksQuestion]
-# "Who is in the yard?" / "What is under the table?"
-[subjectLocativeQueryTemplate->is-a->template]
-[subjectLocativeQueryTemplate->hasWords->^??.thingQuestionWord ??.copula ??.preposition ??.nounPhrase]
-[subjectLocativeQueryTemplate->means->[??->??.preposition->??.nounPhrase]]
-[subjectLocativeQueryTemplate->hasProperty->asksQuestion]
-# "Who is outside?"
-[subjectLocativeAdverbQueryTemplate->is-a->template]
-[subjectLocativeAdverbQueryTemplate->hasWords->^??.thingQuestionWord ??.copula ??.locativeAdverb]
-[subjectLocativeAdverbQueryTemplate->means->[??->located.?->??.locativeAdverb]]
 # "Who has a ball?"
 [subjectPossessionQueryTemplate->is-a->template]
 [subjectPossessionQueryTemplate->hasWords->^??.thingQuestionWord ??.possessionVerb ??.nounPhrase]
@@ -254,21 +215,6 @@
 [whereOngoingEventQueryTemplate->is-a->template]
 [whereOngoingEventQueryTemplate->hasWords->^w:where ??.copula ??.nounPhrase.subjectRole ??.actionVerb.presentParticiple ??.nounPhrase.complementRole]
 [whereOngoingEventQueryTemplate->means->[[??.nounPhrase.subjectRole->??.actionVerb.presentParticiple->??.nounPhrase.complementRole]->located.?->??]]
-# A modal before "be" (the copula's plain form) asks what can, should or will be: "Can Fido be
-# wet?" (is.can.?), "Will Fido be in the yard?" (located.will.?). The modal modifies the type.
-[modalAttributeQueryTemplate->is-a->template]
-[modalAttributeQueryTemplate->hasWords->^??.modalAuxiliary ??.nounPhrase w:be ??.adjective]
-[modalAttributeQueryTemplate->means->[??.nounPhrase->is.?->??.adjective]]
-[modalLocativeQueryTemplate->is-a->template]
-[modalLocativeQueryTemplate->hasWords->^??.modalAuxiliary ??.nounPhrase.subjectRole w:be ??.preposition ??.nounPhrase.complementRole]
-[modalLocativeQueryTemplate->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.complementRole]]
-[modalLocativeQueryTemplate->hasProperty->asksQuestion]
-[modalLocativeAdverbQueryTemplate->is-a->template]
-[modalLocativeAdverbQueryTemplate->hasWords->^??.modalAuxiliary ??.nounPhrase w:be ??.locativeAdverb]
-[modalLocativeAdverbQueryTemplate->means->[??.nounPhrase->located.?->??.locativeAdverb]]
-[modalClassificationQueryTemplate->is-a->template]
-[modalClassificationQueryTemplate->hasWords->^??.modalAuxiliary ??.nounPhrase.subjectRole w:be ??.nounPhrase.complementRole]
-[modalClassificationQueryTemplate->means->[??.nounPhrase.subjectRole->is-a.?->??.nounPhrase.complementRole]]
 # "Why is Fido wet?" means the yes/no question after "why" (a question clause: why joins clauses,
 # BasicWords); asksReason answers with the reason a rule gives (Explanation: ReasonFor).
 [asksReason->is-a->Property]
@@ -429,6 +375,103 @@
 [conditionFirstTemplate->is-a->template]
 [conditionFirstTemplate->hasWords->^w:if ??.clause.conditionRole w:comma ??.clause.resultRole]
 [conditionFirstTemplate->means->[??.clause.resultRole->conditionalOn.!->??.clause.conditionRole]]
+# Nested templates (NESTED_TEMPLATES.md): a complement or predicate means a relationship whose subject
+# is still open, a bare role (its status staysOpen). The template that takes it fills the open role by
+# reference, from its element carrying the same role (Recognition: FillOpenRoles), so one clause and a
+# few frames serve every predicate. A sentence meaning that still has an open role is dropped.
+[staysOpen->is-a->Property]
+[templateRole->hasProperty->staysOpen]
+[meansRelationship->is-a->Property]
+[readsOnly->is-a->Property]
+[saysOnly->is-a->Property]
+# "in the yard": the preposition supplies the relationship type (w:in means located.!).
+[prepositionalPhrase->is-a->template]
+[prepositionalPhrase->hasProperty->meansRelationship]
+[prepositionalPhrase1->is-a->prepositionalPhrase]
+[prepositionalPhrase1->hasWords->^??.preposition ??.nounPhrase.placeRole]
+[prepositionalPhrase1->means->[subjectRole->??.preposition->??.nounPhrase.placeRole]]
+# What follows a copula: each supplies its own relationship type; the copula's tense and "not" are
+# lent by the predicate (or the question) the copula is in.
+[copulaComplement->is-a->template]
+[copulaComplement->hasProperty->meansRelationship]
+[attributeComplement->is-a->copulaComplement]
+[attributeComplement->hasWords->^??.adjective]
+[attributeComplement->means->[subjectRole->is.!->??.adjective]]
+[classComplement->is-a->copulaComplement]
+[classComplement->hasWords->^??.nounPhrase.complementRole]
+[classComplement->means->[subjectRole->is-a.!->??.nounPhrase.complementRole]]
+[placeComplement->is-a->copulaComplement]
+[placeComplement->hasWords->^??.prepositionalPhrase]
+[placeComplement->means->??.prepositionalPhrase]
+[placeAdverbComplement->is-a->copulaComplement]
+[placeAdverbComplement->hasWords->^??.locativeAdverb]
+[placeAdverbComplement->means->[subjectRole->located.!->??.locativeAdverb]]
+# "is brown", "was not in the yard", "should be outside" (a copula phrase fills the copula's place).
+[predicate->is-a->template]
+[predicate->hasProperty->meansRelationship]
+[copulaPredicate->is-a->predicate]
+[copulaPredicate->hasWords->^??.copula ??.copulaComplement]
+[copulaPredicate->means->??.copulaComplement]
+# A subject and a predicate: the subject fills the predicate's open subjectRole. Generation still says
+# statements with the sentence templates (readsOnly here; the ones this replaced are saysOnly).
+[clauseTemplate->is-a->template]
+[clauseTemplate->hasWords->^??.nounPhrase.subjectRole ??.predicate]
+[clauseTemplate->means->??.predicate]
+[clauseTemplate->hasProperty->readsOnly]
+[clauseTemplate->is-a->clause]
+[copulaClassificationTemplate->hasProperty->saysOnly]
+[copulaAttributeTemplate->hasProperty->saysOnly]
+[locativeTemplate->hasProperty->saysOnly]
+[locativeAdverbTemplate->hasProperty->saysOnly]
+[negativeAttributeTemplate->hasProperty->saysOnly]
+[negativeClassificationTemplate->hasProperty->saysOnly]
+# "not brown", "not in the yard": the negation goes to the complement's relationship ("Is Fido not
+# in the yard?", where the subject stands between the copula and "not").
+[negatedComplement->is-a->copulaComplement]
+[negatedComplement->hasWords->^??.negationWord ??.copulaComplement]
+[negatedComplement->means->??.copulaComplement]
+# "should be outside", "can be brown": the modal modifies the predicate's relationship (Lent); "be" is
+# the copula's plain form (BasicWords). modalCopula ("should be" as a copula) is kept for saying only.
+[modalPredicate->is-a->predicate]
+[modalPredicate->hasWords->^??.modalAuxiliary ??.predicate]
+[modalPredicate->means->??.predicate]
+[modalCopula->hasProperty->saysOnly]
+# The question frames, each written once for every predicate. A frame asks about the relationship its
+# predicate or complement means (asksQuestion), with what its own words lend ("Was", "Can").
+# "Is Fido brown?", "Was Fido in the yard?", "Is Fido not a dog?"
+[copulaQuestion->is-a->template]
+[copulaQuestion->hasWords->^??.copula ??.nounPhrase.subjectRole ??.copulaComplement]
+[copulaQuestion->means->??.copulaComplement]
+[copulaQuestion->hasProperty->asksQuestion]
+# "Can Fido be in the yard?", "Should Fido be outside?"
+[auxiliaryQuestion->is-a->template]
+[auxiliaryQuestion->hasWords->^??.frontingAuxiliary ??.nounPhrase.subjectRole ??.predicate]
+[auxiliaryQuestion->means->??.predicate]
+[auxiliaryQuestion->hasProperty->asksQuestion]
+# "Who is in the yard?", "Who was not brown?": a question word asks for a value, so it fills the subject
+# as the query variable ?? (Recognition: Bind).
+[asksForValue->is-a->Property]
+[thingQuestionWord->hasProperty->asksForValue]
+[subjectQuestion->is-a->template]
+[subjectQuestion->hasWords->^??.thingQuestionWord.subjectRole ??.predicate]
+[subjectQuestion->means->??.predicate]
+[subjectQuestion->hasProperty->asksQuestion]
+# A question complement asks what a copula complement would say: where, what color. Fronted, before the
+# copula and the subject: "Where is Fido?", "What color was Rover?".
+[questionComplement->is-a->template]
+[questionComplement->hasProperty->meansRelationship]
+[whereComplement->is-a->questionComplement]
+[whereComplement->hasWords->^w:where]
+[whereComplement->means->[subjectRole->located.?->??]]
+# "What color": the noun names the class of the answer (askedRole).
+[askedClassComplement->is-a->questionComplement]
+[askedClassComplement->hasWords->^w:what ??.noun.askedRole]
+[askedClassComplement->means->[subjectRole->is.?->??.noun.askedRole]]
+[frontedQuestion->is-a->template]
+[frontedQuestion->hasWords->^??.questionComplement ??.copula ??.nounPhrase.subjectRole]
+[frontedQuestion->means->??.questionComplement]
+[frontedQuestion->hasProperty->asksQuestion]
+
 # The clauses. compoundTemplate is one, so "A and B and C" nests, and in "A if B and C" the
 # condition is "B and C". A rule is not a clause: "if" joins most loosely. The conjoined-subject
 # templates mean two relationships, so they are not clauses yet; questions are not either.
@@ -460,23 +503,15 @@
 [hypotheticalQueryTemplate->means->[??.questionClause.resultRole->assuming.?->??.clause.conditionRole]]
 [hypotheticalQueryTemplate->hasProperty->asksQuestion]
 
-[attributeQueryTemplate->is-a->questionClause]
-[locativeQueryTemplate->is-a->questionClause]
-[locativeAdverbQueryTemplate->is-a->questionClause]
 [ongoingActionQueryTemplate->is-a->questionClause]
 [actionQueryTemplate->is-a->questionClause]
 [motionQueryTemplate->is-a->questionClause]
 [perfectMotionQueryTemplate->is-a->questionClause]
-[classificationQueryTemplate->is-a->questionClause]
 [bareClassificationQueryTemplate->is-a->questionClause]
 [possessionQueryTemplate->is-a->questionClause]
-[negativeAttributeQueryTemplate->is-a->questionClause]
-[negativeClassificationQueryTemplate->is-a->questionClause]
-[modalAttributeQueryTemplate->is-a->questionClause]
-[modalLocativeQueryTemplate->is-a->questionClause]
-[modalLocativeAdverbQueryTemplate->is-a->questionClause]
-[modalClassificationQueryTemplate->is-a->questionClause]
-# "Where was Fido" can be placed at a time too (timedQueryTemplate).
-[whereQueryTemplate->is-a->questionClause]
+# The frames are question clauses; "Where was Fido" (frontedQuestion) can be placed at a time too (timedQueryTemplate).
+[copulaQuestion->is-a->questionClause]
+[auxiliaryQuestion->is-a->questionClause]
+[frontedQuestion->is-a->questionClause]
 # A comma is read as a word; a text file can't spell it, so its spelling is made here.
 

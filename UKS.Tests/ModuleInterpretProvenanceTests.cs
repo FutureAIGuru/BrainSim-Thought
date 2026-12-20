@@ -31,7 +31,7 @@ public class ModuleInterpretProvenanceTests
         Assert.NotNull(fact);
         Thought sentence = Assert.IsAssignableFrom<Thought>(fact.GetTargetOfFirstLinkOfType("readFrom"));
         Assert.True(sentence.HasAncestor("Sentence"));
-        Assert.Same(store.Labeled("copulaAttributeTemplate"), sentence.GetTargetOfFirstLinkOfType("readBy"));
+        Assert.Same(store.Labeled("clauseTemplate"), sentence.GetTargetOfFirstLinkOfType("readBy"));
         Assert.Same(store.Labeled("w:hungry"), sentence.GetTargetOfFirstLinkOfType("guessedWord"));
     }
 

@@ -1,4 +1,5 @@
 using BrainSimulator.Modules;
+using UKS.Helpers;
 using Xunit;
 
 namespace UKS.Tests;
@@ -253,7 +254,9 @@ public class ModuleInterpretTeachingTests
         module.UndoLastInput();
 
         Assert.Null(store.Labeled("learnedTemplate0"));
-        Assert.Null(store.Labeled("w:rover"));
+        // "Rover" stays only as a word heard and not read (the sentence was kept as learning material before it
+        // was explained: SOFT_FAILURE.md): no class, no meaning.
+        Assert.True(store.Labeled("w:rover") is not Thought rover || rover.HasAncestor("unknownWordType") && rover.GetTargetOfFirstLinkOfType("means") is null);
         Assert.Null(Chase(store, "cat", "fido"));
         module.Input(Sentence, rememberUnknownWords: true);
         Assert.Equal("I don't understand. Can you say it another way?", module.Answer);

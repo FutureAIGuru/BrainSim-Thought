@@ -296,16 +296,20 @@ public class ModuleInterpretTrialTests
     [Theory]
     [InlineData("The ball was given to Fido by Rover", "w:given")]
     // A misspelling ("Teh", "dgo") is asked about instead: ModuleInterpretSpellingTests.
+    // Nothing is stated or taught; the sentence is kept as learning material (SOFT_FAILURE.md), its new words
+    // as words heard and not read: no class, no meaning.
     public void Section6_ASentenceThatIsNotUnderstoodTeachesNothing(string sentence, string word)
     {
         var (store, module) = FreshInterpreter();
-        int labels = store.Labels.Count;
 
-        module.Input(sentence, rememberUnknownWords: true);
+        string report = module.Input(sentence, rememberUnknownWords: true);
 
         Assert.Equal("I don't understand. Can you say it another way?", module.Answer);
-        Assert.Null(store.Labeled(word));
-        Assert.Equal(labels, store.Labels.Count);
+        Assert.Contains("Kept for learning", report);
+        Thought heard = store.Labeled(word);
+        Assert.NotNull(heard);
+        Assert.True(heard.HasAncestor("unknownWordType"));
+        Assert.Null(heard.GetTargetOfFirstLinkOfType("means"));
     }
 
     // 11. TEACHING A NEW KIND OF SENTENCE (details in ModuleInterpretTeachingTests)
@@ -406,7 +410,7 @@ public class ModuleInterpretTrialTests
     [InlineData("Is Fido brown?", "Fido is brown.")]
     [InlineData("Is Fido black?", "I don't know.")]
     [InlineData("Fido is green.", "OK.")]
-    [InlineData("Fido the dog", "I don't understand. Can you say it another way?")]
+    [InlineData("Rover Fido the cat", "I don't understand. Can you say it another way?")]
     [InlineData("", "Enter a sentence.")]
     public void AnswerHoldsTheReplyToTheLastInput(string sentence, string expected)
     {

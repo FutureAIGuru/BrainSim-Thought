@@ -179,6 +179,12 @@ public sealed partial class ModuleInterpret : ModuleBase
             finally { guessPlurals = false; }
             return kept;
         });
+        // Soft failure (SoftFailure.cs): a sentence nothing reads is read again with a word skipped or put
+        // in; if that fails too, what was read of it is kept as learning material.
+        if (lastOutcome == ReadOutcome.NotRead && failure is FailureMaterial failed)
+            report = ReadApproximately(sentence, failed, rememberUnknownWords, out string approximate, ref kept)
+                ? approximate : report + RecordFailure(failed);
+        else if (lastOutcome == ReadOutcome.Understood) ForgetLearnedEdits(lastWordsRead);
         (lastSentence, lastSentenceKept) = (sentence, kept);
         return report;
     }
@@ -187,6 +193,9 @@ public sealed partial class ModuleInterpret : ModuleBase
     private string InterpretOnce(string sentence, bool rememberUnknownWords, out bool keep)
     {
         keep = false;
+        lastOutcome = ReadOutcome.Other;
+        lastSentenceRead = null;
+        failure = null;
         try
         {
             // 1. Words: the sentence as a sequence of base words (inflections marked on its elements).
@@ -200,12 +209,20 @@ public sealed partial class ModuleInterpret : ModuleBase
             // 3. Competition: readings of the whole sentence compete; only the strongest is acted on.
             List<Thought> readings = CoveringMatches(sentenceThought);
             Thought? winner = readings.FirstOrDefault();
+            // A new verb is read by the words around it; with another word's class guessed too, the reading rests
+            // on two guesses and isn't taken ("Please close the door": please a noun, close a verb). NewVerbs.
+            string twoGuesses = winner is not null && GuessesVerbAndMore(sentenceThought) ? TwoGuessesReport : "";
+            if (twoGuesses != "") winner = null;
             if (winner is not null) meanings = meanings.Except(LosingMeanings(readings, winner)).ToList();
             // The answer is said in the language of the reading that won; with none, the one the words are most in.
             currentLanguage = (winner is null ? null : LanguageOf(TemplateOf(winner))) ?? LanguageOfWords(sentenceThought) ?? currentLanguage;
-            string report = RecognitionReport(sentenceThought, templates, meanings, readings);
+            string report = RecognitionReport(sentenceThought, templates, meanings, readings) + twoGuesses;
+            lastSentenceRead = sentenceThought;
+            lastWordsRead = SentenceWords(sentenceThought);
             if (winner is null)
             {
+                lastOutcome = ReadOutcome.NotRead;
+                failure = FailureMaterialOf(sentenceThought);
                 pendingSentence = sentence;  // the next input may explain it (Teaching)
                 Answer = NotUnderstood;
                 return report + NotUnderstoodReport;
@@ -218,6 +235,7 @@ public sealed partial class ModuleInterpret : ModuleBase
             List<Thought> said = WithAntecedents(MeaningsOf(winner), out Thought? antecedent);
             if (antecedent is not null) report += PronounReport(antecedent);
             bool isQuery = said.Any(IsQuery);
+            lastWasQuery = isQuery;
             evidence.Clear();
             rulesSaid.Clear();
             templatesSaid.Clear();
@@ -227,6 +245,7 @@ public sealed partial class ModuleInterpret : ModuleBase
                 ? Execute(said.Where(IsQuery).ToList())
                 : [.. Execute(said), .. Introduced(winner)];
             keep = !isQuery && executed.Count > 0;
+            lastOutcome = isQuery || executed.Count > 0 ? ReadOutcome.Understood : ReadOutcome.StatedNothing;
 
             // 5. Learning: a winning template whose reading succeeded is strengthened.
             bool stillLearning = false;
@@ -245,8 +264,10 @@ public sealed partial class ModuleInterpret : ModuleBase
                     executed.Select(result => asksReason ? ReasonFor(result, sentenceThought) : Answered(result, sentenceThought)).Distinct());
                 return report + QueryReport(executed, Answer) + TemplatesSaidReport() + RulesSaidReport();
             }
-            // A statement that stated nothing was not understood after all: the next input may explain it.
-            if (executed.Count == 0) pendingSentence = sentence;
+            // A statement that stated nothing was not understood after all: the next input may explain it. So
+            // may it explain one that stated only with a verb learned here ("Fido pursued the cat": pursued may
+            // be a relationship already known; NewVerbs).
+            if (executed.Count == 0 || executed.All(IsNewRelationship)) pendingSentence = sentence;
             Answer = executed.Count == 0 ? Reply("notUnderstoodState") : Reply("understoodState") + (stillLearning ? StillLearningNote : "");
             report += StatementReport(executed);
             if (keep) ForgetReading(sentenceThought);
@@ -351,6 +372,7 @@ public sealed partial class ModuleInterpret : ModuleBase
     public Thought? GetSequenceFromText(string sentence, bool rememberUnknownWords = false)
     {
         wordsRead.Clear();
+        verbStems.Clear();
         List<string> tokens = Tokens(sentence).ToList();
         HashSet<string> names = CapitalizedWithin(sentence);
         // Stage 1 (RECOGNITION.md): the words are recognized in the input's characters, each word's spelling
@@ -384,8 +406,13 @@ public sealed partial class ModuleInterpret : ModuleBase
                     if (PluralGuessOf(piece) is var (stem, source))
                         readings.Add(new Reading(NewWord(stem), plural, 0.5f, source + ", guessed",
                             $"not known: guessed the plural of a new word {stem}, by the rule {source}", IsNew: true));
-                    readings.Add(new Reading(NewWord(spelling), null, 0.4f, null,
+                    Thought made = NewWord(spelling);
+                    readings.Add(new Reading(made, null, 0.4f, null,
                         "not known: a new word, its class to be guessed from the templates it fits", IsNew: true));
+                    // If it turns out a verb, its stem as the rules read the spelling backward ("likes": like).
+                    if (piece.Start is not null && piece.End is not null && theUKS.Labeled("thirdPersonSingular") is Thought third &&
+                        InflectionStems(piece.Start, piece.End, spelling, third, stemMayBeKnown: true).FirstOrDefault().stem is string verbStem)
+                        verbStems[made] = verbStem;
                 }
             }
             // A stored inflected form is read as its base word, marked with the inflection it adds:
@@ -693,16 +720,22 @@ public sealed partial class ModuleInterpret : ModuleBase
     }
 
     // The singulars a plural rule gives back for a spelling of characters, most likely first (PluralGuessOf).
-    private List<(string stem, Thought rule)> PluralStems(SeqElement start, SeqElement end, string spelling)
+    private List<(string stem, Thought rule)> PluralStems(SeqElement start, SeqElement end, string spelling) =>
+        !PluralsByRule || plural is null ? [] : InflectionStems(start, end, spelling, plural);
+
+    // The bases a rule forming an inflection gives back for a spelling of characters, most likely first: each
+    // counts only if the rule run forward gives the spelling back. A stem some word is spelled by is left out
+    // (a known noun's plural is read by RegularPluralOf) unless stemMayBeKnown ("likes": "like" a reply's word).
+    private List<(string stem, Thought rule)> InflectionStems(SeqElement start, SeqElement end, string spelling, Thought inflection, bool stemMayBeKnown = false)
     {
         var guesses = new List<(string stem, Thought rule)>();
-        if (!PluralsByRule || plural is null || inflectionStage is null) return guesses;
+        if (inflectionStage is null) return guesses;
         foreach (RecognitionAgents.Rewrite rewrite in theUKS.Rewrites(inflectionStage, start, end))
         {
-            if (rewrite.Recognized.Count > 0 || !rewrite.Results.Contains(plural)) continue;
+            if (rewrite.Recognized.Count > 0 && !stemMayBeKnown || !rewrite.Results.Contains(inflection)) continue;
             string stem = string.Concat(rewrite.Values.Select(letter => letter.Label[UKS.UKS.CharacterPrefix.Length..].ToLowerInvariant()));
             if (stem == spelling || guesses.Any(other => other.stem == stem)) continue;
-            if (Produced(stem, plural) is not var (form, ruleLabel) || form != spelling || theUKS.Labeled(ruleLabel) is not Thought rule) continue;
+            if (Produced(stem, inflection) is not var (form, ruleLabel) || form != spelling || theUKS.Labeled(ruleLabel) is not Thought rule) continue;
             int before = guesses.FindIndex(other => Precedes(rule, other.rule));
             guesses.Insert(before < 0 ? guesses.Count : before, (stem, rule));
         }
@@ -771,6 +804,8 @@ public sealed partial class ModuleInterpret : ModuleBase
 
     // An unknown plural is guessed only while a sentence is read for itself (not while teaching reads one).
     private bool guessPlurals;
+    // A new word's stem, if its spelling is a third-person form by rule ("likes": like), for LearnVerb.
+    private readonly Dictionary<Thought, string> verbStems = new(ReferenceEqualityComparer.Instance);
     // The sentence words whose readings the sentence decides (ResolveReadings): the spelling typed, its
     // readings, and its line in the report.
     private readonly Dictionary<SeqElement, (string Spelling, List<Reading> Readings, int Line)> unsettledWords = new();
@@ -966,6 +1001,8 @@ public sealed partial class ModuleInterpret : ModuleBase
         {
             // A described referent ("the black dog") is resolved where it is used, not on its own.
             if (meaning is not Link action || action.LinkType is null || IsReferentDescriptor(action)) continue;
+            // A predicate's relationship with its subject still open is part of a reading, never an act.
+            if (HasOpenRole(action)) continue;
             bool question = action.LinkType.HasProperty("isPossible");
             // What is done is chosen by the action template the meaning fits (the action stage).
             string act = ActionFor(action);

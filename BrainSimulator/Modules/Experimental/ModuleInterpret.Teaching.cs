@@ -98,8 +98,11 @@ public sealed partial class ModuleInterpret
                 return false;
 
             string header = $"Explaining \"{unexplained}\" as \"{explanation}\"";
-            if (Align(units, statements, out Dictionary<Unit, string> elements) is string problem)
+            if (Align(units, statements, out Dictionary<Unit, string> elements, out bool aboutOther) is string problem)
             {
+                // A sentence naming what the waiting one doesn't ("Fido found the ball" after "Fido found a
+                // bone") is a sentence of its own; only relationships typed for it are surely an explanation.
+                if (aboutOther && !asRelationships) return false;
                 pendingSentence = unexplained;
                 Answer = Reply("rephraseAfterProblemState", ("problemPart", problem));
                 report = header + "\n\nNot learned\n" + problem;
@@ -277,7 +280,9 @@ public sealed partial class ModuleInterpret
         {
             static Thought? MeaningOf(Thought match, Thought means) =>
                 match.LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To;
-            Thought? match = MatchesAt(element).Where(match => !TemplateOf(match).Parents.Contains(templateRoot))
+            // A unit names something: a predicate, complement or prepositional phrase means a relationship.
+            Thought? match = MatchesAt(element).Where(match => !TemplateOf(match).Parents.Contains(templateRoot) &&
+                    !TemplateOf(match).HasProperty("meansRelationship"))
                 .OrderBy(EndOf, LaterFirst).ThenByDescending(match => TemplateOf(match).Weight)
                 .FirstOrDefault(match => !Guesses(match) ||
                     (MeaningOf(match, means!) is Thought meaning && statements.Any(statement => Mentions(statement, meaning))));
@@ -317,10 +322,11 @@ public sealed partial class ModuleInterpret
     /// of a question is what is asked: it stays an open query variable.
     /// </summary>
     /// <returns>Why the explanation does not fit, or null.</returns>
-    private string? Align(List<Unit> units, List<Link> statements, out Dictionary<Unit, string> elements)
+    private string? Align(List<Unit> units, List<Link> statements, out Dictionary<Unit, string> elements, out bool aboutOther)
     {
         elements = new Dictionary<Unit, string>();
         var found = elements;
+        bool other = false;
         string? Place(Thought? operand, bool isType)
         {
             if (operand is null) return null;
@@ -329,13 +335,19 @@ public sealed partial class ModuleInterpret
             if (ReferenceEquals(operand, theUKS.Labeled("??"))) return null;
             List<Unit> matching = units.Where(unit => MeansOperand(unit, operand)).ToList();
             if (matching.Count > 1) return Reply("unclearUnitState", ("wordPart", Text(matching[0])));
+            if (matching.Count == 0 && !isType) other = true;
             if (matching.Count == 0)
                 return isType ? null : $"Your explanation mentions {operand.Label}, which isn't in the sentence.";
             if (!found.ContainsKey(matching[0])) found[matching[0]] = RoleElement(matching[0].Class);
             return null;
         }
+        aboutOther = false;
         foreach (Link statement in statements)
-            if (Place(statement, false) is string problem) return problem;
+            if (Place(statement, false) is string problem)
+            {
+                aboutOther = other;
+                return problem;
+            }
         bool typeUnsaid = statements.SelectMany(TypesOf).Any(type => !units.Any(unit => MeansOperand(unit, type)));
         foreach (Unit unit in units.Where(unit => !found.ContainsKey(unit)))
             if (unit.Word is null || !(unit.Class.HasProperty(closedClass) || typeUnsaid))
@@ -413,6 +425,9 @@ public sealed partial class ModuleInterpret
             unit.Word!.AddParent(phraseWord);
             unit.Word.RemoveParent(unknownWordType!);
         }
+        // So is a verb learned from the sentence that the explanation says with a relationship already known.
+        foreach (Unit unit in units.Where(unit => !elements.ContainsKey(unit) && unit.Word is not null && LearnedRelationshipOf(unit.Word) is not null))
+            RetireLearnedVerb(unit.Word!, statements);
         // A learned question asks (and generation doesn't say it).
         if (statements.Any(IsQuery)) template.AddLink(theUKS.GetOrAddThought("hasProperty", "LinkType"), asksQuestion!);
         return definition;

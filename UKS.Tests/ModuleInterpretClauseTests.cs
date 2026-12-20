@@ -49,7 +49,8 @@ public class ModuleInterpretClauseTests
             "Expected the two statements to be conjoined.\n\n" + report);
         // Each clause is still a sentence template of its own inside the compound.
         Assert.Contains("classificationTemplate", TemplatesOf(report, "w:dog"));
-        Assert.Contains("copulaAttributeTemplate", TemplatesOf(report, "w:green"));
+        Assert.Contains("clauseTemplate", TemplatesOf(report, "w:green"));
+        Assert.Contains("attributeComplement", TemplatesOf(report, "w:green"));
         Assert.Contains("compoundTemplate", TemplatesOf(report, "w:and"));
     }
 

@@ -77,6 +77,8 @@ public sealed partial class ModuleInterpret
     {
         Accepts = Accepts,
         Prefer = ordered => Preferred(ordered),
+        // A template kept for saying only (saysOnly: what nested templates now read) is not walked.
+        Reads = template => !template.HasProperty("saysOnly"),
     };
 
     /// <summary>
@@ -84,11 +86,12 @@ public sealed partial class ModuleInterpret
     /// found the value it takes, guessing only into open classes, with the inflection it requires): a word
     /// whose inflection adds meaning (past, ongoing) only where the template uses the element's meaning
     /// ("Fido was a dog" must not be the present is-a), unless it lends it to a verb ("did go"); a singular
-    /// common noun not where a determiner is lacking (MayStandBare).
+    /// common noun not where a determiner is lacking (MayStandBare), unless a sentence nothing reads is read
+    /// again with that rule relaxed (SoftFailure: "Fido is in yard").
     /// </summary>
     private bool Accepts(Thought template, SeqElement element, SeqElement input, Thought value) =>
         (AddedMeaning(InflectionOf(input, value)) is null || IsMeansOperand(template, element.VLU) || LendsInflection(input)) &&
-        MayStandBare(template, element.VLU, value, ReferenceEquals(InflectionOf(input, value), plural));
+        (relaxDeterminers || MayStandBare(template, element.VLU, value, ReferenceEquals(InflectionOf(input, value), plural)));
 
     /// <summary>
     /// Whether a recorded match can fill an element of a class: its template is of that class, or the
@@ -160,6 +163,7 @@ public sealed partial class ModuleInterpret
                 word.RemoveParent(unknownWordType!);
                 word.RemoveParent(wordRoot!);
                 guessedWords.Add(word);
+                if (theUKS.Labeled("verb") is Thought verb && word.HasAncestor(verb)) LearnVerb(word);
             }
     }
 
@@ -310,9 +314,13 @@ public sealed partial class ModuleInterpret
                     // Substitute the meaning bound to each role or class wildcard in each MEANS pattern.
                     var bound = new List<Thought>();
                     List<Thought> lent = Lent(walk);
+                    bool isSentence = template.Parents.Contains(templateRoot!);
                     foreach (Link definition in template.LinksTo.Where(link => link.LinkType == means))
-                        foreach (Thought meaning in BindPattern(definition.To, pattern, start, last, match))
+                        foreach (Thought meaning in BindPattern(definition.To, pattern, start, last, match)
+                            .SelectMany(value => FillOpenRoles(value, pattern, start, last, match)))
                         {
+                            // A sentence means no relationship with a hole in it ("Fido chases.").
+                            if (isSentence && HasOpenRole(meaning)) continue;
                             Thought? resolved = meaning;
                             // What the words add (a tense lent, "not", "should") modifies the relationship.
                             if (resolved is Link modified && lent.Count > 0 && Modified(modified.LinkType, lent) is Thought type)
@@ -359,14 +367,18 @@ public sealed partial class ModuleInterpret
         Thought? child = Preferred(MatchesAt(word).Where(child => !ReferenceEquals(child, match) && ReferenceEquals(EndOf(child), end) &&
             classes.Any(a => FitsClass(child, a)) && HasUsableMeaning(child))).FirstOrDefault();
         if (child is null) return [];
+        // A predicate or complement supplies every relationship it means ("is small and black": two).
+        if (TemplateOf(child).HasProperty("meansRelationship"))
+            return child.LinksTo.Where(link => link.LinkType == means && link.To is Link && !IsReferentDescriptor(link.To)).Select(link => link.To).ToList();
         if (!TemplateOf(child).HasProperty("distributes")) return [UsableMeaning(child)!];
         return child.LinksTo.Where(link => link.LinkType == means && (link.To is not Link || IsReferentDescriptor(link.To))).Select(link => link.To).ToList();
     }
 
-    // A recorded match's meaning as a phrase supplies it: a clause its statement, a phrase what it names.
+    // A recorded match's meaning as a phrase supplies it: a clause its statement, a predicate or complement
+    // its relationship (its subject still open), a phrase what it names.
     private Thought? UsableMeaning(Thought match)
     {
-        bool isClause = IsClause(TemplateOf(match));
+        bool isClause = IsClause(TemplateOf(match)) || TemplateOf(match).HasProperty("meansRelationship");
         return match.LinksTo.FirstOrDefault(link => link.LinkType == means &&
             (link.To is not Link || IsReferentDescriptor(link.To)) != isClause)?.To;
     }
@@ -383,9 +395,16 @@ public sealed partial class ModuleInterpret
     private IEnumerable<Thought> Preferred(IEnumerable<Thought> readings)
     {
         Thought? expectsTarget = theUKS.Labeled("expectsTarget");
+        // A reading that guesses more than a rival of the same words loses to it, as whole sentences do
+        // (CoveringMatches): "Dogs are anaimals" read with the close word animals beats anaimals guessed an
+        // adjective, now that one clause match holds both inner readings.
+        List<Thought> rivals = readings.ToList();
+        if (rivals.Count < 2) return rivals;
         if (readings is IOrderedEnumerable<Thought> ordered)
-            return ordered.ThenByDescending(reading => Fit(reading, expectsTarget)).ThenByDescending(reading => TemplateOf(reading).Weight);
-        return readings.OrderByDescending(reading => Fit(reading, expectsTarget)).ThenByDescending(reading => TemplateOf(reading).Weight);
+            return ordered.ThenBy(reading => GuessesMoreThanAnother(reading, rivals))
+                .ThenByDescending(reading => Fit(reading, expectsTarget)).ThenByDescending(reading => TemplateOf(reading).Weight);
+        return rivals.OrderBy(reading => GuessesMoreThanAnother(reading, rivals))
+            .ThenByDescending(reading => Fit(reading, expectsTarget)).ThenByDescending(reading => TemplateOf(reading).Weight);
     }
 
     /// <summary>
@@ -596,15 +615,53 @@ public sealed partial class ModuleInterpret
                 if (Fills(word, element, match))
                     // A verb in its plain form takes the tense an auxiliary lends it: "did ... go" is was.goes.
                     // A word in the asked role names the class of the answer: "What color": ??.color.
+                    // A question word (its class asksForValue) is the query variable: "Who is outside?".
                     return FilledValues(word, element, match).Select(value =>
                         element.VLU.HasAncestor("askedRole") ? theUKS.GetOrAddThought($"??.{value.Label}")! :
+                        ElementClasses(element.VLU).Any(wordClass => wordClass.HasProperty("asksForValue")) ? theUKS.Labeled("??")! :
                         value.HasProperty(setRelationship) && AddedMeaning(InflectionOf(word)) is null
                             ? WithInflection(value, LentInflection(start, last, match))! : value).ToList();
             return [];
         }
+        // A bare role naming no element here stays open, for the template this one fills (FillOpenRoles).
+        if (IsOpenRole(operand)) return [operand!];
         if (operand is null || operand.HasProperty(isWildcard) && !ReferenceEquals(operand, theUKS.Labeled("??")))
             return [];
         return [operand];
+    }
+
+    /// <summary>
+    /// A bare role (a templateRole, whose status staysOpen) in a meaning is a place left open: a predicate's
+    /// subject, [subjectRole->is.!->brown]. Roles composed into an element (??.nounPhrase.subjectRole) are
+    /// the elements themselves, never open.
+    /// </summary>
+    private bool IsOpenRole(Thought? operand) =>
+        operand is not null and not Link && operand.HasProperty("staysOpen") && !operand.Parents.Contains(theUKS.Labeled("??")!);
+
+    private bool HasOpenRole(Thought? meaning) =>
+        meaning is Link link ? HasOpenRole(link.From) || HasOpenRole(link.LinkType) || HasOpenRole(link.To) : IsOpenRole(meaning);
+
+    /// <summary>
+    /// Fills the open roles of a meaning from this template, by reference: the element carrying the same
+    /// role supplies its value ("Fido is brown": the clause's ??.nounPhrase.subjectRole fills the
+    /// predicate's subjectRole). A role no element here carries stays open for the next template up. An
+    /// element filled by conjoined phrases gives one relationship per conjunct.
+    /// </summary>
+    private List<Thought> FillOpenRoles(Thought meaning, SeqElement pattern, SeqElement start, SeqElement last, Thought match)
+    {
+        if (!HasOpenRole(meaning)) return [meaning];
+        if (meaning is Link link)
+        {
+            List<Thought?> froms = link.From is null ? [null] : FillOpenRoles(link.From, pattern, start, last, match).Cast<Thought?>().ToList();
+            List<Thought?> types = link.LinkType is null ? [null] : FillOpenRoles(link.LinkType, pattern, start, last, match).Cast<Thought?>().ToList();
+            List<Thought?> tos = link.To is null ? [null] : FillOpenRoles(link.To, pattern, start, last, match).Cast<Thought?>().ToList();
+            return (from source in froms from type in types from target in tos select (Thought)new Link(source, type, target)).ToList();
+        }
+        for (SeqElement? element = pattern; element is not null; element = element.NXT)
+            if (!ReferenceEquals(element.VLU, meaning) && element.VLU.HasAncestor(meaning) &&
+                Bind(element.VLU, pattern, start, last, match) is { Count: > 0 } values)
+                return values;
+        return [meaning];
     }
 
     private static bool LendsInflection(SeqElement word) => word.VLU.HasProperty("lendsInflection");

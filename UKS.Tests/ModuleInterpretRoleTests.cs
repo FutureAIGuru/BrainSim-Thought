@@ -44,8 +44,10 @@ public class ModuleInterpretRoleTests
                     Assert.IsNotType<SeqElement>(operand);
                     if (!operand.HasProperty("isWildcard")) continue;
                     var named = elements.Where(element => ReferenceEquals(element.VLU, operand)).ToList();
-                    // The bare ?? is an open query variable, never a template element.
-                    if (ReferenceEquals(operand, wildcard)) Assert.Empty(named);
+                    // The bare ?? is an open query variable, never a template element; a bare role
+                    // (staysOpen) is a place left open for the template that takes this one.
+                    if (ReferenceEquals(operand, wildcard) || operand.HasProperty("staysOpen") && !operand.Parents.Contains(wildcard))
+                        Assert.Empty(named);
                     else Assert.True(named.Count == 1, $"{template.Label}: {operand.Label} names {named.Count} elements.");
                 }
         }
@@ -104,7 +106,7 @@ public class ModuleInterpretRoleTests
         }
         string output = module.Input("Dogs are animals.", rememberUnknownWords: true);
         Assert.Contains("[dog→is-a.!→animal]", output);
-        Assert.DoesNotContain("subjectRole→", output);
+        Assert.DoesNotContain("??.nounPhrase.subjectRole→", output);
         Assert.Contains("[dog→chases.ongoing.!→cat]", module.Input("The dog is chasing the cat.", rememberUnknownWords: true));
     }
 
@@ -114,12 +116,12 @@ public class ModuleInterpretRoleTests
         var (store, module) = FreshInterpreter();
         Thought subject = store.Labeled("??.nounPhrase.subjectRole");
         // This template has no subjectRole element, so the role cannot be bound.
-        store.ProcessSingleLine("[copulaAttributeTemplate->means->[??.nounPhrase.subjectRole->is.!->??.adjective]]");
+        store.ProcessSingleLine("[attributeComplement->means->[??.nounPhrase.subjectRole->is.!->??.adjective]]");
 
         string output = module.Input("Fido is green.", rememberUnknownWords: true);
 
         Assert.Contains("[fido→is.!→green]", output);
-        Assert.DoesNotContain("subjectRole→", output);
+        Assert.DoesNotContain("??.nounPhrase.subjectRole→", output);
         Assert.DoesNotContain(subject.LinksTo, link => link.LinkType == store.Labeled("is"));
     }
 

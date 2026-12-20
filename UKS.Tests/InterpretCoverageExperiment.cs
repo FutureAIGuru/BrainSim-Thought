@@ -70,6 +70,14 @@ public class InterpretCoverageExperiment
             "The fish swims in the water.", "Can you see the bird?", "The cat is on the mat.", "He gave the dog a bone.",
             "The frog jumped into the pond.", "Where is my hat?", "The little girl is happy.", "Ten birds sat on a wire.", "Please close the door.",
         ]),
+        // Known words, not grammatical or informal: what a listener understands anyway (SOFT_FAILURE.md).
+        ("L6 not grammatical, known words", [
+            "Fido in the yard.|fido|located|yard", "Fido is in yard.|fido|located|yard", "Cat black.|cat|is|black",
+            "Dog chase cat.|dog|chases|cat", "Fido are green.|fido|is|green", "Fido chase the cat.|fido|chases|cat",
+            "Fido is is green.|fido|is|green", "Fido is in the the yard.|fido|located|yard", "The cat is under table.|cat|located.under|table",
+            "Fido, he is green.|fido|is|green", "Yes, Fido is green.|fido|is|green", "Fido is green, you know.|fido|is|green",
+            "Fido went the yard.|fido|was.goes|yard", "Fido brown?|~brown", "Where Fido is?|~yard", "Fido is a dog is green.|fido|is|green",
+        ]),
     ];
 
     [Fact]

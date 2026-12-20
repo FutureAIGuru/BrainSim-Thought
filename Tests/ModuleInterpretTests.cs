@@ -280,8 +280,10 @@ public class ModuleInterpretTests
     // Every reading is kept, so the shorter phrases inside the longer ones are listed too, except
     // the bare "dog" and "black dog": a singular count noun needs its article (lacksDeterminer).
     // "is chasing" is also an auxiliaryVerb standing for the verb, so actionTemplate reads it too.
-    [InlineData("the black dog is chasing the cat", "nounPhrase2", 6)]
-    [InlineData("the black dog is chasing the brown cat", "nounPhrase1", 5)]
+    // The copula complements (NESTED_TEMPLATES.md) read "black"/"brown" (attributeComplement) and the
+    // object noun phrase (classComplement) on their own as well.
+    [InlineData("the black dog is chasing the cat", "nounPhrase2", 8)]
+    [InlineData("the black dog is chasing the brown cat", "nounPhrase1", 7)]
     public void GetTemplatesCombinesThePhraseMatchesIntoASentence(string input, string objectPhrase, int templateCount)
     {
         var store = new UKS();
@@ -448,10 +450,11 @@ public class ModuleInterpretTests
     }
 
     [Theory]
-    [InlineData("pigs are animals", "copulaClassificationTemplate", "is-a.!", "animal")]
-    [InlineData("pigs are brown", "copulaAttributeTemplate", "is.!", "brown")]
+    // The copula's complement chooses the meaning (NESTED_TEMPLATES.md: classComplement, attributeComplement).
+    [InlineData("pigs are animals", "classComplement", "is-a.!", "animal")]
+    [InlineData("pigs are brown", "attributeComplement", "is.!", "brown")]
     // pig was read after "the", so it is a common noun: a singular one needs a determiner.
-    [InlineData("the pig is brown", "copulaAttributeTemplate", "is.!", "brown")]
+    [InlineData("the pig is brown", "attributeComplement", "is.!", "brown")]
     public void CopulaTemplateUsesTheTargetClassToChooseItsMeaning(
         string input, string expectedTemplate, string relationshipType, string target)
     {
@@ -469,8 +472,7 @@ public class ModuleInterpretTests
         Thought sentence = module.GetSequenceFromText(input);
         var templates = module.GetTemplates(sentence);
         Assert.Contains(store.Labeled(expectedTemplate), templates);
-        Assert.DoesNotContain(store.Labeled(expectedTemplate == "copulaClassificationTemplate"
-            ? "copulaAttributeTemplate" : "copulaClassificationTemplate"), templates);
+        Assert.Contains(store.Labeled("clauseTemplate"), templates);
         Assert.Contains(module.GetMeanings(sentence), meaning => meaning is Link action &&
             action.From == store.Labeled("pig") && action.LinkType == store.Labeled(relationshipType) &&
             action.To == store.Labeled(target) && action.LinkType.HasProperty("setRelationship"));

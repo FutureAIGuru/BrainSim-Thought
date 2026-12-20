@@ -45,6 +45,8 @@
 [frontingAuxiliary->is-a->auxiliary]
 [doAuxiliary->is-a->frontingAuxiliary]
 [possessionVerb->is-a->verb]
+# Only has, have and their kind say possession: a new verb is never guessed one (it would mean has).
+[possessionVerb->hasProperty->closedClass]
 [actionVerb->is-a->verb]
 [negationWord->is-a->wordType]
 [numberWord->is-a->wordType]
@@ -496,8 +498,14 @@
 [w:dinner->spelled->^d i n n e r]
 [w:should->means->should]
 [w:should->spelled->^s h o u l d]
-[w:be->is-a->auxiliary]
-[w:be->means->is]
+# "be" is the copula's plain form, read as w:is (as "are" is its plural): "Fido should be outside",
+# "Can Fido be brown?". Said only after an auxiliary, never "Fido be brown".
+[plainForm->is-a->inflection]
+[hasPlainForm->is-a->hasInflection]
+[hasPlainForm->marksInflection->plainForm]
+[plainForm->followsWord->auxiliary]
+[w:be->is-a->wordForm]
+[w:is->hasPlainForm->w:be]
 [w:be->spelled->^b e]
 
 # Digit words are adjectives, with a more specific quantity class.
@@ -677,7 +685,7 @@
 [w:to->is-a->directionWord]
 [w:to->means->to]
 [w:to->spelled->^t o]
-# "What color is Fido?" (askedClassQueryTemplate): the noun names the class of the answer.
+# "What color is Fido?" (askedClassComplement): the noun names the class of the answer.
 [w:color->is-a->countNoun]
 [w:color->means->color]
 [w:color->spelled->^c o l o r]
@@ -685,6 +693,16 @@
 # remembered value (the head of the subject's events sequence), by order, not by time.
 [timeAdverb->is-a->wordType]
 [timeAdverb->hasProperty->closedClass]
+# Soft failure (SOFT_FAILURE.md): a sentence no template reads is read again with a word skipped or put in.
+# A word of a class that mayBeExtra can be skipped ("Yes, Fido is green", "Fido, he is green"; a word said
+# twice can be skipped too); one of a class that mayBeOmitted can be put in ("Cat black", "Fido went the yard").
+[mayBeExtra->is-a->Property]
+[mayBeOmitted->is-a->Property]
+[punctuation->hasProperty->mayBeExtra]
+[replyWord->hasProperty->mayBeExtra]
+[pronoun->hasProperty->mayBeExtra]
+[copula->hasProperty->mayBeOmitted]
+[directionWord->hasProperty->mayBeOmitted]
 [w:before->is-a->timeAdverb]
 [w:before->means->before]
 [w:before->modifiesRelationship->before]

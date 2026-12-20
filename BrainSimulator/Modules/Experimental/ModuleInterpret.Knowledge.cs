@@ -244,6 +244,14 @@ public sealed partial class ModuleInterpret
         // (quantityPossession, one for every number).
         foreach (char digit in "0123456789")
             theUKS.Labeled("quantityPossession" + digit)?.Delete();
+        // The copula questions had a template for each kind of question and complement until the question
+        // frames (NESTED_TEMPLATES.md) asked about any copula complement or predicate.
+        foreach (string name in new[] { "attributeQueryTemplate", "locativeQueryTemplate", "locativeAdverbQueryTemplate",
+            "classificationQueryTemplate", "negativeAttributeQueryTemplate", "negativeClassificationQueryTemplate",
+            "subjectLocativeQueryTemplate", "subjectLocativeAdverbQueryTemplate", "modalAttributeQueryTemplate",
+            "modalLocativeQueryTemplate", "modalLocativeAdverbQueryTemplate", "modalClassificationQueryTemplate",
+            "whereQueryTemplate", "askedClassQueryTemplate" })
+            theUKS.Labeled(name)?.Delete();
         // The past was an addition of its own (chases.past) until it became the UKS's history marker
         // (was.chases, as UKS.History archives a displaced value as was.located): the tenses add was,
         // and each type composed with past is relabeled under was, unless that type exists already.

@@ -33,8 +33,7 @@ public class ModuleInterpretTeachingBatteryTests
     [InlineData("Fido feels happy.", "Fido is happy.", "Rover feels sad.", "rover|is|sad")]
     [InlineData("Fido became hungry.", "Fido is hungry.", "The cat became sleepy.", "cat|is|sleepy")]
     // New relationship types.
-    [InlineData("The cat fears Fido.", "[cat->fears->fido]", "The dog fears the cat.", "dog|fears|cat")]
-    [InlineData("Fido wants a ball.", "[fido->wants->ball]", "Rover wants a bone.", "rover|wants|bone")]
+    // (A new verb alone, "The cat fears Fido", needs no teaching: NewVerbsNeedNoTeaching.)
     [InlineData("Fido is bigger than the cat.", "[fido->bigger->cat]", "The dog is bigger than Rover.", "dog|bigger|rover")]
     [InlineData("Fido never chases cats.", "[fido->chases.not->cat]", "Rover never chases dogs.", "rover|chases.not|dog")]
     // Other ways of saying is-a.
@@ -56,6 +55,24 @@ public class ModuleInterpretTeachingBatteryTests
         string[] parts = fact.Split('|');
         Assert.True(store.GetLink(store.Labeled(parts[0]), store.Labeled(parts[1]), store.Labeled(parts[2])) is not null,
             $"Expected [{fact}] from \"{next}\": {module.Answer}\n\n{report}");
+    }
+
+    // A new verb in a template's verb place is a verb: understood at once, its relationship its own, and
+    // the next sentence uses it (SOFT_FAILURE.md, new verbs).
+    [Theory]
+    [InlineData("The cat fears Fido.", "cat|fears|fido", "The dog fears the cat.", "dog|fears|cat")]
+    [InlineData("Fido wants a ball.", "fido|wants|ball", "Rover wants a bone.", "rover|wants|bone")]
+    public void NewVerbsNeedNoTeaching(string sentence, string fact, string next, string nextFact)
+    {
+        var (store, module) = FreshInterpreter();
+        module.Input(sentence, rememberUnknownWords: true);
+        Assert.Equal("OK.", module.Answer);
+        foreach (string expected in new[] { fact, nextFact })
+        {
+            if (expected == nextFact) module.Input(next, rememberUnknownWords: true);
+            string[] parts = expected.Split('|');
+            Assert.True(store.GetLink(store.Labeled(parts[0]), store.Labeled(parts[1]), store.Labeled(parts[2])) is not null, $"Expected [{expected}]: {module.Answer}");
+        }
     }
 
     // A question shape, taught by relationships in which ?? is what is asked, answers new questions.

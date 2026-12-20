@@ -541,7 +541,7 @@ public static class RecognitionAgents
     {
         List<(Thought template, SeqElement pattern)> templates = stage.Templates.Descendants.Distinct()
             .Select(template => (template, pattern: template.GetTargetOfFirstLinkOfType(stage.PatternLink) as SeqElement))
-            .Where(entry => entry.pattern is not null).Select(entry => (entry.template, entry.pattern!))
+            .Where(entry => entry.pattern is not null && rules.Reads?.Invoke(entry.template) != false).Select(entry => (entry.template, entry.pattern!))
             .OrderByDescending(entry => entry.template.Weight).ToList();
         HashSet<SeqElement> clauseStarts = ClauseStarts(first, stage);
         bool allowLoneGuesses = false, allowLoneGuessesAtClauseStarts = false, allowClauses = false;
@@ -662,6 +662,8 @@ public static class RecognitionAgents
         public Func<Thought, IEnumerable<Thought>>? ClassesOf { get; init; }
         public Func<Thought, Thought, bool>? FitsClass { get; init; }
         public Func<IOrderedEnumerable<Thought>, IEnumerable<Thought>>? Prefer { get; init; }
+        // Whether recognition walks a template at all (a host may keep some templates for saying only).
+        public Func<Thought, bool>? Reads { get; init; }
     }
 
     /// <summary>
