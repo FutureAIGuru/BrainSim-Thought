@@ -7,7 +7,7 @@
  * the MIT License. You may use, copy, modify, merge, publish, distribute,
  * sublicense, and/or sell copies of this software under the terms of
  * the MIT License.
- *
+ *      
  * See the LICENSE file in the project root for full license information.
  */
 #nullable enable
