@@ -96,7 +96,15 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private bool Accepts(Thought template, SeqElement element, SeqElement input, Thought value) =>
         (AddedMeaning(InflectionOf(input, value)) is null || IsMeansOperand(template, element.VLU) || LendsInflection(input)) &&
-        (relaxDeterminers || MayStandBare(template, element.VLU, value, ReferenceEquals(InflectionOf(input, value), plural)));
+        (MayStandBare(template, element.VLU, value, ReferenceEquals(InflectionOf(input, value), plural)) || relaxDeterminers && StoodBare(value));
+
+    // A singular common noun let stand without a determiner while the rule is relaxed: if the reading that takes it
+    // is understood, the noun is learned to stand bare (SoftFailure: LearnBareNouns).
+    private bool StoodBare(Thought noun)
+    {
+        stoodBare.Add(noun);
+        return true;
+    }
 
     /// <summary>
     /// Whether a recorded match can fill an element of a class: its template is of that class, or the
@@ -327,11 +335,22 @@ public sealed partial class ModuleInterpret
                             // A sentence means no relationship with a hole in it ("Fido chases.").
                             if (isSentence && HasOpenRole(meaning)) continue;
                             Thought? resolved = meaning;
-                            // What the words add (a tense lent, "not", "should") modifies the relationship.
-                            if (resolved is Link modified && lent.Count > 0 && Modified(modified.LinkType, lent) is Thought type)
+                            // What the words add (a tense lent, "not", "should") modifies the relationship. A
+                            // timeless one takes no tense: "Phil was a painter" can't say what Phil is (is-a),
+                            // so it is not read as is-a at all ("The land was big" is then an attribute).
+                            if (resolved is Link timeless && lent.Any(addition => addition.HasProperty("isHistorical")) && IsTimeless(timeless.LinkType))
+                                continue;
+                            // A frame asking where an event was (lendsToEvent) lends to the event: "Where did Fido chase the cat?".
+                            if (resolved is Link placed && lent.Count > 0 && template.HasProperty("lendsToEvent") && placed.From is Link happened &&
+                                Modified(happened.LinkType, lent) is Thought eventType)
+                                resolved = new Link(new Link(happened.From, eventType, happened.To), placed.LinkType, placed.To);
+                            else if (resolved is Link modified && lent.Count > 0 && Modified(modified.LinkType, lent) is Thought type)
                                 resolved = new Link(modified.From, type, modified.To);
-                            // A question asks about the relationship its words supply (the outer one).
-                            if (resolved is Link relationship && template.HasProperty(asksQuestion))
+                            // A question asks about the relationship its words supply (the outer one). So does a template
+                            // whose source is a question ("Was Fido in the yard yesterday?": a question placed at a time;
+                            // "Is Fido green if Fido is outside?": a question's result on a condition).
+                            if (resolved is Link relationship && (template.HasProperty(asksQuestion) ||
+                                relationship.From is Link asked && IsQuery(asked) && !IsQuery(relationship)))
                                 resolved = AsQuery(relationship.LinkType) is Thought query ? new Link(relationship.From, query, relationship.To) : null;
                             if (resolved is not null) bound.Add(resolved);
                         }
@@ -434,6 +453,27 @@ public sealed partial class ModuleInterpret
     }
 
     /// <summary>
+    /// Whether some relationship of a reading, at any depth, has a source or target its type doesn't expect
+    /// ("Fido was to a dog": located at a dog, not a location). Unlike Fit, a part that fits doesn't make up
+    /// for one that doesn't, and a described referent counts as its class ("to her mom's favorite").
+    /// </summary>
+    private bool ContradictsExpectations(Thought reading) => MeaningsOf(reading).OfType<Link>().Any(Contradicts);
+
+    private bool Contradicts(Link relationship)
+    {
+        if (IsReferentDescriptor(relationship)) return false;
+        if (relationship.From is Link from && Contradicts(from) || relationship.To is Link to && !IsReferentDescriptor(to) && Contradicts(to))
+            return true;
+        if (Expected(relationship.LinkType, "expectsSource") is Thought source && Operand(relationship.From) is Thought subject && !IsOfClass(subject, source))
+            return true;
+        return Expected(relationship.LinkType, "expectsTarget") is Thought target && Operand(relationship.To) is Thought value && !IsOfClass(value, target);
+
+        // A Thought operand, or the head a describing phrase describes; a nested relationship is checked on its own.
+        // (a descriptor's head may itself be a descriptor: "a small brown dog").
+        Thought? Operand(Thought? operand) => operand is Link link ? (IsReferentDescriptor(link) ? Operand(link.From) : null) : operand;
+    }
+
+    /// <summary>
     /// Whether a reading guesses: puts a word whose class is unknown into a class wildcard, itself or
     /// through an inner reading. A reading of known words (a learned "where does ?? live", with "live"
     /// a word of its own) beats one that guesses ("live" as the motion verb of "where did Fido go"),
@@ -505,10 +545,18 @@ public sealed partial class ModuleInterpret
     private List<Thought> BindPattern(Thought? operand, SeqElement pattern, SeqElement start, SeqElement last, Thought match)
     {
         if (operand is not Link relationship) return Bind(operand, pattern, start, last, match);
-        List<Thought> froms = BindOperand(relationship.From, Expected(relationship.LinkType, "expectsSource"), pattern, start, last, match);
-        List<Thought> types = BindPattern(relationship.LinkType, pattern, start, last, match);
-        List<Thought> tos = BindOperand(relationship.To, Expected(relationship.LinkType, "expectsTarget"), pattern, start, last, match);
-        return (from source in froms from type in types from target in tos select (Thought)new Link(source, type, target)).ToList();
+        // What the type expects is the bound type's: a type said by a word ("the plural of": w:plural means hasPlural.!)
+        // expects what that type does.
+        var resolved = new List<Thought>();
+        foreach (Thought? type in BindPattern(relationship.LinkType, pattern, start, last, match).DefaultIfEmpty(null).ToList())
+        {
+            if (type is null && relationship.LinkType is not null) continue;
+            Thought? said = type ?? relationship.LinkType;
+            List<Thought> froms = BindOperand(relationship.From, Expected(said, "expectsSource") ?? Expected(relationship.LinkType, "expectsSource"), pattern, start, last, match);
+            List<Thought> tos = BindOperand(relationship.To, Expected(said, "expectsTarget") ?? Expected(relationship.LinkType, "expectsTarget"), pattern, start, last, match);
+            resolved.AddRange(from source in froms from target in tos select (Thought)new Link(source, type, target));
+        }
+        return resolved;
     }
 
     // What a relationship type, or a type it inherits from, expects of its source or target (BasicWords:
@@ -598,6 +646,10 @@ public sealed partial class ModuleInterpret
             }
         }
     }
+
+    // A relationship type (or one it is composed from: is-a.not.!) that holds now or not at all (isTimeless).
+    private bool IsTimeless(Thought? type) =>
+        type is not null && (theUKS.GetPlainLinkType(type) ?? type).AncestorsWithSelf().Any(ancestor => ancestor.HasProperty("isTimeless"));
 
     // A relationship type with the additions it doesn't have yet, composed as dotted labels like any
     // modified type (Composed): is.! + was + not = was.is.not.!; located.? + was = was.located.?.

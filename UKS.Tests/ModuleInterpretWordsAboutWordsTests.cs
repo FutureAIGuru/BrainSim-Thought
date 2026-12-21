@@ -43,7 +43,8 @@ public class ModuleInterpretWordsAboutWordsTests
         string report = module.Input(sentence, rememberUnknownWords: true);
 
         Assert.Equal("OK.", module.Answer);
-        Assert.Contains("[w:mouse→hasPlural.!→w:mice]", report);
+        // "the singular of" means hasSingular, the plural's inverse, turned around when it is stored.
+        Assert.Contains("[w:mouse→hasPlural→w:mice]", report);
         AssertIsPluralOf(store, "mice", "mouse");
         Assert.True(store.Labeled("w:mouse").HasAncestor(store.Labeled("noun")));
     }

@@ -165,7 +165,7 @@ public sealed partial class ModuleInterpret
     {
         if (theUKS.Labeled("wordPhrase") is not Thought wordPhrase || theUKS.Labeled("headRole") is not Thought headRole) yield break;
         // A phrase of the class ("should be" is a copula) before one whose head is ("can are").
-        foreach (Thought phrase in wordPhrase.Children.Where(InLanguage).OrderBy(phrase => phrase.HasAncestor(wordClass) ? 0 : 1).ToList())
+        foreach (Thought phrase in wordPhrase.Children.Where(phrase => InLanguage(phrase) && !phrase.HasProperty("saysOnly")).OrderBy(phrase => phrase.HasAncestor(wordClass) ? 0 : 1).ToList())
         {
             if (phrase.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement pattern) continue;
             if (phrase.LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To is not Thought slot) continue;
@@ -215,23 +215,131 @@ public sealed partial class ModuleInterpret
     // A question template states nothing, even where its MEANS pattern binds to the fact.
     private string? Generate(Link fact)
     {
-        if (sentenceStage is null || means is null) return null;
+        if (sentenceStage is null || means is null || templateRoot is null) return null;
         foreach (bool allowChoices in new[] { false, true })
-            foreach (RecognitionAgents.Expression expression in theUKS.Express(sentenceStage, fact, means,
-                (template, bound) => ExpressTemplate((SeqElement)template.GetTargetOfFirstLinkOfType(hasWords), template, bound, allowChoices),
-                template => !template.HasProperty(asksQuestion) && !template.HasProperty("readsOnly") && InLanguage(template)))
-            {
-                List<Thought> words = expression.Values.ToList();
-                if (FollowsWordOrder(words) && SaysLentMeaning(words) && ModifiersFit(words) &&
-                    (lentInflection is null || words.Any(word => ReferenceEquals(InflectionOfForm(word), lentInflection))))
-                {
-                    string sentence = Format(words);
-                    lastSaidWords = words;
-                    templatesSaid.Add((sentence, expression.Template));
-                    return sentence;
-                }
-            }
+            foreach (Thought template in templateRoot.Children.Where(template => Says(template) && !template.HasProperty("saysOnly")).ToList())
+                foreach (List<Thought> words in SaySentence(template, fact, allowChoices))
+                    if (FollowsWordOrder(words) && SaysLentMeaning(words) && ModifiersFit(words) &&
+                        (lentInflection is null || words.Any(word => ReferenceEquals(InflectionOfForm(word), lentInflection))))
+                    {
+                        string sentence = Format(words);
+                        lastSaidWords = words;
+                        templatesSaid.Add((sentence, template));
+                        return sentence;
+                    }
         return null;
+    }
+
+    // A sentence template generation may say with: not a question, in the language being said.
+    private bool Says(Thought template) =>
+        template.GetTargetOfFirstLinkOfType(hasWords) is SeqElement && !template.HasProperty(asksQuestion) && InLanguage(template);
+
+    /// <summary>
+    /// The ways a sentence template says a fact (the sentence stage reversed, RecognitionAgents.BindMeaning): each
+    /// of its meanings bound to the fact, a relationship pattern part by part, a meaning that is one of its elements
+    /// ("clauseTemplate means its predicate") by giving the fact to that element (SayTemplate). A way that leaves a
+    /// role open (a predicate's subject with no element to say it) is no sentence.
+    /// </summary>
+    private IEnumerable<List<Thought>> SaySentence(Thought template, Link fact, bool allowChoices)
+    {
+        foreach (Link meaning in template.LinksTo.Where(link => link.LinkType == means && link.To is not null).ToList())
+            foreach (var (bindings, roles) in BindTo(template, meaning.To!, fact))
+                foreach (var (words, open) in SayTemplate(template, bindings, roles, allowChoices))
+                    if (open.Count == 0) yield return words;
+    }
+
+    // A template's meaning bound to a fact: the elements' values and the open roles' (none if it doesn't fit).
+    private IEnumerable<(Dictionary<Thought, Thought> Bindings, Dictionary<Thought, Thought> Roles)> BindTo(Thought template, Thought meaning, Link fact)
+    {
+        if (sentenceStage is null || template.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement pattern) yield break;
+        if (meaning is Link)
+        {
+            if (theUKS.BindMeaning(sentenceStage, template, meaning, fact, IsOpenRole) is not Dictionary<Thought, Thought> bound) yield break;
+            var roles = new Dictionary<Thought, Thought>(ReferenceEqualityComparer.Instance);
+            foreach (Thought key in bound.Keys.Where(IsOpenRole).ToList()) { roles[key] = bound[key]; bound.Remove(key); }
+            yield return (bound, roles);
+        }
+        else if (theUKS.EnumerateSequenceElements(pattern).Any(element => ReferenceEquals(element.VLU, meaning)))
+            yield return (new Dictionary<Thought, Thought>(ReferenceEqualityComparer.Instance) { [meaning] = fact },
+                new Dictionary<Thought, Thought>(ReferenceEqualityComparer.Instance));
+    }
+
+    // The templates and facts being said, so a template meaning its own element ("not" + a complement) ends.
+    private readonly HashSet<(Thought, Thought)> beingSaid = new();
+
+    /// <summary>
+    /// The ways a template says what its elements are bound to (Unfold), with the values its open roles took. An
+    /// element bound to a relationship whose class means one (a predicate, a complement, an event predicate: data,
+    /// meansRelationship) is said by a template of its class (NestedWays), and the open roles that template's
+    /// meaning bound ("Fido is brown": subjectRole is fido) fill this template's element carrying the role (the
+    /// clause's subject), as reading fills them (FillOpenRoles); a role no element here carries goes up.
+    /// </summary>
+    private IEnumerable<(List<Thought> Words, Dictionary<Thought, Thought> Roles)> SayTemplate(Thought template,
+        Dictionary<Thought, Thought> bindings, Dictionary<Thought, Thought> roles, bool allowChoices)
+    {
+        if (sentenceStage is null || template.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement pattern) yield break;
+        List<SeqElement> elements = theUKS.EnumerateSequenceElements(pattern).ToList();
+        SeqElement? nested = elements.FirstOrDefault(element => bindings.TryGetValue(element.VLU, out Thought? value) && value is Link &&
+            MeansRelationship(element.VLU));
+        IEnumerable<(List<Thought> Words, Dictionary<Thought, Thought> Roles)> inner = nested is null
+            ? [([], new Dictionary<Thought, Thought>(ReferenceEqualityComparer.Instance))]
+            : NestedWays(nested.VLU, (Link)bindings[nested.VLU], allowChoices);
+        foreach (var (innerWords, innerRoles) in inner)
+        {
+            var open = new Dictionary<Thought, Thought>(roles, ReferenceEqualityComparer.Instance);
+            foreach (var (role, value) in innerRoles) open.TryAdd(role, value);
+            var bound = new Dictionary<Thought, Thought>(bindings, ReferenceEqualityComparer.Instance);
+            foreach (SeqElement element in elements)
+                foreach (Thought role in open.Keys.ToList())
+                    if (!bound.ContainsKey(element.VLU) && !ReferenceEquals(element.VLU, role) && element.VLU.HasAncestor(role))
+                    {
+                        bound[element.VLU] = open[role];
+                        open.Remove(role);
+                    }
+            Thought? Bound(Thought value) => bound.TryGetValue(value, out Thought? concept) ? concept : null;
+            foreach (IReadOnlyList<Thought> words in theUKS.Unfold(sentenceStage, template, element =>
+                ReferenceEquals(element, nested) ? [innerWords] : WaysToSay(element.VLU, template, Bound, allowChoices)))
+                yield return (words.ToList(), open);
+        }
+    }
+
+    // Whether a pattern has an element every word of whose class modifies the relationship ("should" in modalPredicate,
+    // "not" in negatedComplement): such a template says the fact with a modifier the fact must have.
+    private bool SaysOnlyAModifier(SeqElement pattern)
+    {
+        for (SeqElement? element = pattern; element is not null; element = element.NXT)
+            if (element.VLU.HasProperty(isWildcard) && ElementClasses(element.VLU).Any(wordClass => wordClass.HasAncestor(wordType) &&
+                wordClass.Children.Any(word => !word.HasProperty(isWildcard)) && wordClass.Children.All(word => word.HasProperty(isWildcard) ||
+                    word.GetTargetOfFirstLinkOfType("modifiesRelationship") is not null || word.HasAncestor(wordForm!))))
+                return true;
+        return false;
+    }
+
+    // Whether a template element's class means a relationship (a predicate, a copula complement, ...).
+    private bool MeansRelationship(Thought element) => ElementClasses(element).Any(wordClass => wordClass.HasProperty("meansRelationship"));
+
+    /// <summary>
+    /// The ways a relationship is said by a template of an element's classes that mean one: each template of the
+    /// class whose meaning binds to it, with the roles it left open. A template with a word that modifies the
+    /// relationship ("not", "should") only while the words may modify it (GenerateWithWordPhrases checks they do).
+    /// </summary>
+    private IEnumerable<(List<Thought> Words, Dictionary<Thought, Thought> Roles)> NestedWays(Thought element, Link fact, bool allowChoices)
+    {
+        foreach (Thought wordClass in ElementClasses(element).Where(wordClass => wordClass.HasProperty("meansRelationship")))
+            foreach (Thought template in wordClass.Descendants.Distinct().Where(Says).ToList())
+            {
+                if (wordPhraseFactType is null && (ModifiesRelationship((SeqElement)template.GetTargetOfFirstLinkOfType(hasWords)!) ||
+                    SaysOnlyAModifier((SeqElement)template.GetTargetOfFirstLinkOfType(hasWords)!))) continue;
+                if (!beingSaid.Add((template, fact))) continue;
+                try
+                {
+                    foreach (Link meaning in template.LinksTo.Where(link => link.LinkType == means && link.To is not null).ToList())
+                        foreach (var (bindings, roles) in BindTo(template, meaning.To!, fact))
+                            foreach (var way in SayTemplate(template, bindings, roles, allowChoices))
+                                yield return way;
+                }
+                finally { beingSaid.Remove((template, fact)); }
+            }
     }
 
     /// <summary>
@@ -248,8 +356,9 @@ public sealed partial class ModuleInterpret
     // The ways to say one element of a template, in order of preference (ExpressTemplate).
     private IEnumerable<IReadOnlyList<Thought>> WaysToSay(Thought value, Thought template, Func<Thought, Thought?> bound, bool allowChoices)
     {
-        // Only a sentence template's own elements, and only one naming no inflection, take a wordPhrase.
-        bool phrasesToo = wordPhraseFactType is not null && template.Parents.Contains(templateRoot!) && RequiredInflection(value) is null;
+        // Only a sentence template's or a predicate's own elements, and only one naming no inflection, take a wordPhrase.
+        bool phrasesToo = wordPhraseFactType is not null && (template.Parents.Contains(templateRoot!) || template.HasProperty("meansRelationship")) &&
+            RequiredInflection(value) is null;
         IEnumerable<List<Thought>> parts =
             !value.HasProperty(isWildcard) ? new[] { new List<Thought> { value } } :
             bound(value) is Thought concept ? Express(value, concept, phrasesToo) :
@@ -283,7 +392,8 @@ public sealed partial class ModuleInterpret
                 continue;
             }
             // A statement in a clause's place ("Fido was in the yard" before "yesterday") is said as a sentence of its own.
-            if (concept is Link statement && (ReferenceEquals(wordClass, clause) || wordClass.HasAncestor(clause)))
+            if (concept is Link statement && (ReferenceEquals(wordClass, clause) || wordClass.HasAncestor(clause) ||
+                clause?.Parents.Contains(wordClass) == true && wordClass != templateRoot))
             {
                 if (WordsSaying(statement) is List<Thought> clauseWords) yield return clauseWords;
                 continue;
@@ -461,6 +571,13 @@ public sealed partial class ModuleInterpret
             .FirstOrDefault(pair => WordClasses(pair.word).Contains(noun) && (marker is null || pair.next?.HasAncestor(marker) != true)).word;
         if (subject is null) return true;
         bool pluralSubject = WordClasses(subject).Contains(plural);
+        // The verb after an auxiliary is in its plain form or a participle: "can be", "can chase", "is chasing", "has gone",
+        // not "can is" or "can are". The plain form is the stored one (be), else the stem (the verb's plural: chase).
+        for (int index = 1; index < words.Count; index++)
+            if (WordClasses(words[index - 1]).Any(wordClass => wordClass.HasProperty("carriesAgreement")) &&
+                WordClasses(words[index]).Any(wordClass => wordClass.HasProperty(agreesInNumber)) && OnlyAVerb(words[index]) &&
+                !IsPlainOrParticiple(words[index]))
+                return false;
         // A verb after a word that carriesAgreement (an auxiliary: "can chase") is not the one that agrees.
         foreach (Thought word in words.Where((word, index) => WordClasses(word).Any(wordClass => wordClass.HasProperty(agreesInNumber)) &&
             (index == 0 || !WordClasses(words[index - 1]).Any(wordClass => wordClass.HasProperty("carriesAgreement")))))
@@ -477,6 +594,22 @@ public sealed partial class ModuleInterpret
             if (ReferenceEquals(inflection, plural) != pluralSubject) return false;
         }
         return true;
+    }
+
+    // A word that can only be a verb: one that is also an adjective or a noun ("white") may be a complement after "is".
+    private bool OnlyAVerb(Thought word)
+    {
+        Thought baseWord = BaseWordOf(word, out _) ?? word;
+        return theUKS.Labeled("verb") is not Thought verb ||
+            baseWord.Parents.Where(parent => parent.HasAncestor(wordType!)).All(wordClass => wordClass.HasAncestor(verb));
+    }
+
+    // A verb form an auxiliary takes: a participle, or the plain form (a stored one, else the stem).
+    private bool IsPlainOrParticiple(Thought word)
+    {
+        if (BaseWordOf(word, out Thought? inflection) is not Thought baseWord || inflection is null) return false;
+        if (inflection.Label is "presentParticiple" or "pastParticiple" or "plainForm") return true;
+        return ReferenceEquals(inflection, plural) && theUKS.Labeled("plainForm") is Thought plainForm && !FormsOf(baseWord, plainForm).Any();
     }
 
     // precedesWordStartingWith and followsWord are about the adjacent word; precedesWord about a head

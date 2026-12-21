@@ -1,7 +1,7 @@
 """A sentence file for UKS.Tests/InterpretCorpusExperiment.cs from TinyStories (Eldan and Li, 2023; the text files
 at huggingface.co/datasets/roneneldan/TinyStories): one sentence per line, no quotations, at most 12 words.
 usage: python -I prepare_corpus.py <TinyStories text> <output> <number of sentences>
-The corpus is read locally as a diagnostic and is not kept in the repository."""
+TinyStories is public domain; TinyStories300.txt beside this script was made from the start of TinyStories-valid.txt."""
 import re, sys
 src, out, limit = sys.argv[1], sys.argv[2], int(sys.argv[3])
 text = open(src, encoding='utf-8', errors='replace').read()

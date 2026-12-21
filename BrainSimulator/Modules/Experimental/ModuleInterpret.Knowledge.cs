@@ -265,6 +265,28 @@ public sealed partial class ModuleInterpret
             "modalLocativeQueryTemplate", "modalLocativeAdverbQueryTemplate", "modalClassificationQueryTemplate",
             "whereQueryTemplate", "askedClassQueryTemplate" })
             theUKS.Labeled(name)?.Delete();
+        // The verbs' questions likewise, once the verbs had predicates (step d): any auxiliary fronts a predicate, and a
+        // question word fills a gapped verb's complement.
+        foreach (string name in new[] { "ongoingActionQueryTemplate", "actionQueryTemplate", "whereEventQueryTemplate",
+            "whereMotionQueryTemplate", "wherePerfectMotionQueryTemplate", "motionQueryTemplate", "perfectMotionQueryTemplate",
+            "wildcardPossessionQueryTemplate", "possessionQueryTemplate", "subjectActionQueryTemplate", "subjectPossessionQueryTemplate",
+            "subjectMotionQueryTemplate", "objectActionQueryTemplate", "objectOngoingActionQueryTemplate",
+            "whereOngoingMotionQueryTemplate", "whereOngoingEventQueryTemplate" })
+            theUKS.Labeled(name)?.Delete();
+        // Nested templates (step e, 2026-12-21): generation says statements with clauseTemplate and the predicates, so the
+        // flat statement templates kept only for saying are gone (and their verbPhrase class).
+        foreach (string name in new[] { "copulaClassificationTemplate", "copulaAttributeTemplate", "locativeTemplate",
+            "locativeAdverbTemplate", "negativeAttributeTemplate", "negativeClassificationTemplate", "modalCopula", "sentenceTemplate",
+            "verbPhrase1", "verbPhrase", "actionTemplate", "possessionTemplate", "eventLocationTemplate", "eventLocationAdverbTemplate",
+            "motionTemplate", "quantityPossession",
+            // Step (f): one template for clauses joined by any clauseConjunction.
+            "butTemplate",
+            // Step (f): a time and a rule's result take a statement or a question (clauseOrQuestion).
+            "timedQueryTemplate", "hypotheticalQueryTemplate",
+            // Step (f): the inflection's name says the relationship, one template per word order.
+            "pluralOfTemplate", "isPluralOfTemplate", "singularOfTemplate", "isSingularOfTemplate" })
+            if (theUKS.Labeled(name) is Thought flat && flat.HasAncestor(patternRoot)) flat.Delete();
+        if (theUKS.Labeled("readsOnly") is Thought readsOnly) theUKS.Labeled("clauseTemplate")?.RemoveLink("hasProperty", readsOnly);
         // The past was an addition of its own (chases.past) until it became the UKS's history marker
         // (was.chases, as UKS.History archives a displaced value as was.located): the tenses add was,
         // and each type composed with past is relabeled under was, unless that type exists already.
@@ -325,7 +347,7 @@ public sealed partial class ModuleInterpret
             // "Fido is cold if Fido is outside": a rule, stored and not stated.
             "[ruleAction->is-a->meaningAction]", "[ruleAction->actsOn->[??->conditionalOn.!->??]]",
             // "Is Fido cold if Fido is outside?": the condition is stated, then the question asked.
-            "[assumingAction->is-a->meaningAction]", "[assumingAction->actsOn->[??->assuming.?->??]]",
+            "[assumingAction->is-a->meaningAction]", "[assumingAction->actsOn->[??->conditionalOn.?->??]]",
             // "The black dog is named Rover": the word comes to mean the thing.
             "[namingAction->is-a->meaningAction]", "[namingAction->actsOn->[??->namedAs.!->??]]",
             // "Rover is a small dog" joins a described kind; "The black dog is Rover" names the thing.

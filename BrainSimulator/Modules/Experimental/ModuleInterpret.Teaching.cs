@@ -34,6 +34,14 @@ public sealed partial class ModuleInterpret
         // The same words again, only punctuated differently, are a correction of the input, not an
         // explanation of it ("the cat chased fido the cat chased rover", then with a period).
         if (WordsOnly(explanation) == WordsOnly(unexplained)) return false;
+        // "what is yogurt", explained as "what is a yogurt": the same words with only an article put in say that the
+        // noun after it may stand bare, a fact about the word (it is a massNoun too), not a sentence shape to learn.
+        if (!asRelationships && BareNounsExplained(unexplained, explanation) is { Count: > 0 } nouns)
+        {
+            string read = Interpret(unexplained, rememberUnknownWords);
+            report = $"Learned to stand without a determiner (now a massNoun): {string.Join(", ", nouns.Select(noun => noun.Label))}\n\n" + read;
+            return true;
+        }
         bool taken = false;
         string said = "";
         theUKS.TryChange($"{unexplained} (explained as: {explanation})", () =>
@@ -257,6 +265,32 @@ public sealed partial class ModuleInterpret
     // Sentences end with a period, question mark or exclamation mark.
     private static IEnumerable<string> SplitSentences(string text) =>
         Regex.Split(text ?? "", @"(?<=[.!?])\s+").Select(part => part.Trim()).Where(part => part.Length > 0);
+
+    /// <summary>
+    /// The nouns an explanation gives an article the unexplained sentence left out, if that is all it adds (the same
+    /// words otherwise, in order): each, a singular common noun that needs a determiner, becomes a massNoun as well,
+    /// outside the undo history (as soft failure learns it: LearnBareNouns). None if the explanation differs otherwise.
+    /// </summary>
+    private List<Thought> BareNounsExplained(string unexplained, string explanation)
+    {
+        string[] said = WordsOnly(unexplained).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string[] meant = WordsOnly(explanation).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (meant.Length <= said.Length || theUKS.Labeled("article") is not Thought article || theUKS.Labeled("massNoun") is not Thought massNoun)
+            return [];
+        var nouns = new List<Thought>();
+        int at = 0;
+        for (int index = 0; index < meant.Length; index++)
+        {
+            if (at < said.Length && meant[index] == said[at]) { at++; continue; }
+            if (theUKS.Labeled("w:" + meant[index])?.HasAncestor(article) != true || index + 1 >= meant.Length ||
+                theUKS.Labeled("w:" + meant[index + 1]) is not Thought noun || !noun.HasProperty("needsDeterminer") || noun.HasProperty("standsBare"))
+                return [];
+            if (!nouns.Contains(noun)) nouns.Add(noun);
+        }
+        if (at < said.Length) return [];
+        theUKS.ChangeOutsideUndo(() => { foreach (Thought noun in nouns) noun.AddParent(massNoun); });
+        return nouns;
+    }
 
     private static string WordsOnly(string text) =>
         string.Join(" ", Regex.Split((text ?? "").ToLowerInvariant(), @"[^\p{L}\p{N}']+").Where(word => word.Length > 0));

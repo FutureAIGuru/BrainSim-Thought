@@ -26,6 +26,37 @@ public class ModuleInterpretSoftFailureTests
         return (store, module);
     }
 
+    // A noun read standing bare is learned to stand bare (a massNoun too): a fact about the word, not a template, so the
+    // next sentence reads it as written. Only the noun the reading needed bare is learned.
+    [Fact]
+    public void ANounReadStandingBareIsLearnedToStandBare()
+    {
+        var (store, module) = FreshInterpreter();
+        Thought massNoun = store.Labeled("massNoun");
+
+        string report = module.Input("Fido is in yard.", rememberUnknownWords: true);
+
+        Assert.Contains("Learned to stand without a determiner (now a massNoun): w:yard", report);
+        Assert.True(store.Labeled("w:yard").HasAncestor(massNoun));
+        Assert.False(store.Labeled("w:fido").HasAncestor(massNoun));
+        module.Input("Rover is in yard.", rememberUnknownWords: true);
+        Assert.Equal("OK.", module.Answer);
+    }
+
+    // A question typed with no closing punctuation may be read with edits ("what is cat" asks).
+    [Fact]
+    public void AnUnpunctuatedQuestionIsReadWithEdits()
+    {
+        var (_, module) = FreshInterpreter();
+
+        module.Input("what is cat", rememberUnknownWords: true);
+
+        Assert.Contains("(I read it as \"What is cat\".)", module.Answer);
+        // Read as written from then on (cat now stands bare too), and said in a sentence.
+        module.Input("what is cat", rememberUnknownWords: true);
+        Assert.Equal("Cat is an animal.", module.Answer);
+    }
+
     // Read with at most two edits: a word skipped, a word put in, a noun let stand without a determiner.
     [Theory]
     [InlineData("Fido is in yard.", "Fido is in yard", "fido|located|yard")]

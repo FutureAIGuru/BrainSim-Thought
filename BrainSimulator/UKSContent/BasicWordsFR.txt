@@ -38,8 +38,10 @@
 [copula->is-a->auxiliary]
 [frontingAuxiliary->is-a->auxiliary]
 [doAuxiliary->is-a->frontingAuxiliary]
-[possessionVerb->is-a->verb]
-[actionVerb->is-a->verb]
+# The verbs that are not auxiliaries (a predicate's verb; gappedPredicate takes any of them).
+[mainVerb->is-a->verb]
+[possessionVerb->is-a->mainVerb]
+[actionVerb->is-a->mainVerb]
 [negationWord->is-a->wordType]
 [numberWord->is-a->wordType]
 
@@ -143,7 +145,7 @@
 # A small fixed set; "Fido is hungry." must not learn "hungry" as a place.
 [locativeAdverb->hasProperty->closedClass]
 # "Fido went outside." A motion verb takes where the subject went (not an object).
-[motionVerb->is-a->verb]
+[motionVerb->is-a->mainVerb]
 [goes->is-a->action]
 # its plain form (did go = went, was.goes).
 [lendsInflection->is-a->Property]

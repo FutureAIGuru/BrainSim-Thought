@@ -29,6 +29,10 @@ public class ModuleInterpretTests
         match.AddLink("endsAt", dog);
         first.AddLink("startsMatch", match);
         Thought options = store.Labeled("InterpretTemplateSearch");
+        // A flat sentence template of the shape the nested ones replaced (step e deleted copulaAttributeTemplate), for the search.
+        store.ProcessSingleLine("[copulaAttributeTemplate->is-a->template]");
+        store.ProcessSingleLine("[copulaAttributeTemplate->hasWords->^??.nounPhrase ??.copula ??.adjective]");
+        store.ProcessSingleLine("[copulaAttributeTemplate->means->[??.nounPhrase->??.copula->??.adjective]]");
         SeqElement attributePattern = (SeqElement)store.Labeled("copulaAttributeTemplate").GetTargetOfFirstLinkOfType("hasWords");
 
         var wordsOnly = store.FindSequencesByActivation(first, options, valueClass: store.Labeled("word"), matchClass: patterns);
@@ -71,7 +75,6 @@ public class ModuleInterpretTests
         Assert.Same(store.Labeled("adjective"), Assert.Single(store.Labeled("w:hungry").Parents));
         Assert.Contains($"[{subject}→is→hungry]", output);
         Assert.NotNull(store.GetLink(store.Labeled(subject), store.Labeled("is"), store.Labeled("hungry")));
-        Assert.DoesNotContain("verbPhrase1", output);
     }
 
     [Theory]
@@ -260,9 +263,8 @@ public class ModuleInterpretTests
         // conjoinedNounPhrase, noNounPhrase and possessivePhrase (English's: French has its own).
         Assert.Equal(8,store.Labeled("nounPhrase").Children.Count(child => !child.HasProperty("isWildcard") &&
             ReferenceEquals(child.GetTargetOfFirstLinkOfType("inLanguage"), store.Labeled("languageEN"))));
-        Assert.Single(store.Labeled("verbPhrase").Children.Where(child => !child.HasProperty("isWildcard")));
-        foreach (string name in new[] { "nounPhrase1", "nounPhrase2", "nounPhrase3", "verbPhrase1",
-            "sentenceTemplate", "classificationTemplate", "copulaClassificationTemplate", "copulaAttributeTemplate" })
+        foreach (string name in new[] { "nounPhrase1", "nounPhrase2", "nounPhrase3",
+            "clauseTemplate", "classificationTemplate", "copulaPredicate", "actionPredicate" })
         {
             Thought template = store.Labeled(name);
             Assert.NotEmpty(template.LinksTo.Where(link => link.LinkType == store.Labeled("means")));
@@ -279,7 +281,8 @@ public class ModuleInterpretTests
     [Theory]
     // Every reading is kept, so the shorter phrases inside the longer ones are listed too, except
     // the bare "dog" and "black dog": a singular count noun needs its article (lacksDeterminer).
-    // "is chasing" is also an auxiliaryVerb standing for the verb, so actionTemplate reads it too.
+    // "is chasing" is also an auxiliaryVerb standing for the verb, so actionPredicate reads it (and gappedPredicate1 the
+    // verb alone). The sentence is read by clauseTemplate (nested templates; step e deleted actionTemplate and verbPhrase1).
     // The copula complements (NESTED_TEMPLATES.md) read "black"/"brown" (attributeComplement) and the
     // object noun phrase (classComplement) on their own as well.
     [InlineData("the black dog is chasing the cat", "nounPhrase2", 8)]
@@ -295,7 +298,7 @@ public class ModuleInterpretTests
 
         var templates = module.GetTemplates(sentence);
         Assert.Equal(templateCount, templates.Count);
-        Thought sentenceTemplate = store.Labeled("sentenceTemplate");
+        Thought sentenceTemplate = store.Labeled("clauseTemplate");
         Assert.Contains(sentenceTemplate, templates);
         var meanings = module.GetMeanings(sentence);
         // A described noun phrase means its referent, as a descriptor; a plain one means its class.
@@ -315,7 +318,7 @@ public class ModuleInterpretTests
         foreach (string name in new[]
         {
             "nounPhrase1", "nounPhrase1", "nounPhrase1",
-            "verbPhrase1", "verbPhrase1"
+            "auxiliaryVerb", "auxiliaryVerb"
         })
         {
             var attachments = element.LinksTo.Where(link => link.LinkType == store.Labeled("matchesTemplate")).ToList();
@@ -338,15 +341,15 @@ public class ModuleInterpretTests
             .Select(position => position.LinksTo.Count(link => link.LinkType == store.Labeled("matchesTemplate"))).ToList());
 
         string output = module.Input(input);
-        Assert.Contains("Word attachments\nw:the (article, isDefinite)    nounPhrase1, sentenceTemplate", output);
-        // "chasing" is also read inside auxiliaryVerb (and so actionTemplate).
+        Assert.Contains("Word attachments\nw:the (article, isDefinite)    nounPhrase1, classComplement, clauseTemplate", output);
+        // "chasing" is also read inside auxiliaryVerb (and so actionPredicate).
         string verbLine = output.Split('\n').Single(line => line.StartsWith("w:chases (actionVerb, presentParticiple)    "));
-        Assert.Contains("verbPhrase1", verbLine);
-        Assert.Contains("sentenceTemplate", verbLine);
+        Assert.Contains("auxiliaryVerb", verbLine);
+        Assert.Contains("clauseTemplate", verbLine);
         // Every reading is kept, so the line also lists the shorter phrases inside the object phrase.
         string catLine = output.Split('\n').Single(line => line.StartsWith("w:cat (countNoun)    "));
         Assert.Contains(objectPhrase, catLine);
-        Assert.Contains("sentenceTemplate", catLine);
+        Assert.Contains("clauseTemplate", catLine);
         // The black dog is a dog that is black (dog0, introduced here); it is the one chasing.
         Assert.Contains("[[dog→oneDescribedAs→[dog→is.!→black]]→chases.ongoing.!→", output);
         Assert.Contains("[dog0→chases.ongoing→", output);
@@ -399,7 +402,7 @@ public class ModuleInterpretTests
         Assert.True(pig.HasAncestor("noun"));
         Assert.DoesNotContain(store.Labeled("word"), pig.Parents);
         Assert.DoesNotContain(store.Labeled("unknownWordType"), pig.Parents);
-        Assert.Contains(store.Labeled("sentenceTemplate"), module.GetTemplates(sentence));
+        Assert.Contains(store.Labeled("clauseTemplate"), module.GetTemplates(sentence));
         Assert.Contains(module.GetMeanings(sentence), meaning => meaning is Link relationship &&
             Describes(store, relationship.From, "dog", "black") && relationship.LinkType == store.Labeled("chases.ongoing.!") &&
             (relationship.To == concept || Describes(store, relationship.To, "pig", "black")));

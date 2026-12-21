@@ -32,8 +32,8 @@ public class ModuleInterpretRoleTests
         Thought wildcard = store.Labeled("??");
         var templates = store.Labeled("languagePattern").Descendants
             .Where(template => template.LinksTo.Any(link => link.LinkType == means)).ToList();
-        Assert.Contains(store.Labeled("sentenceTemplate"), templates);
-        Assert.Contains(store.Labeled("quantityPossession"), templates);
+        Assert.Contains(store.Labeled("clauseTemplate"), templates);
+        Assert.Contains(store.Labeled("quantityPredicate"), templates);
 
         foreach (Thought template in templates)
         {
@@ -74,10 +74,11 @@ public class ModuleInterpretRoleTests
         module.GetTemplates(sentence);
         module.GetMeanings(sentence);
 
-        var templateElements = store.EnumerateSequenceElements(
-            (SeqElement)store.Labeled("sentenceTemplate").GetTargetOfFirstLinkOfType("hasWords")).ToList();
-        SeqElement subjectElement = Assert.Single(templateElements, element => element.VLU == store.Labeled("??.nounPhrase.subjectRole"));
-        SeqElement complementElement = Assert.Single(templateElements, element => element.VLU == store.Labeled("??.nounPhrase.complementRole"));
+        // The subject is the clause's, the complement the verb's predicate's (nested templates, step d).
+        List<SeqElement> ElementsOf(string template) => store.EnumerateSequenceElements(
+            (SeqElement)store.Labeled(template).GetTargetOfFirstLinkOfType("hasWords")).ToList();
+        SeqElement subjectElement = Assert.Single(ElementsOf("clauseTemplate"), element => element.VLU == store.Labeled("??.nounPhrase.subjectRole"));
+        SeqElement complementElement = Assert.Single(ElementsOf("actionPredicate"), element => element.VLU == store.Labeled("??.nounPhrase.complementRole"));
 
         Thought fills = store.Labeled("fills");
         var words = store.EnumerateSequenceElements((SeqElement)sentence.GetTargetOfFirstLinkOfType("hasWords")).ToList();
@@ -92,14 +93,14 @@ public class ModuleInterpretRoleTests
         var store = new UKS();
         store.CreateInitialStructure();
         // A saved network already holds the earlier sequences, without roles.
-        store.ProcessSingleLine("[sentenceTemplate->hasWords->^??.nounPhrase ??.verbPhrase ??.nounPhrase]");
-        store.ProcessSingleLine("[copulaClassificationTemplate->hasWords->^??.nounPhrase ??.copula ??.nounPhrase]");
+        store.ProcessSingleLine("[clauseTemplate->hasWords->^??.nounPhrase ??.predicate]");
+        store.ProcessSingleLine("[classificationTemplate->hasWords->^??.nounPhrase ??.classificationPhrase ??.noun]");
         var module = new ModuleInterpret { theUKS = store };
 
         module.UKSInitializedNotification();
 
         Thought hasWords = store.Labeled("hasWords");
-        foreach (string name in new[] { "sentenceTemplate", "copulaClassificationTemplate" })
+        foreach (string name in new[] { "clauseTemplate", "classificationTemplate" })
         {
             Link sequence = Assert.Single(store.Labeled(name).LinksTo, link => link.LinkType == hasWords);
             Assert.Same(store.Labeled("??.nounPhrase.subjectRole"), ((SeqElement)sequence.To).VLU);
@@ -130,7 +131,7 @@ public class ModuleInterpretRoleTests
     {
         var (store, module) = FreshInterpreter();
         Thought means = store.Labeled("means");
-        Thought template = store.Labeled("possessionTemplate");
+        Thought template = store.Labeled("classificationTemplate");
         SeqElement head = (SeqElement)template.GetTargetOfFirstLinkOfType("hasWords");
         // The form earlier versions built: operands are the template's own sequence elements.
         template.AddLink(means, new Link(head, head.NXT, head.NXT.NXT));

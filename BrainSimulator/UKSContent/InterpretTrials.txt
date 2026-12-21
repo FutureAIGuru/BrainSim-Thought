@@ -239,8 +239,8 @@ relationship type it asks about: was.is does not answer "Is Fido black?".
 A question template that asksQuestion uses the relationship its own words supply, as a query:
 the copula supplies is.! or, in the past tense, was.is.!, so one template asks both "Is Fido
 brown?" and "Was Fido brown?". The present and the past are different relationships.
-A past-tense word must fill an element whose meaning the template uses: the classification
-templates say is-a whatever their copula, so "Fido was a dog." is not understood.
+Class membership is said in the present (BasicWords: [is-a->hasProperty->isTimeless]): "Phil was a
+painter" can't say what Phil is, so "Fido was a dog." is not understood.
 
 Word attachments shows each word's classes and inflection, e.g. "w:is (copula, pastTense)".
 
@@ -310,7 +310,7 @@ while below 0.8, the facts it stores take its confidence as their weight and the
 is still learning. The roles constrain only by class, so it already reads
 "The dog chased Fido and the cat." Undo forgets the template and everything it stored.
 
-TEMPLATE GUIDE (definitions remain in LoadLanguageKnowledge)
+TEMPLATE GUIDE (definitions in UKSContent/Templates.txt; nested templates: Modules/Experimental/NESTED_TEMPLATES.md)
 
 Where a template uses one class twice, roles name its elements, e.g.
 ??.nounPhrase.subjectRole and ??.nounPhrase.complementRole.
@@ -318,41 +318,30 @@ Where a template uses one class twice, roles name its elements, e.g.
 nounPhrase1 / nounPhrase2 / nounPhrase3 / nounPhrase4 / nounPhrase5
     article adjective noun / article noun / noun / nounPhrase preposition nounPhrase /
     adjective noun (nounPhrase1, 4 and 5 describesReferent: they mean the thing described)
-verbPhrase1 and sentenceTemplate
-    auxiliary actionVerb.presentParticiple; nounPhrase verbPhrase nounPhrase
+clauseTemplate
+    nounPhrase predicate: every statement of one relationship, read and said (the subject fills
+    the predicate's open subjectRole)
+copulaPredicate / modalPredicate
+    copula copulaComplement / modalAuxiliary predicate ("should be outside")
+attributeComplement / classComplement / placeComplement / placeAdverbComplement / negatedComplement
+    adjective / nounPhrase / preposition nounPhrase / locativeAdverb / negationWord copulaComplement
+actionPredicate / possessionPredicate / quantityPredicate / motionPredicate
+    actionVerb nounPhrase / possessionVerb nounPhrase / possessionVerb numberWord noun (has.4) /
+    motionVerb locativeAdverb (a verb may be an auxiliaryVerb phrase: "is chasing", "did go")
+placedPredicate / placedAdverbPredicate
+    eventPredicate preposition nounPhrase / eventPredicate locativeAdverb (the event placed)
 classificationTemplate
-    nounPhrase classificationPhrase nounPhrase (fixed "is a" / "is an")
-copulaClassificationTemplate / copulaAttributeTemplate
-    nounPhrase copula nounPhrase / nounPhrase copula adjective
-possessionTemplate / actionTemplate
-    nounPhrase possessionVerb nounPhrase / nounPhrase actionVerb nounPhrase
-quantityPossession
-    nounPhrase possessionVerb numberWord noun (the number lends its meaning: has.4)
-negativeAttributeTemplate / negativeClassificationTemplate
-    nounPhrase copula negationWord adjective / nounPhrase
-attributeQueryTemplate / classificationQueryTemplate
-    copula nounPhrase adjective / nounPhrase
-bareClassificationQueryTemplate
-    copula noun noun (handles adjacent bare nouns without merging their phrases)
-wildcardAttributeQueryTemplate
-    w:what copula adjective
-wildcardClassificationQueryTemplate / wildcardClassificationPhraseQueryTemplate
-    w:what copula nounPhrase / w:what classificationPhrase nounPhrase ("is a")
-wildcardPossessionQueryTemplate / possessionQueryTemplate
-    w:what doAuxiliary nounPhrase possessionVerb / doAuxiliary nounPhrase possessionVerb nounPhrase
-negativeAttributeQueryTemplate / negativeClassificationQueryTemplate
-    copula nounPhrase negationWord adjective / nounPhrase
-locativeTemplate / locativeQueryTemplate (asksQuestion)
-    nounPhrase copula preposition nounPhrase / copula nounPhrase preposition nounPhrase
-whereQueryTemplate / whereEventQueryTemplate
-    w:where copula nounPhrase / w:where doAuxiliary nounPhrase actionVerb nounPhrase (located.?)
-locativeAdverbTemplate
-    nounPhrase copula locativeAdverb
-eventLocationTemplate / eventLocationAdverbTemplate
-    nounPhrase actionVerb nounPhrase preposition nounPhrase / ... locativeAdverb
-ongoingActionQueryTemplate / actionQueryTemplate (asksQuestion)
-    copula nounPhrase actionVerb.presentParticiple nounPhrase / doAuxiliary nounPhrase actionVerb nounPhrase
-wildcardActionQueryTemplate
-    w:what doAuxiliary nounPhrase w:does (any action relationship)
-attributeQueryTemplate (asksQuestion) now takes its type from the copula, and
-copulaAttributeTemplate likewise, so both carry the copula's tense.
+    nounPhrase classificationPhrase noun (fixed "is a" / "is an")
+compoundTemplate / timedClauseTemplate / conditionalTemplate
+    clause clauseConjunction clause / clause-or-question timeWord / clause-or-question if clause
+    (a time or a rule's result filled by a question asks: "Was Fido in the yard yesterday?")
+inflectionOfTemplate / isInflectionOfTemplate
+    the inflectionName of noun is noun / noun is the inflectionName of noun (plural, singular)
+copulaQuestion / auxiliaryQuestion / subjectQuestion / frontedQuestion (asksQuestion)
+    copula nounPhrase copulaComplement / auxiliary nounPhrase predicate /
+    who-or-what predicate / questionComplement copula nounPhrase ("Where is Fido?")
+objectQuestion / whereMotionQuestion / whereEventQuestion
+    what auxiliary nounPhrase gappedPredicate / where auxiliary nounPhrase gappedMotion /
+    where auxiliary nounPhrase eventPredicate (located.?)
+The question frames take their relationship type from their predicate, with what their own
+words lend (a tense, a modal, "not").

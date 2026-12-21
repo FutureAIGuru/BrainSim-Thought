@@ -9,7 +9,7 @@ namespace UKS.Tests;
 /// <summary>
 /// ModuleInflect with its default knowledge, including WordNetWords.txt (common WordNet words). An
 /// experiment more than a test: it prints what each spelling is read as, and how long loading and
-/// analyzing take. Slow (the load takes a minute or more).
+/// analyzing take. Slow (the load takes a minute or more), so it runs only with INFLECT_WORDNET=1.
 /// </summary>
 public class ModuleInflectWordNetExperiment
 {
@@ -19,6 +19,7 @@ public class ModuleInflectWordNetExperiment
     [Fact]
     public void WhatTheWordNetVocabularyMakesOfSomeForms()
     {
+        if (Environment.GetEnvironmentVariable("INFLECT_WORDNET") != "1") return;
         var store = new UKS();
         store.CreateInitialStructure();
         var module = new ModuleInflect { theUKS = store };

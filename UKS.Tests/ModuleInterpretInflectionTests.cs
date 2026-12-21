@@ -109,16 +109,17 @@ public class ModuleInterpretInflectionTests
         Assert.Equal("I don't understand. Can you say it another way?", module.Answer);
     }
 
-    // The classification templates say is-a whatever their copula is; the copula lends its tense
-    // (lendsInflection) to the relationship it doesn't supply, so the past isn't lost.
+    // The copula lends its tense (lendsInflection) to the relationship it doesn't supply, so the past isn't
+    // lost; but not to class membership, which is said in the present (is-a isTimeless): "Fido was a dog"
+    // can't say what Fido is, so it is not read.
     [Fact]
     public void TheCopulaLendsItsTenseToARelationshipItDoesNotSupply()
     {
         var (store, module) = FreshInterpreter();
 
         module.Input("Fido was a dog.");
-        Assert.Equal("OK.", module.Answer);
-        Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("was.is-a"), store.Labeled("dog")));
+        Assert.Equal("I don't understand. Can you say it another way?", module.Answer);
+        Assert.Null(store.Labeled("was.is-a"));
 
         module.Input("Fido was in the yard.");
         Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("was.located"), store.Labeled("yard")));

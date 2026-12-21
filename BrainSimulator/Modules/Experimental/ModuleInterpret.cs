@@ -242,7 +242,7 @@ public sealed partial class ModuleInterpret : ModuleBase
                 failure = FailureMaterialOf(sentenceThought);
                 pendingSentence = sentence;  // the next input may explain it (Teaching)
                 Answer = NotUnderstood;
-                return report + NotUnderstoodReport;
+                return report + NotUnderstoodReport + WhyNotReport(sentenceThought);
             }
 
             // 4. Action on the winner's own meanings; its parts reach the UKS only through them (the
@@ -1066,6 +1066,14 @@ public sealed partial class ModuleInterpret : ModuleBase
             {
                 from = Told(from);
                 to = Told(to);
+                // "The singular of mice is mouse" ([w:mice->hasSingular.!->w:mouse]): the inverse turned around, so the
+                // base word is the source and the form the target, as BecomeForm expects.
+                if (theUKS.GetPlainLinkType(type)?.GetTargetOfFirstLinkOfType("inverseOf") is Thought inverse &&
+                    theUKS.GetOrAddThought(inverse.Label + ".!") is Thought inverseType)
+                {
+                    (from, to) = (to, from);
+                    type = inverseType;
+                }
             }
             Link executed = ReferenceEquals(from, action.From) && ReferenceEquals(to, action.To) && ReferenceEquals(type, action.LinkType)
                 ? action : new Link(from, type, to);

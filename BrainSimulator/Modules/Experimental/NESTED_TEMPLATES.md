@@ -1,6 +1,15 @@
 # Nested templates: phrases, predicates, clauses, frames (design, 2026-12-19)
 
-Status: steps (a) (statements of the copula family), (b) (question frames) and (c) (cleanup) built 2026-12-19/20.
+Status (tracker; the aim is ~60 whole-sentence templates down to a reasonable number):
+- [x] (a) copula statements, (b) question frames, (c) cleanup: built 2026-12-19/20 (22 templates replaced by 14).
+- [x] (d) verb predicates and frames for reading: built 2026-12-21 (16 question templates deleted, 7 statement templates
+  saysOnly; 9 new templates and phrases).
+- [x] (e) generation through nested templates: built 2026-12-21 (14 saysOnly templates and verbPhrase1 deleted).
+- [x] (f) small merges: built 2026-12-21 (and/but; a time and a rule's result take a statement or a question; words
+  about words by the inflection's name). If first/last and time first/last stay two templates each (a pattern is one
+  word order).
+Templates with words: 84 before (d), 79 after (14 of them saysOnly, 65 read; 77 were read before), 65 after (e), 60
+after (f), all read and said by the same templates.
 
 ## Why
 
@@ -210,3 +219,76 @@ binding backward).
 - Tests: headless all pass but the known multi-thread failure, WPF 497 + 1 skipped.
 - Next family: actions (transitive predicate, the gapped one for "What does Fido chase?", with a place), which
   should need only predicates, since the clause and the frames are shared.
+
+## Step (d), built 2026-12-21
+
+- Predicates (`predicate`), each meaning a relationship with its subject open: `actionPredicate` (verb + object; an action
+  is an `eventPredicate`, the only kind a place can be added to), `possessionPredicate`, `quantityPredicate` (has + number +
+  noun: has.4), `motionPredicate` (motion verb + place adverb or destination). `placedPredicate` and `placedAdverbPredicate`
+  add a place to an event predicate (`??.eventPredicate.eventRole`: the predicate's relationship is the place relationship's
+  source, its own subject still open for the clause).
+- Gapped verbs (`gappedPredicate`, not a predicate, so no statement takes one): `gappedPredicate1` (any `mainVerb`: a new
+  BasicWords class above actionVerb, possessionVerb, motionVerb) and `gappedMotion1` (a motion verb), their complement open.
+- Frames: `auxiliaryQuestion` now takes any auxiliary ("Does/Did/Can Fido chase the cat?", "Is Fido chasing the ball?",
+  "Has Fido gone to the yard?"); `objectQuestion` (who/what + auxiliary + subject + gapped verb: "What does Fido chase?",
+  "What is Fido chasing?", "What does Fido have?"); `whereMotionQuestion` ("Where did Fido go?", "Where is Rover going?":
+  only a motion verb's complement is a place, so "Where does Fido sleep?" stays unread for teaching); `whereEventQuestion`
+  ("Where does Fido play fetch?", "Where did Fido chase the cat?"; `lendsToEvent`: "did" says when the chase was, not when
+  it was there). Question words who/what/where are `valueQuestionWord`s (`asksForValue` moved there); where is a
+  `placeQuestionWord`.
+- Deleted (and from saved networks, Knowledge.cs): ongoingActionQuery, actionQuery, whereEventQuery, whereMotionQuery,
+  wherePerfectMotionQuery, motionQuery, perfectMotionQuery, wildcardPossessionQuery, possessionQuery, subjectActionQuery,
+  subjectPossessionQuery, subjectMotionQuery, objectActionQuery, objectOngoingActionQuery, whereOngoingMotionQuery,
+  whereOngoingEventQuery. Kept: `wildcardActionQueryTemplate` ("What do dogs do?": do is no main verb) and
+  `howManyPossessionQueryTemplate`. saysOnly until (e): sentenceTemplate, actionTemplate, possessionTemplate,
+  eventLocationTemplate, eventLocationAdverbTemplate, motionTemplate, quantityPossession.
+- Tests: headless 826/827 (the known multi-thread failure); `ModuleInterpretRoleTests` looks for the subject in
+  clauseTemplate and the complement in actionPredicate. The WPF expectations in `Tests/ModuleInterpretTests.cs` were updated
+  to the new readers (clauseTemplate, template counts 9 and 8) from headless output; the WPF suite was not run.
+- Seen, not changed: "Has Fido gone to the yard?" answers "Fido has went the yard." (generation of a perfect with a
+  destination); "Fido went outside" doesn't make Fido located outside.
+
+## Step (e), built 2026-12-21
+
+Generation runs the nested templates backward, as reading runs them forward. `Generate` tries each sentence template
+(not a question); `SaySentence` binds its meaning to the fact. A meaning that is one of its own elements ("clauseTemplate
+means its predicate") gives the fact to that element, and an element whose class `meansRelationship` (predicate,
+copula complement, event predicate) is said by a template of its class (`NestedWays`) whose meaning binds to the fact,
+with its open roles as variables (`RecognitionAgents.BindMeaning(..., isOpen)`: in `[subjectRole->is.!->brown]`
+subjectRole binds to fido). What an open role bound goes back up to the outer element carrying the role (`SayTemplate`),
+so the clause's subject phrase says "Fido"; a role still open at the sentence is no sentence. Depth is any: clause →
+copulaPredicate → negatedComplement → attributeComplement says "Fido is not brown"; clause → placedPredicate →
+actionPredicate says "Fido plays fetch outside", the subject found two levels down.
+
+Also:
+- A predicate's element, like a sentence template's, may be said by a word phrase in the last pass ("is going",
+  "can chase").
+- A template with an element every word of whose class modifies the relationship ("should" in modalPredicate, "not"
+  in negatedComplement: `SaysOnlyAModifier`) is tried only in that pass, where the fact's modifiers are checked
+  (before, "A dog can has 4 legs").
+- The verb after an auxiliary is its plain form or a participle (`IsPlainOrParticiple` in `AgreesInNumber`): "should
+  be", not "should is" or "should are".
+- Deleted (Templates.txt, and from saved networks in Knowledge.cs): copulaClassificationTemplate,
+  copulaAttributeTemplate, locativeTemplate, locativeAdverbTemplate, negativeAttributeTemplate,
+  negativeClassificationTemplate, modalCopula, sentenceTemplate, verbPhrase1 (and its class verbPhrase), actionTemplate,
+  possessionTemplate, eventLocationTemplate, eventLocationAdverbTemplate, motionTemplate, quantityPossession.
+  clauseTemplate is no longer readsOnly. readsOnly/saysOnly remain as properties no template uses.
+- Answers are the same as before (the check run, old templates kept but unused, differed only in "should be"/"can be",
+  fixed); the report now names clauseTemplate as the template that said them.
+- French keeps its flat templates (TemplatesFR.txt).
+
+## Step (f), built 2026-12-21
+
+- "and"/"but": one `compoundTemplate`, `^??.clause ??.clauseConjunction ??.clause`; the conjunction means the relationship
+  (BasicWords: w:and and w:but mean conjoinedWith.!; or, nor, yet, then are not clauseConjunctions). `butTemplate` deleted.
+- A statement's clause or a question's (`clauseOrQuestion`, parent of `clause` and `questionClause`): a time
+  (`timedClauseTemplate`) and a rule's result (`conditionalTemplate`) take either, and a meaning whose source is a question is
+  a question (GetMeanings, beside asksQuestion: atTime.?, conditionalOn.?, which `assumingAction` acts on).
+  `timedQueryTemplate` and `hypotheticalQueryTemplate` deleted. Generation says a statement in a clauseOrQuestion's place.
+- Words about words: the inflection's name says the relationship (`inflectionName`: w:plural means hasPlural.!, w:singular
+  hasSingular.!, under hasInflection and the inverse of hasPlural, never stored: Execute turns it around), so
+  `inflectionOfTemplate` and `isInflectionOfTemplate` replace the four plural/singular templates; what a relationship
+  expects (use vs. mention) is now read from the type bound, not only a type written in the pattern (BindPattern).
+  "The past of eat is ate" needs only a w:past naming hasPastTense.
+- Not merged: "A if B" / "If B, A" and "... yesterday" / "Yesterday, ...": a pattern is one word order, and a phrase for
+  "if B" would add a template, not remove one.

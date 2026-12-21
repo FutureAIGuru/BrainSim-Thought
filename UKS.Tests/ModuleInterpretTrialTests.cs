@@ -479,7 +479,7 @@ public class ModuleInterpretTrialTests
     [InlineData("Is Fido black?", "I don't know.")]
     [InlineData("Was Fido brown?", "I don't know.")]
     [InlineData("Is Fido chasing the cat?", "Fido is chasing the cat.")]
-    [InlineData("Fido was a dog.", "OK.")]
+    [InlineData("Fido was a dog.", "I don't understand. Can you say it another way?")]
     public void Section9_QuestionsAskWhatTheirWordsSupply(string question, params string[] expected)
     {
         var (_, module) = FreshInterpreter();

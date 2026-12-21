@@ -15,10 +15,10 @@ namespace UKS.Tests;
 /// <summary>
 /// Corpus diagnostic (not training): reads a file of sentences, one per line, through ModuleInterpret.Input and
 /// reports what share is read, the words most often not known, the shapes of the sentences nothing reads, and a
-/// sample of what was stored, so real text ranks what to add next. Runs only with INTERPRET_CORPUS set to the
-/// file. INTERPRET_CORPUS_MODE: fresh (an interpreter per sentence: coverage), continuous (one interpreter for
+/// sample of what was stored, so real text ranks what to add next. Runs only with INTERPRET_CORPUS set: to 1 for
+/// Corpus/TinyStories300.txt (300 sentences of TinyStories, which is public domain), else to a file. INTERPRET_CORPUS_MODE: fresh (an interpreter per sentence: coverage), continuous (one interpreter for
 /// the whole file: what it learns carries over), or both (default). INTERPRET_CORPUS_VOCABULARY: extra
-/// vocabulary files (';'-separated), imported after BasicWords. INTERPRET_CORPUS_DETAILS: a file for every
+/// vocabulary files (';'-separated), imported after BasicWords; "kernel" is UKSContent/KernelWords.txt. INTERPRET_CORPUS_DETAILS: a file for every
 /// sentence's reading; INTERPRET_CORPUS_PROGRESS: a file each sentence is appended to before it is read (to
 /// find one that hangs). Corpus/prepare_corpus.py makes a sentence file from TinyStories, Corpus/kernel_words.py
 /// a kernel word list for make_wordnet_words.py --words. A "Did you mean" question is answered no (corpus words are spelled right); a request
@@ -48,8 +48,10 @@ public class InterpretCorpusExperiment
         string? path = Environment.GetEnvironmentVariable("INTERPRET_CORPUS");
         if (string.IsNullOrEmpty(path)) return;
         string mode = Environment.GetEnvironmentVariable("INTERPRET_CORPUS_MODE") ?? "both";
+        if (path == "1") path = Path.Combine(RepositoryRoot(), "UKS.Tests", "Corpus", "TinyStories300.txt");
         string[] vocabulary = (Environment.GetEnvironmentVariable("INTERPRET_CORPUS_VOCABULARY") ?? "")
-            .Split(';', StringSplitOptions.RemoveEmptyEntries);
+            .Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(file => file == "kernel" ? Path.Combine(RepositoryRoot(), "BrainSimulator", "UKSContent", "KernelWords.txt") : file).ToArray();
         List<string> sentences = File.ReadAllLines(path).Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
 
         ModuleInterpret.ExtraVocabularyFiles.Clear();
@@ -73,6 +75,13 @@ public class InterpretCorpusExperiment
                 File.WriteAllText(detailsPath, report + "\n\n" + details);
         }
         finally { ModuleInterpret.ExtraVocabularyFiles.Clear(); }
+    }
+
+    private static string RepositoryRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "BrainSim Thought.sln"))) return directory.FullName;
+        throw new DirectoryNotFoundException("BrainSim Thought.sln not found above " + AppContext.BaseDirectory);
     }
 
     private static (UKS store, ModuleInterpret module) Fresh()

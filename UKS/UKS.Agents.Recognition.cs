@@ -683,6 +683,60 @@ public static class RecognitionAgents
             ? WalksFrom(template, pattern, start, bound, usable, data, rules ?? new WalkRules()) : [];
     }
 
+    /// <summary>
+    /// How far a walk of a template got, for saying why it didn't match: its steps, the pattern element nothing
+    /// filled (null if the pattern was walked to its end) and the input element it stopped at (null if the input
+    /// ran out).
+    /// </summary>
+    public sealed record PartialWalk(IReadOnlyList<WalkStep> Steps, SeqElement? StoppedAt, SeqElement? Input);
+
+    /// <summary>
+    /// The walk of a template from an input element that reads furthest into the input (then gets furthest into
+    /// the pattern), whether or not the template matches: a diagnostic, never used to read. Each (pattern element,
+    /// input element) is tried once.
+    /// </summary>
+    public static PartialWalk FurthestWalk(this UKS store, Thought stage, Thought template, SeqElement start, WalkRules? rules = null)
+    {
+        ArgumentNullException.ThrowIfNull(stage);
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentNullException.ThrowIfNull(start);
+        Stage data = Read(stage);
+        if (template.GetTargetOfFirstLinkOfType(data.PatternLink) is not SeqElement pattern) return new PartialWalk([], null, start);
+        return FurthestFrom(template, pattern, start, data, rules ?? new WalkRules(), new Dictionary<(SeqElement, SeqElement?), PartialWalk>());
+    }
+
+    private static PartialWalk FurthestFrom(Thought template, SeqElement position, SeqElement? input, Stage stage, WalkRules rules,
+        Dictionary<(SeqElement, SeqElement?), PartialWalk> tried)
+    {
+        if (tried.TryGetValue((position, input), out PartialWalk? known)) return known;
+        var best = new PartialWalk([], position, input);
+        tried[(position, input)] = best;  // a walk never returns to where it is (no cycles)
+        if (input is not null)
+            foreach (WalkStep step in StepsAt(template, position, input, null, null, stage, rules))
+            {
+                PartialWalk candidate;
+                if (position.NXT is SeqElement next)
+                {
+                    PartialWalk rest = FurthestFrom(template, next, step.Last.NXT, stage, rules, tried);
+                    candidate = rest with { Steps = [step, .. rest.Steps] };
+                }
+                else candidate = new PartialWalk([step], null, step.Last.NXT);
+                if (IsFurther(candidate, best)) best = candidate;
+            }
+        tried[(position, input)] = best;
+        return best;
+    }
+
+    // Whether one partial walk read further into the input than another, or as far and further into the pattern.
+    private static bool IsFurther(PartialWalk one, PartialWalk other)
+    {
+        if (one.Steps.Count == 0) return false;
+        if (other.Steps.Count == 0) return true;
+        SeqElement oneLast = one.Steps[^1].Last, otherLast = other.Steps[^1].Last;
+        if (!ReferenceEquals(oneLast, otherLast)) return Follows(oneLast, otherLast);
+        return other.StoppedAt is not null && (one.StoppedAt is null || Follows(one.StoppedAt, other.StoppedAt));
+    }
+
     private static IEnumerable<List<WalkStep>> WalksFrom(Thought template, SeqElement position, SeqElement? input, SeqElement? bound,
         Func<Thought, bool>? usable, Stage stage, WalkRules rules)
     {
@@ -1168,27 +1222,45 @@ public static class RecognitionAgents
         return BindMeaning(store, Read(stage), template, meaning, fact);
     }
 
-    private static Dictionary<Thought, Thought>? BindMeaning(UKS store, Stage stage, Thought template, Thought meaning, Thought fact)
+    /// <summary>
+    /// BindMeaning, with operands that are not the template's elements bound too where isOpen says so: a meaning
+    /// whose subject is left open for the template it is in ([subjectRole->is.!->brown] binds subjectRole to fido),
+    /// so a nested template can be said in reverse. The open operands' bindings are in the result with the elements'.
+    /// </summary>
+    public static Dictionary<Thought, Thought>? BindMeaning(this UKS store, Thought stage, Thought template, Thought meaning, Thought fact,
+        Func<Thought, bool> isOpen)
+    {
+        ArgumentNullException.ThrowIfNull(stage);
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentNullException.ThrowIfNull(meaning);
+        ArgumentNullException.ThrowIfNull(fact);
+        ArgumentNullException.ThrowIfNull(isOpen);
+        return BindMeaning(store, Read(stage), template, meaning, fact, isOpen);
+    }
+
+    private static Dictionary<Thought, Thought>? BindMeaning(UKS store, Stage stage, Thought template, Thought meaning, Thought fact,
+        Func<Thought, bool>? isOpen = null)
     {
         if (template.GetTargetOfFirstLinkOfType(stage.PatternLink) is not SeqElement pattern) return null;
         var elements = new HashSet<Thought>(Values(store, pattern), ReferenceEqualityComparer.Instance);
         var bindings = new Dictionary<Thought, Thought>(ReferenceEqualityComparer.Instance);
-        return Unify(store, meaning, fact, elements, bindings, isType: false) ? bindings : null;
+        return Unify(store, meaning, fact, elements, bindings, isType: false, isOpen) ? bindings : null;
     }
 
-    private static bool Unify(UKS store, Thought? operand, Thought? value, HashSet<Thought> elements, Dictionary<Thought, Thought> bindings, bool isType)
+    private static bool Unify(UKS store, Thought? operand, Thought? value, HashSet<Thought> elements, Dictionary<Thought, Thought> bindings, bool isType,
+        Func<Thought, bool>? isOpen = null)
     {
         if (operand is null || value is null) return operand is null && value is null;
-        if (elements.Contains(operand))
+        if (elements.Contains(operand) || isOpen?.Invoke(operand) == true)
         {
             if (bindings.TryGetValue(operand, out Thought? bound)) return ReferenceEquals(bound, value);
             bindings[operand] = value;
             return true;
         }
         if (operand is Link relationship && value is Link fact)
-            return Unify(store, relationship.From, fact.From, elements, bindings, isType: false) &&
-                Unify(store, relationship.LinkType, fact.LinkType, elements, bindings, isType: true) &&
-                Unify(store, relationship.To, fact.To, elements, bindings, isType: false);
+            return Unify(store, relationship.From, fact.From, elements, bindings, isType: false, isOpen) &&
+                Unify(store, relationship.LinkType, fact.LinkType, elements, bindings, isType: true, isOpen) &&
+                Unify(store, relationship.To, fact.To, elements, bindings, isType: false, isOpen);
         if (ReferenceEquals(operand, value)) return true;
         return isType && operand.HasProperty("setRelationship") && ReferenceEquals(store.GetPlainLinkType(operand), value);
     }

@@ -27,6 +27,8 @@ public sealed partial class ModuleInterpret
 
     // While set, a singular common noun may stand without a determiner (an edit: "Fido is in yard").
     private bool relaxDeterminers;
+    // The nouns a reading let stand without a determiner while the rule was relaxed (Accepts).
+    private readonly HashSet<Thought> stoodBare = new(ReferenceEqualityComparer.Instance);
 
     // The most words a sentence may have to be read approximately (each edit is a reading of its own).
     private const int MaxApproximateWords = 10;
@@ -61,7 +63,8 @@ public sealed partial class ModuleInterpret
     /// a word that may be left out put in ("Cat black": the copula, "to"), or a singular noun let stand without
     /// a determiner ("Fido is in yard"). At most two edits; edits learned before are tried first. Each edited
     /// sentence is read in a transaction of its own (undone unless it is understood), and the first that is
-    /// understood, as a question exactly if the sentence ends with "?", and guessing no new word's class, is taken,
+    /// understood, as a question exactly if the sentence ends with "?" (either, with no closing punctuation: "what is
+    /// yogurt"), and guessing no new word's class, is taken,
     /// with a note saying how it was read.
     /// The system guesses rather than asks: wrong guesses fade (LearnEdits, ForgetLearnedEdits).
     /// </summary>
@@ -82,6 +85,7 @@ public sealed partial class ModuleInterpret
             string read = "";
             bool variantKept = false, accepted = false;
             relaxDeterminers = variant.Relaxed;
+            stoodBare.Clear();
             try
             {
                 theUKS.TryChange(text, () =>
@@ -90,9 +94,11 @@ public sealed partial class ModuleInterpret
                     try { read = InterpretOnce(text, rememberUnknownWords, out variantKept); }
                     finally { guessPlurals = false; }
                     // An edit is one uncertainty; an edited reading that also guesses a new word's class
-                    // ("Fido is runs in the yard": runs a noun) is two, and is not taken.
+                    // ("Fido is runs in the yard": runs a noun), or whose meaning contradicts what its
+                    // relationship expects ("Fido was to a dog": located at a dog, not a location), is two.
                     accepted = lastOutcome == ReadOutcome.Understood && guessedWords.Count == 0 &&
-                        lastWasQuery == (mark == "?");
+                        (mark == "" || lastWasQuery == (mark == "?")) &&
+                        (lastWinner is null || !ContradictsExpectations(lastWinner));
                     if (accepted && variantKept && lastSentenceRead is Thought record) RecordEdits(record, variant);
                     return accepted && variantKept;
                 });
@@ -108,9 +114,12 @@ public sealed partial class ModuleInterpret
             pendingSentence = null;
             pendingCorrection = savedCorrection;
             LearnEdits(variant);
+            List<Thought> bare = variant.Relaxed ? LearnBareNouns(text, rememberUnknownWords) : [];
             Answer += " " + Reply("approximateReadingState", ("sentencePart", char.ToUpperInvariant(variant.Text[0]) + variant.Text[1..]));
             report = $"Read approximately (no template reads it as written): {string.Join("; ", variant.Edits.Select(Describe))}" +
-                $"\nRead as: {variant.Text}\n\n" + read;
+                $"\nRead as: {variant.Text}\n" +
+                (bare.Count > 0 ? $"Learned to stand without a determiner (now a massNoun): {string.Join(", ", bare.Select(word => word.Label))}\n" : "") +
+                "\n" + read;
             return true;
         }
         Answer = savedAnswer;
@@ -198,6 +207,36 @@ public sealed partial class ModuleInterpret
             if (token.TrimEnd('"', '\'', ')', ']', '}').EndsWith(',')) tokens.Add(",");
         }
         return tokens;
+    }
+
+    /// <summary>
+    /// A singular common noun the understood reading let stand without a determiner ("What is yogurt?") is a noun that
+    /// stands bare: a fact about the word, not a sentence shape, so the noun becomes a massNoun as well (a count noun
+    /// too, "a yogurt", stays one: a word of both classes may stand either way, MayStandBare) and the next sentence
+    /// reads it as written. Which noun is settled by reading: of the nouns any reading let stand bare, each that alone
+    /// lets the sentence be read as written ("Milk is white": milk, not white, which a losing reading took for a noun);
+    /// if none does alone, all of them. Kept outside the undo history, like the sentence's record: it is learned from
+    /// how the sentence was said, statement or question, whatever comes of what it says.
+    /// </summary>
+    private List<Thought> LearnBareNouns(string text, bool rememberUnknownWords)
+    {
+        if (theUKS.Labeled("massNoun") is not Thought massNoun) return [];
+        List<Thought> candidates = stoodBare.Where(noun => !noun.HasProperty("standsBare")).ToList();
+        bool ReadsWith(IEnumerable<Thought> nouns)
+        {
+            bool reads = false;
+            theUKS.TryChange("(trying a noun standing bare)", () =>
+            {
+                foreach (Thought noun in nouns) noun.AddParent(massNoun);
+                reads = Read(text, rememberUnknownWords) is not null;
+                return false;
+            });
+            return reads;
+        }
+        List<Thought> learned = candidates.Where(noun => ReadsWith([noun])).ToList();
+        if (learned.Count == 0 && candidates.Count > 1 && ReadsWith(candidates)) learned = candidates;
+        theUKS.ChangeOutsideUndo(() => { foreach (Thought noun in learned) noun.AddParent(massNoun); });
+        return learned;
     }
 
     // A kept sentence read with edits says which (provenance, like readBy and guessedWord).

@@ -1,6 +1,6 @@
 """Builds UKSContent/WordNetWords.txt from WordNet 3.1 (index.*, data.*, *.exc).
 usage: python -I make_wordnet_words.py <wordnet dict dir> <BasicWords.txt> <output> [--all] [--min-zipf N]
-       [--words <list> [--meanings]]
+       [--words <list> [--meanings] [--count-nouns]]
 --words: only the lemmas in a list (one per line, a kernel vocabulary), no wordfreq needed; the classes
 WordNet gives BasicWords' own words are then left out (BasicWords chose them). --meanings: each common noun
 also means a concept of its own spelling, placed under the nearest hypernym of its first (most frequent)
@@ -21,6 +21,9 @@ include_all = '--all' in sys.argv[4:]
 min_zipf = float(sys.argv[sys.argv.index('--min-zipf') + 1]) if '--min-zipf' in sys.argv else 3.0
 word_list = sys.argv[sys.argv.index('--words') + 1] if '--words' in sys.argv else None
 with_meanings = '--meanings' in sys.argv
+# --count-nouns: a common noun is written as a countNoun (WordNet doesn't say which nouns are countable; most are,
+# and ModuleInterpret learns a noun heard without a determiner to be a massNoun too), so answers can say "a food".
+COMMON_NOUN = 'countNoun' if '--count-nouns' in sys.argv else 'commonNoun'
 chosen_words = {line.strip() for line in open(word_list, encoding='utf-8') if line.strip()} if word_list else None
 if not include_all and chosen_words is None:
     from wordfreq import zipf_frequency
@@ -120,7 +123,7 @@ classes = defaultdict(list)
 basic_lines = []   # classes WordNet gives words BasicWords defines (w:dog is also a verb)
 for p in 'nvar':
     for lemma in sorted(lemmas[p]):
-        wclass = CLASS.get(p) or ('commonNoun' if lemma in lowercase_noun else 'properNoun')
+        wclass = CLASS.get(p) or (COMMON_NOUN if lemma in lowercase_noun else 'properNoun')
         if lemma in known:
             spelled_as = labels_spelled[lemma]
             if any(already_has(label, wclass) for label in spelled_as): continue
@@ -184,7 +187,7 @@ if with_meanings:
     for spelling, labels in labels_spelled.items():
         for label in labels:
             if any(has_ancestor(c, 'noun') for c in word_classes[label]): concept_of.setdefault(spelling, spelling)
-    nouns = [lemma for lemma in sorted(classes) if 'commonNoun' in classes[lemma]]
+    nouns = [lemma for lemma in sorted(classes) if COMMON_NOUN in classes[lemma]]
     for lemma in nouns: concept_of[lemma] = lemma
     first_sense, synset_lemmas, hypernyms = {}, {}, {}
     for line in open(f'{dict_dir}/index.noun', encoding='utf-8'):
