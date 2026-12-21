@@ -34,20 +34,25 @@ public sealed partial class ModuleInterpret
         // Stage 2 (RECOGNITION.md): every template walked from every word until nothing new is found; a
         // sentence template reads the whole sentence, or, if nothing does, a clause of it (the stage's
         // passes); a lone unknown word is guessed last.
-        theUKS.Recognize(sentenceStage, first, WalkRulesOf(), lookForClauses);
-        // The words each match covers link to its template, for the phrase facets and the report.
-        for (SeqElement? start = first; start is not null; start = start.NXT)
-            foreach (Thought match in MatchesAt(start).ToList())
-                for (SeqElement? input = start; input is not null; input = input.NXT)
-                {
-                    input.AddLink(matchesTemplate, TemplateOf(match));
-                    if (ReferenceEquals(input, EndOf(match))) break;
-                }
-        Dictionary<SeqElement, Thought> read = ValuesRead(first);
+        Dictionary<SeqElement, Thought> read = [];
+        AsRecord(() =>
+        {
+            theUKS.Recognize(sentenceStage, first, WalkRulesOf(), lookForClauses);
+            // The words each match covers link to its template, for the phrase facets and the report.
+            for (SeqElement? start = first; start is not null; start = start.NXT)
+                foreach (Thought match in MatchesAt(start).ToList())
+                    for (SeqElement? input = start; input is not null; input = input.NXT)
+                    {
+                        input.AddLink(matchesTemplate, TemplateOf(match));
+                        if (ReferenceEquals(input, EndOf(match))) break;
+                    }
+            read = ValuesRead(first);
+        });
+        // A guess about a word is knowledge, undone with the reading; what was read is the input's record.
         if (classifyUnknownWords) ClassifyUnknownWords(first);
-        ResolveReadings(first, read);
+        AsRecord(() => ResolveReadings(first, read));
         if (classifyUnknownWords) RefineNounClasses(first);
-        PhraseFacets(first);
+        AsRecord(() => PhraseFacets(first));
 
         for (SeqElement? element = first; element is not null; element = element.NXT)
             foreach (Link link in element.LinksTo)
@@ -436,18 +441,36 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private bool Guesses(Thought match) => GuessedWords(match).Count > 0;
 
-    // The sentence words a reading guesses the class of (Guesses).
+    // The sentence words a reading guesses the class of (Guesses). Two readings of the same words can each
+    // read the other inside them (a phrase standing for a word of its head's class): a reading already being
+    // asked about guesses nothing more inside itself, which ends the circle.
     private HashSet<SeqElement> GuessedWords(Thought match)
     {
+        // Remembered until a match is added anywhere (matches are only added, so their number tells).
+        int matches = theUKS.Labeled("templateMatches")?.Children.Count ?? 0;
+        if (matches != guessesKnownAt) { guessesKnown.Clear(); guessesKnownAt = matches; }
+        if (guessesKnown.TryGetValue(match, out HashSet<SeqElement>? known)) return known;
         var guessed = new HashSet<SeqElement>();
-        if (MatchStart(match) is not SeqElement start) return guessed;
-        List<Step>? walk = Walks(TemplateOf(match), start, EndOf(match), child => !ReferenceEquals(child, match))
-            .FirstOrDefault(steps => ReferenceEquals(steps[^1].Last, EndOf(match)));
-        foreach (Step step in walk ?? [])
-            if (step.Child is not null) guessed.UnionWith(GuessedWords(step.Child));
-            else if (ValueFor(step).HasAncestor(unknownWordType) && step.Element.VLU.HasProperty(isWildcard)) guessed.Add(step.First);
+        if (MatchStart(match) is not SeqElement start || !askingGuesses.Add(match)) return guessed;
+        try
+        {
+            List<Step>? walk = Walks(TemplateOf(match), start, EndOf(match), child => !ReferenceEquals(child, match) && !askingGuesses.Contains(child))
+                .FirstOrDefault(steps => ReferenceEquals(steps[^1].Last, EndOf(match)));
+            foreach (Step step in walk ?? [])
+                if (step.Child is not null) guessed.UnionWith(GuessedWords(step.Child));
+                else if (ValueFor(step).HasAncestor(unknownWordType) && step.Element.VLU.HasProperty(isWildcard)) guessed.Add(step.First);
+        }
+        finally { askingGuesses.Remove(match); }
+        // A result cut short by the circle is not remembered: asked from outside it, it may be more.
+        if (askingGuesses.Count == 0) guessesKnown[match] = guessed;
         return guessed;
     }
+
+    private readonly Dictionary<Thought, HashSet<SeqElement>> guessesKnown = new(ReferenceEqualityComparer.Instance);
+    private int guessesKnownAt = -1;
+
+    // The readings GuessedWords is asking about now, outermost first.
+    private readonly HashSet<Thought> askingGuesses = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// Whether a reading guesses more than one of its rivals: the rival guesses only some of the words
@@ -560,9 +583,11 @@ public sealed partial class ModuleInterpret
                     continue;
                 }
                 if (LendsInflection(step.First) && AddedMeaning(InflectionOf(step.First)) is Thought tense) lent.Add(tense);
-                // A word whose class lendsMeaning (a number) adds what it means: "has 4 legs" is has.4.
+                // A word whose class lendsMeaning (a number) adds what it means: "has 4 legs" is has.4. Only in a
+                // class's place: a word the template names ("is one of the") is how it says its relationship.
                 Thought value = ValueFor(step);
-                if (value.HasProperty("lendsMeaning") && value.GetTargetOfFirstLinkOfType(means) is Thought meant) lent.Add(meant);
+                if (value.HasProperty("lendsMeaning") && step.Element.VLU.HasProperty(isWildcard) &&
+                    value.GetTargetOfFirstLinkOfType(means) is Thought meant) lent.Add(meant);
                 // The word's own modifier, else that of the class it fills here: "no" modifies as a
                 // negativeDeterminer, not where it is read as an adjective.
                 if ((value.GetTargetOfFirstLinkOfType("modifiesRelationship") ??

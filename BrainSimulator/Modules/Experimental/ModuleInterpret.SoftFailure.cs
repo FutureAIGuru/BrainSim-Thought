@@ -11,8 +11,9 @@ namespace BrainSimulator.Modules;
 
 // Soft failure (SOFT_FAILURE.md): a sentence no template reads is read again with small edits, a word skipped
 // or put in, as a misspelled word is read as a close one; a sentence that still isn't read is kept with what
-// was read of it, so that a shape that repeats can be noticed; guesses (a new verb's relationship, an edit
-// that keeps being needed) are plastic links that strengthen when seen again and fade otherwise.
+// was read of it, so that a shape that repeats can be noticed; a new word in a verb's place is a verb, its
+// forms made by the rules; an edit that keeps being needed is a plastic link that strengthens when needed
+// again and fades otherwise.
 public sealed partial class ModuleInterpret
 {
     private enum ReadOutcome { Other, NotRead, StatedNothing, Understood }
@@ -290,7 +291,7 @@ public sealed partial class ModuleInterpret
     // A fact stated with a relationship learned in this sentence ("Fido pursued the cat": pursued).
     private bool IsNewRelationship(Link link) =>
         theUKS.Labeled("learnedRelationship") is Thought learned && link.LinkType is Thought type &&
-        type.HasAncestor(learned) && theUKS.CreatedInCurrentChange(type);
+        type.HasAncestor(learned) && MadeWhileReading(type);
 
     // The winning reading guessed a new verb and another word's class. A noun right after a word that precedes
     // nouns (an article, a number: "a bone") is no guess: the grammar's data says what it is.
@@ -386,7 +387,7 @@ public sealed partial class ModuleInterpret
         }
     }
 
-    private bool IsNewWord(Thought word) => guessedWords.Contains(word) || word.HasAncestor(unknownWordType) || theUKS.CreatedInCurrentChange(word);
+    private bool IsNewWord(Thought word) => guessedWords.Contains(word) || word.HasAncestor(unknownWordType) || MadeWhileReading(word);
 
     private Kept KeptOf(Thought word) => new(theUKS.CreatedInCurrentChange(word) ? null : word, Spelling(word));
 
@@ -402,19 +403,16 @@ public sealed partial class ModuleInterpret
     }
 
     /// <summary>
-    /// Keeps a sentence nothing read, after its reading is undone and outside the undo history, never to decay
-    /// (as every kept sentence is): a SentenceIn under Sentence with its words (a word heard for the first time
-    /// made again as a word of no class, as a reply's new word is), its chunks (a chunk Thought for each
-    /// phrase class, chunkOf it), and notUnderstood. Then the shapes the kept sentences share are looked for
-    /// (DiscoverPatterns).
+    /// Marks the record of a sentence nothing read (SentenceMemory.cs: it outlived its reading's undo, its new
+    /// words as words of no class) as notUnderstood, with its chunks (a chunk Thought for each phrase class,
+    /// chunkOf it). Then the shapes the sentences nothing read share are looked for (DiscoverPatterns).
     /// </summary>
-    private string RecordFailure(FailureMaterial material)
+    private string RecordFailure(FailureMaterial material, Thought? input)
     {
         theUKS.GetOrAddThought("Sentence", "workingMemory");
-        Thought record = theUKS.GetOrAddThought("SentenceIn*", "Sentence")!;
-        List<Thought> words = material.Words.Select(Restored).ToList();
+        Thought record = input ?? theUKS.GetOrAddThought("SentenceIn*", "Sentence")!;
         List<Thought> chunks = material.Chunks.Select(kept => kept.Known is Thought known && known.HasAncestor(patternRoot) ? ChunkOf(known) : Restored(kept)).ToList();
-        if (words.Count > 0) theUKS.AddSequenceAndLink(record, hasWords, words, allowCompression: false);
+        if (input is null && material.Words.Select(Restored).ToList() is { Count: > 0 } words) theUKS.AddSequenceAndLink(record, hasWords, words, allowCompression: false);
         if (chunks.Count > 0) theUKS.AddSequenceAndLink(record, "hasChunks", chunks, allowCompression: false);
         record.AddProperty(theUKS.GetOrAddThought("notUnderstood", "Property")!);
         return $"\n\nKept for learning\n{record.Label}: {string.Join(" ", chunks.Select(chunk => chunk.Label))}" + DiscoverPatterns(record);

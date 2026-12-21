@@ -295,6 +295,10 @@
 [conjoinedAdjective->means->??.adjective.headRole]
 [conjoinedAdjective->means->??.adjective.secondConjunctRole]
 [conjoinedAdjective->hasProperty->distributes]
+# "very happy", "so big": a degree adverb before an adjective; the degree isn't kept yet.
+[intensifiedAdjective->is-a->wordPhrase]
+[intensifiedAdjective->hasWords->^??.degreeAdverb ??.adjective.headRole]
+[intensifiedAdjective->means->??.adjective.headRole]
 [stackedAdjectives->is-a->wordPhrase]
 [stackedAdjectives->hasWords->^??.adjective.headRole ??.adjective.secondConjunctRole]
 [stackedAdjectives->means->??.adjective.headRole]
@@ -345,12 +349,20 @@
 [compoundTemplate->is-a->template]
 [compoundTemplate->hasWords->^??.clause.firstClauseRole w:and ??.clause.secondClauseRole]
 [compoundTemplate->means->[??.clause.firstClauseRole->conjoinedWith.!->??.clause.secondClauseRole]]
+# "Fido is small but Fido is strong": as "and" (the contrast isn't kept yet).
+[butTemplate->is-a->template]
+[butTemplate->hasWords->^??.clause.firstClauseRole w:but ??.clause.secondClauseRole]
+[butTemplate->means->[??.clause.firstClauseRole->conjoinedWith.!->??.clause.secondClauseRole]]
 # "Fido was in the yard yesterday": a statement placed at a time, [statement->atTime.!->yesterday].
 # The statement is stated too (a nested write). The time word joinsClauses, so the clause ends before it.
 [timedStatementRole->is-a->templateRole]
 [timedClauseTemplate->is-a->template]
 [timedClauseTemplate->hasWords->^??.clause.timedStatementRole ??.timeWord]
 [timedClauseTemplate->means->[??.clause.timedStatementRole->atTime.!->??.timeWord]]
+# "One day, Roxy found a hill." / "Once upon a time, Fido was a puppy.": the time first, then a comma.
+[timeFirstTemplate->is-a->template]
+[timeFirstTemplate->hasWords->^??.timeWord w:comma ??.clause.timedStatementRole]
+[timeFirstTemplate->means->[??.clause.timedStatementRole->atTime.!->??.timeWord]]
 # "When was Fido in the yard?" asks the time of what the question after "when" finds (when joins
 # clauses, BasicWords): [question->atTime.?->??]. "Where was Fido yesterday?" / "Was Fido in the yard
 # yesterday?" ask a question placed at a time: what it finds that is at that time. Execute asks the
@@ -490,6 +502,7 @@
 [negativeAttributeTemplate->is-a->clause]
 [negativeClassificationTemplate->is-a->clause]
 [compoundTemplate->is-a->clause]
+[butTemplate->is-a->clause]
 [timedClauseTemplate->is-a->clause]
 [quantityPossession->is-a->clause]
 [namingTemplate->is-a->clause]

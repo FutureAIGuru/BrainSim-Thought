@@ -58,6 +58,10 @@ public sealed partial class ModuleInterpret
         string ending = unexplained.TrimEnd();
         bool asksQuestion = ending.EndsWith('?') || !ending.EndsWith('.') && !ending.EndsWith('!') &&
             (asRelationships ? explanation.Contains(".?") : explanation.TrimEnd().EndsWith('?'));
+        // Neither punctuated ("where are the horses now", then "where are the horses"): what the explanation
+        // means decides, a question if it asks.
+        bool punctuated(string text) => text.TrimEnd().EndsWith('?') || text.TrimEnd().EndsWith('.') || text.TrimEnd().EndsWith('!');
+        bool undecided = !asRelationships && !punctuated(unexplained) && !punctuated(explanation);
         try
         {
             // The explanation: one or more statements, each understood, or typed as relationships.
@@ -78,6 +82,11 @@ public sealed partial class ModuleInterpret
                 if (Read(part, rememberUnknownWords) is not Thought covering) return false;
                 List<Link> said = covering.LinksTo.Where(link => link.LinkType == means)
                     .Select(link => link.To).OfType<Link>().ToList();
+                if (undecided && said.Count > 0)
+                {
+                    asksQuestion = said.All(IsQuery);
+                    undecided = false;
+                }
                 if (said.Count == 0 || said.Any(statement => IsQuery(statement) != asksQuestion)) return false;
                 statements.AddRange(said);
             }

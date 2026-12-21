@@ -1,1 +1,3 @@
 #nullable enable
+UKS.UKS.AddUnsharedSequence(string! label, System.Collections.Generic.IReadOnlyList<UKS.Thought!>? targets) -> UKS.SeqElement?
+UKS.UKS.ChangeOutsideUndo(System.Action! change) -> void

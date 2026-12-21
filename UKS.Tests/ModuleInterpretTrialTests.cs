@@ -339,26 +339,33 @@ public class ModuleInterpretTrialTests
         Assert.NotNull(Find(store, "[fido->located->yard]"));
         Assert.Null(store.Labeled("fido").GetTargetOfFirstLinkOfType("events"));
 
-        // The learned words go with the statement that taught them.
+        // What the statement taught about its words goes with it: they stay only as words heard (the
+        // sentence's record, SentenceMemory.cs), of no class.
         Assert.Equal("Undone: Rover is a big dog.", module.UndoLastInput());
-        Assert.Null(store.Labeled("w:rover"));
-        Assert.Null(store.Labeled("w:big"));
+        Assert.True(store.Labeled("w:rover").HasAncestor("unknownWordType"));
+        Assert.True(store.Labeled("w:big").HasAncestor("unknownWordType"));
         module.UndoLastInput();
         Assert.Equal("Nothing to undo.", module.UndoLastInput());
         Assert.Null(Find(store, "[fido->located->yard]"));
     }
 
     [Fact]
+    // Only the question's record stays (SentenceMemory.cs): the sentence, its sequences and its readings.
     public void AQuestionLeavesTheUKSUnchanged()
     {
         var (store, module) = FreshInterpreter();
-        int labels = store.Labels.Count;
+        var before = store.Labels.Select(entry => entry.Value).ToHashSet();
+        int fidoLinks = store.Labeled("fido").LinksTo.Count;
 
         module.Input("Where is Fido?", rememberUnknownWords: true);
         module.Input("Is Fido brown?", rememberUnknownWords: true);
 
         Assert.Equal("Fido is brown.", module.Answer);
-        Assert.Equal(labels, store.Labels.Count);
+        Assert.Equal(fidoLinks, store.Labeled("fido").LinksTo.Count);
+        var added = store.Labels.Select(entry => entry.Value).Where(thought => !before.Contains(thought)).ToList();
+        Assert.All(added, thought => Assert.True(thought is SeqElement || thought is Link ||
+            thought.HasAncestor("Sentence") || thought.HasAncestor("templateMatches") || thought.HasAncestor("readingOutcome") ||
+            thought.HasAncestor("readingLink") || thought.HasAncestor("LinkType"), thought.Label));
     }
 
     [Fact]

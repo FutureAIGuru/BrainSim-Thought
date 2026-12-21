@@ -111,6 +111,7 @@ public sealed partial class ModuleInterpret : ModuleBase
     public string UndoLastInput()
     {
         string? undone = theUKS.UndoLast();
+        MarkUndone(undone);
         if (undone is not null && undone == lastSentence) lastSentenceKept = false;  // it can be corrected now
         return Answer = undone is not null ? Reply("undoneState", ("sentencePart", undone)) : Reply("nothingToUndoState");
     }
@@ -172,19 +173,32 @@ public sealed partial class ModuleInterpret : ModuleBase
     {
         string report = "";
         bool kept = false;
+        lastWinner = null;
+        madeWhileReading.Clear();
         theUKS.TryChange(sentence, () =>
         {
             guessPlurals = true;
+            recordingInput = true;
             try { report = InterpretOnce(sentence, rememberUnknownWords, out kept); }
-            finally { guessPlurals = false; }
+            finally { guessPlurals = false; recordingInput = false; }
             return kept;
         });
+        // The input's record (SentenceMemory.cs) was written outside the undo history: it stays.
+        Thought? record = lastSentenceRead;
+        (ReadOutcome outcome, bool asked, Thought? winner) = (lastOutcome, lastWasQuery, lastWinner);
         // Soft failure (SoftFailure.cs): a sentence nothing reads is read again with a word skipped or put
         // in; if that fails too, what was read of it is kept as learning material.
         if (lastOutcome == ReadOutcome.NotRead && failure is FailureMaterial failed)
-            report = ReadApproximately(sentence, failed, rememberUnknownWords, out string approximate, ref kept)
-                ? approximate : report + RecordFailure(failed);
+        {
+            if (ReadApproximately(sentence, failed, rememberUnknownWords, out string approximate, ref kept))
+            {
+                report = approximate;
+                if (record is not null && lastSentenceRead is Thought readAs) record.AddLink(theUKS.GetOrAddThought("readApproximatelyAs", "readingLink"), readAs);
+            }
+            else report += RecordFailure(failed, record);
+        }
         else if (lastOutcome == ReadOutcome.Understood) ForgetLearnedEdits(lastWordsRead);
+        if (record is not null) report += Remember(record, sentence, outcome, asked, winner, kept);
         (lastSentence, lastSentenceKept) = (sentence, kept);
         return report;
     }
@@ -199,12 +213,14 @@ public sealed partial class ModuleInterpret : ModuleBase
         try
         {
             // 1. Words: the sentence as a sequence of base words (inflections marked on its elements).
-            Thought? sentenceThought = GetSequenceFromText(sentence, rememberUnknownWords);
+            Thought? sentenceThought = AsRecord(() => GetSequenceFromText(sentence, rememberUnknownWords));
+            GuessFromTheText();
             if (sentenceThought is null) return Answer = Reply("noSentenceState");
+            lastSentenceRead = sentenceThought;  // the input's record, even if a spelling question stops the reading
 
             // 2. Recognition: the templates the words match, and what each match means.
             List<Thought> templates = GetTemplates(sentenceThought);
-            List<Thought> meanings = GetMeanings(sentenceThought);
+            List<Thought> meanings = AsRecord(() => GetMeanings(sentenceThought));
 
             // 3. Competition: readings of the whole sentence compete; only the strongest is acted on.
             List<Thought> readings = CoveringMatches(sentenceThought);
@@ -213,6 +229,7 @@ public sealed partial class ModuleInterpret : ModuleBase
             // on two guesses and isn't taken ("Please close the door": please a noun, close a verb). NewVerbs.
             string twoGuesses = winner is not null && GuessesVerbAndMore(sentenceThought) ? TwoGuessesReport : "";
             if (twoGuesses != "") winner = null;
+            lastWinner = winner;
             if (winner is not null) meanings = meanings.Except(LosingMeanings(readings, winner)).ToList();
             // The answer is said in the language of the reading that won; with none, the one the words are most in.
             currentLanguage = (winner is null ? null : LanguageOf(TemplateOf(winner))) ?? LanguageOfWords(sentenceThought) ?? currentLanguage;
@@ -270,7 +287,6 @@ public sealed partial class ModuleInterpret : ModuleBase
             if (executed.Count == 0 || executed.All(IsNewRelationship)) pendingSentence = sentence;
             Answer = executed.Count == 0 ? Reply("notUnderstoodState") : Reply("understoodState") + (stillLearning ? StillLearningNote : "");
             report += StatementReport(executed);
-            if (keep) ForgetReading(sentenceThought);
             return report;
         }
         catch (UncertainSpellingException question)
@@ -373,6 +389,8 @@ public sealed partial class ModuleInterpret : ModuleBase
     {
         wordsRead.Clear();
         verbStems.Clear();
+        namesHeard.Clear();
+        meaningsHeard.Clear();
         List<string> tokens = Tokens(sentence).ToList();
         HashSet<string> names = CapitalizedWithin(sentence);
         // Stage 1 (RECOGNITION.md): the words are recognized in the input's characters, each word's spelling
@@ -427,15 +445,14 @@ public sealed partial class ModuleInterpret : ModuleBase
                 if (piece.StartsToken && names.Contains(piece.Token) && theUKS.Labeled("properNoun") is Thought properNoun &&
                     word.Parents.All(parent => parent == unknownWordType || parent == noun))
                 {
-                    word.AddParent(properNoun);
-                    word.RemoveParent(unknownWordType!);
-                    word.RemoveParent(noun!);
+                    namesHeard.Add(word);  // a guess about the word, made after the record (MarkNames)
                     readings[i] = readings[i] with { How = readings[i].How + "; capitalized, so a name" };
                 }
                 // Resolve spelling to a named concept at the text boundary. Recognition below works entirely
                 // with Thoughts, including a newly heard word.
+                // (A guess about the word, made after the record: GuessFromTheText.)
                 if (word.GetTargetOfFirstLinkOfType(means) is null)
-                    word.AddLink(means!, theUKS.GetOrAddThought(readings[i].IsNew ? Spelling(word) : spelling));
+                    meaningsHeard.Add((word, readings[i].IsNew ? Spelling(word) : spelling));
             }
             if (readings.Count == 0) { unknown.Add(spelling); continue; }
             wordsRead.Add($"{spelling} → {Described(readings[0])}" + (readings.Count > 1 ? $"; or {string.Join(", ", readings.Skip(1).Select(other =>
@@ -450,12 +467,11 @@ public sealed partial class ModuleInterpret : ModuleBase
 
         theUKS.GetOrAddThought("Sentence", "workingMemory");
         Thought sentenceThought = theUKS.GetOrAddThought("SentenceIn*", "Sentence");
-        SeqElement sequence = theUKS.AddSequenceAndLink(sentenceThought, hasWords, readingsOf.Select(readings => readings[0].Word).ToList(), allowCompression: false);
+        // Each input has a word sequence of its own, never shared with another saying the same words: the
+        // readings of this input hang on it (SentenceMemory.cs).
+        SeqElement sequence = theUKS.AddUnsharedSequence(sentenceThought.Label, readingsOf.Select(readings => readings[0].Word).ToList())!;
+        sentenceThought.AddLink(hasWords!, sequence);
         if (characters is not null) sentenceThought.AddLink(hasCharacters!, characters);
-        // The UKS stores each word sequence once, so an identical sequence is shared with earlier input,
-        // including input with other inflections ("Was Fido black?" and "Is Fido black?" hold the same
-        // base words). Each reading starts afresh: clear what an earlier reading recorded on it.
-        ForgetReading(sequence, keepWords: false);
         // Mark each sentence element with its inflection, walking the elements and the words together.
         SeqElement? element = sequence;
         var elements = new List<SeqElement>();
@@ -478,40 +494,15 @@ public sealed partial class ModuleInterpret : ModuleBase
         foreach (var (index, spelling, line) in unsettled)
             unsettledWords[elements[index]] = (spelling, readingsOf[index], line);
 
+        // Outside the input's own reading there is no record to keep apart: the guesses are made now.
+        if (!recordingInput) GuessFromTheText();
         return sentenceThought;
     }
 
-    /// <summary>
-    /// Removes what reading a sentence recorded on its words (matches, what each word filled, phrase facets) and,
-    /// for a kept sentence, the word and inflection stages' matches on its characters: working data, gone once the
-    /// facts it stated and their provenance are kept (RecordReading). keepWords keeps what each word was read as
-    /// (inflectedAs, alternativeValue), part of the record of the sentence.
-    /// </summary>
-    private void ForgetReading(SeqElement sequence, bool keepWords)
-    {
-        for (SeqElement? shared = sequence; shared is not null; shared = shared.NXT)
-            foreach (Link reading in shared.LinksTo.Where(link => !keepWords && (link.LinkType == inflectedAs || link.LinkType == alternativeValue) ||
-                link.LinkType == matchesTemplate || link.LinkType == startsMatch ||
-                link.LinkType == fills || link.LinkType == vlu && link.To?.HasAncestor(patternRoot) == true).ToList())
-            {
-                shared.RemoveLink(reading);
-                if (reading.LinkType == startsMatch) reading.To?.Delete();  // the earlier reading's match
-            }
-    }
-
-    // A kept sentence keeps its words and what they were read as, not the readings' working data.
-    private void ForgetReading(Thought sentenceThought)
-    {
-        if (sentenceThought.GetTargetOfFirstLinkOfType(hasWords!) is SeqElement words) ForgetReading(words, keepWords: true);
-        if (sentenceThought.GetTargetOfFirstLinkOfType(hasCharacters!) is SeqElement characters)
-            foreach (Thought? stage in new[] { wordStage, inflectionStage })
-                if (stage is not null) theUKS.ForgetMatches(stage, characters);
-    }
-
-    // The input as characters: its words' letters with c:sp before, between and after them. Stored flat,
-    // and shared, like any sequence, with an identical earlier input.
-    private SeqElement? Characters(List<string> words) => words.Count == 0 ? null : theUKS.AddSequence("characters",
-        words.SelectMany(spelling => spelling.Prepend(' ')).Append(' ').Select(theUKS.GetOrAddCharacter).ToList(), allowCompression: false);
+    // The input as characters: its words' letters with c:sp before, between and after them. Stored flat, a
+    // sequence of its own (kept with the input's record: SentenceMemory.cs).
+    private SeqElement? Characters(List<string> words) => words.Count == 0 ? null : theUKS.AddUnsharedSequence("characters",
+        words.SelectMany(spelling => spelling.Prepend(' ')).Append(' ').Select(theUKS.GetOrAddCharacter).ToList());
 
     // One word as the word stage read it: its spelling, what it stands for (strongest first; none if no word
     // is spelled so), the token it is part of, whether it starts that token, and a report line for a token
@@ -798,7 +789,7 @@ public sealed partial class ModuleInterpret : ModuleBase
         guessedWords.Remove(word);
         Thought? concept = word.GetTargetOfFirstLinkOfType(means);
         word.Delete();
-        if (concept is not null && theUKS.CreatedInCurrentChange(concept) && !concept.LinksFrom.Any(link => link.LinkType == means))
+        if (concept is not null && MadeWhileReading(concept) && !concept.LinksFrom.Any(link => link.LinkType == means))
             concept.Delete();
     }
 
@@ -816,7 +807,12 @@ public sealed partial class ModuleInterpret : ModuleBase
     private sealed record Reading(Thought Word, Thought? Inflection, float Weight, string? Rule, string How,
         Thought? Shown = null, bool IsNew = false);
 
-    private Thought NewWord(string spelling) => ModuleWord.RememberSpelling(theUKS, spelling, out _);
+    private Thought NewWord(string spelling)
+    {
+        Thought word = ModuleWord.RememberSpelling(theUKS, spelling, out bool isNew);
+        if (isNew && recordingInput) madeWhileReading.Add(word);
+        return word;
+    }
 
     // A stored inflected form is read as its base word, marked with the inflection it adds.
     private Reading BaseReading(Reading reading)
@@ -879,7 +875,7 @@ public sealed partial class ModuleInterpret : ModuleBase
         foreach (Link meaning in word.LinksTo.Where(link => link.LinkType == means).ToList())
         {
             word.RemoveLink(meaning);
-            if (meaning.To is Thought concept && theUKS.CreatedInCurrentChange(concept) && concept.LinksTo.Count == 0 && concept.LinksFrom.Count == 0)
+            if (meaning.To is Thought concept && MadeWhileReading(concept) && concept.LinksTo.Count == 0 && concept.LinksFrom.Count == 0)
                 concept.Delete();
         }
         foreach (Thought wordClass in word.Parents.Where(parent => parent.HasAncestor(wordType)).ToList()) word.RemoveParent(wordClass);
@@ -896,7 +892,7 @@ public sealed partial class ModuleInterpret : ModuleBase
     {
         // "The black dog is Fido" with Fido known: two things that are one, which would need a merge.
         if (word.LinksTo.Any(link => link.LinkType == means && link.To is Thought known && !ReferenceEquals(known, thing) &&
-            !theUKS.CreatedInCurrentChange(known)) && word.HasAncestor("properNoun"))
+            !MadeWhileReading(known)) && word.HasAncestor("properNoun"))
             throw new FormatException(Reply("nameInUseState", ("namePart", Capitalized(Spelling(word)))));
         string name = word.Label.StartsWith("w:", StringComparison.OrdinalIgnoreCase) ? word.Label[2..] : word.Label;
         if (!word.HasAncestor(wordRoot!) || word.HasAncestor(wordForm!) || word is SeqElement)
@@ -909,7 +905,7 @@ public sealed partial class ModuleInterpret : ModuleBase
         foreach (Link meaning in word.LinksTo.Where(link => link.LinkType == means).ToList())
         {
             if (ReferenceEquals(meaning.To, thing)) continue;
-            if (meaning.To is not Thought concept || !theUKS.CreatedInCurrentChange(concept) ||
+            if (meaning.To is not Thought concept || !MadeWhileReading(concept) ||
                 concept.LinksFrom.Any(link => link.LinkType != means) || concept.LinksTo.Any(link => link.LinkType != theUKS.Labeled("is-a")))
                 throw new FormatException(Reply("kindNameInUseState", ("namePart", Capitalized(name))));
             word.RemoveLink(meaning);

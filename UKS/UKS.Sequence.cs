@@ -88,6 +88,21 @@ public partial class UKS
     }
 
     /// <summary>
+    /// Stores a sequence of its own, flat: never an identical one already stored, and never one a later
+    /// AddSequence shares (an event, such as one input, is not the same Thought as another that says the same).
+    /// </summary>
+    /// <param name="label">The label of the first element.</param>
+    /// <param name="targets">The values in order.</param>
+    /// <returns>The first element, or null for no values.</returns>
+    public SeqElement? AddUnsharedSequence(string label, IReadOnlyList<Thought>? targets)
+    {
+        if (targets is null || targets.Count == 0) return null;
+        if (targets.Any(value => value is not null && !ReferenceEquals(value.Store, this)))
+            throw new ArgumentException("Sequence values must belong to this UKS.", nameof(targets));
+        return CreateRawSequence(new List<Thought>(targets), label);
+    }
+
+    /// <summary>
     /// Stores a sequence (<see cref="AddSequence"/>) and links an owner to it, e.g. [w:cat→spelled→^c a t],
     /// replacing the owner's previous link of that type.
     /// </summary>

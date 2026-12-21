@@ -1,5 +1,10 @@
 """Builds UKSContent/WordNetWords.txt from WordNet 3.1 (index.*, data.*, *.exc).
 usage: python -I make_wordnet_words.py <wordnet dict dir> <BasicWords.txt> <output> [--all] [--min-zipf N]
+       [--words <list> [--meanings]]
+--words: only the lemmas in a list (one per line, a kernel vocabulary), no wordfreq needed; the classes
+WordNet gives BasicWords' own words are then left out (BasicWords chose them). --meanings: each common noun
+also means a concept of its own spelling, placed under the nearest hypernym of its first (most frequent)
+WordNet sense that the list or BasicWords also has ([w:tree->means->tree], [tree->is-a->plant]).
 By default only lemmas whose spelling is common in everyday English: a Zipf frequency of at least
 3.0 (about once per million words) by the wordfreq package (pip install wordfreq; its data is
 CC BY-SA 4.0, credited in the output). The full list (77k entries) takes the UKS about 20 minutes
@@ -14,7 +19,10 @@ from collections import defaultdict
 dict_dir, basic_words, out_path = sys.argv[1:4]
 include_all = '--all' in sys.argv[4:]
 min_zipf = float(sys.argv[sys.argv.index('--min-zipf') + 1]) if '--min-zipf' in sys.argv else 3.0
-if not include_all:
+word_list = sys.argv[sys.argv.index('--words') + 1] if '--words' in sys.argv else None
+with_meanings = '--meanings' in sys.argv
+chosen_words = {line.strip() for line in open(word_list, encoding='utf-8') if line.strip()} if word_list else None
+if not include_all and chosen_words is None:
     from wordfreq import zipf_frequency
 POS = {'noun': 'n', 'verb': 'v', 'adj': 'a', 'adv': 'r'}
 CLASS = {'v': 'verb', 'a': 'adjective', 'r': 'adverb'}
@@ -61,7 +69,8 @@ for name, p in POS.items():
         if line.startswith('  '): continue
         fields = line.split()
         lemma = fields[0]
-        if word_re.match(lemma) and len(lemma) > 1 and (include_all or zipf_frequency(lemma, 'en') >= min_zipf):
+        if word_re.match(lemma) and len(lemma) > 1 and (include_all or (lemma in chosen_words if chosen_words is not None
+                                                                         else zipf_frequency(lemma, 'en') >= min_zipf)):
             lemmas[p].add(lemma)
 lowercase_noun = set()
 for line in open(f'{dict_dir}/data.noun', encoding='utf-8'):
@@ -166,32 +175,98 @@ for adverb in sorted(derived_adverbs):
     for base in sorted(adverb_bases[adverb]):
         if adjective_label(base): exception(adverb, base, 'a', 'hasAdverbial', 'ly', adjective_label(base))
 
+# Meanings (--meanings): a common noun's concept under the nearest hypernym of its first sense that is
+# a concept here too (a listed noun's, or what a BasicWords noun means). Concepts are labeled by
+# spelling; one a BasicWords word already means is that word's (w:animal means animal).
+meaning_lines = []
+concept_of = {}   # noun spelling -> concept label
+if with_meanings:
+    for spelling, labels in labels_spelled.items():
+        for label in labels:
+            if any(has_ancestor(c, 'noun') for c in word_classes[label]): concept_of.setdefault(spelling, spelling)
+    nouns = [lemma for lemma in sorted(classes) if 'commonNoun' in classes[lemma]]
+    for lemma in nouns: concept_of[lemma] = lemma
+    first_sense, synset_lemmas, hypernyms = {}, {}, {}
+    for line in open(f'{dict_dir}/index.noun', encoding='utf-8'):
+        if line.startswith('  '): continue
+        fields = line.split()
+        synset_count = int(fields[2]); pointer_count = int(fields[3])
+        offsets = fields[6 + pointer_count:6 + pointer_count + synset_count]
+        if offsets: first_sense[fields[0]] = offsets[0]
+    for line in open(f'{dict_dir}/data.noun', encoding='utf-8'):
+        if line.startswith('  '): continue
+        fields = line.split(' ')
+        words = [re.sub(r'\(.*\)$', '', fields[4 + 2 * i]).lower() for i in range(int(fields[3], 16))]
+        synset_lemmas[fields[0]] = words
+        at = 4 + 2 * len(words)
+        hypernyms[fields[0]] = [fields[at + 2 + 4 * i] for i in range(int(fields[at]))
+                                if fields[at + 1 + 4 * i] in ('@', '@i') and fields[at + 3 + 4 * i] == 'n']
+    # WordNet's top abstractions say nothing a reader uses (box is-a whole), and some are UKS roots
+    # (Object): a hypernym spelled so is passed over.
+    too_general = {'entity', 'object', 'whole', 'thing', 'part', 'unit', 'matter', 'stuff', 'content', 'group',
+                   'act', 'event', 'measure', 'abstraction', 'attribute', 'relation', 'state', 'good', 'being',
+                   'physical_entity', 'causal_agent', 'cause', 'piece', 'portion', 'kind', 'sort', 'form', 'way', 'one',
+                   'word', 'sentence', 'phrase', 'template', 'language', 'reply', 'number', 'set', 'item'}
+    placed = 0
+    for lemma in nouns:
+        meaning_lines.append(f'[w:{lemma}->means->{lemma}]')
+        frontier, seen, parent = list(hypernyms.get(first_sense.get(lemma, ''), [])), set(), None
+        while frontier and parent is None:
+            next_frontier = []
+            for offset in frontier:
+                if offset in seen: continue
+                seen.add(offset)
+                parent = next((concept_of[w] for w in synset_lemmas.get(offset, [])
+                               if w in concept_of and w != lemma and concept_of[w] not in too_general), None)
+                if parent: break
+                next_frontier.extend(hypernyms.get(offset, []))
+            frontier = next_frontier
+        # None listed above it: its immediate hypernym's first word, a concept no word means yet (box, container).
+        if parent is None:
+            parent = next((w for offset in hypernyms.get(first_sense.get(lemma, ''), [])
+                           for w in synset_lemmas.get(offset, [])[:1] if word_re.match(w) and w not in too_general and w != lemma), None)
+        if parent:
+            meaning_lines.append(f'[{lemma}->is-a->{parent}]'); placed += 1
+    print('nouns given meanings', len(nouns), 'placed under a hypernym', placed)
+
 with open(out_path, 'w', encoding='utf-8', newline='\n') as out:
-    chosen = 'every lemma' if include_all else \
+    chosen = 'every lemma' if include_all else f'the lemmas listed in {word_list.replace(chr(92), "/").split("/")[-1]}' if chosen_words is not None else \
         f'the\n# lemmas common in everyday English: a Zipf frequency of at least {min_zipf} in the wordfreq package'
     out.write(f'# Vocabulary from WordNet 3.1 (generated by make_wordnet_words.py; do not edit by hand): {chosen}.\n')
-    out.write('''# Loaded by ModuleInflect after BasicWords.txt and Inflections.txt; not by ModuleInterpret.
-# Spellings and word classes only: no meanings. One entry per spelling, a parent per class
+    if chosen_words is not None:
+        out.write('''# A kernel vocabulary: loaded by ModuleInterpret after BasicWords.txt (ExtraVocabularyFiles), so a
+# word of the list has its class; ''' + ('''a common noun means a concept of its own spelling, placed under the
+# nearest hypernym of its first WordNet sense that is also a concept here (w:tree means tree, tree is-a plant);
+# other words are known in form only (no meaning yet).''' if with_meanings else 'no meanings.') + '''
+#
+''')
+    else: out.write('''# Loaded by ModuleInflect after BasicWords.txt and Inflections.txt; not by ModuleInterpret.
+''')
+    out.write(('''# One entry per spelling, a parent per class (w:bark is-a commonNoun, is-a verb). Spellings BasicWords
+# already has get no entry and no classes beyond BasicWords' own. A noun WordNet only ever capitalizes
+# is a properNoun.''' if chosen_words is not None else '''# Spellings and word classes only: no meanings. One entry per spelling, a parent per class
 # (w:bark is-a commonNoun, is-a verb). Spellings BasicWords already has get no entry of their own;
 # the classes WordNet adds to them (w:dog is also a verb) are in the first section. A noun WordNet only ever capitalizes
-# is a properNoun. Irregular forms come from WordNet's exception lists where the inflection is
+# is a properNoun.''') + ''' Irregular forms come from WordNet's exception lists where the inflection is
 # clear from the spelling (plurals, -ing, -er/-est); a verb form that may be the past or the past
 # participle (swam, swum) is left out. An adverb WordNet derives from an adjective is that
 # adjective's stored adverbial form ([w:quick->hasAdverbial->w:quickly]); ModuleInflect removes
 # the ones the rules spell anyway after importing this file, so only irregular ones stay.
 #
-# Words chosen by frequency from wordfreq (Robyn Speer, https://github.com/rspeer/wordfreq), whose
+''' + ('''# Words chosen by frequency from wordfreq (Robyn Speer, https://github.com/rspeer/wordfreq), whose
 # data is licensed CC BY-SA 4.0; only the choice of words, not their frequencies, is used here.
 #
-# WordNet license (from its data files; it must appear on all copies):
+''' if chosen_words is None else '''''') + '''# WordNet license (from its data files; it must appear on all copies):
 ''')
     for line in open(f'{dict_dir}/data.noun', encoding='utf-8'):
         if not line.startswith('  '): break
         out.write(('# ' + line[2:].split(' ', 1)[1].rstrip()).rstrip() + '\n')
     out.write('\n')
     # Read on its own by the ambiguity experiment (ModuleInterpret), so it defines adverb itself.
-    out.write('\n'.join([BASIC_START, '[adverb->is-a->wordType]'] + basic_lines + [BASIC_END, '']) + '\n')
+    if chosen_words is None: out.write('\n'.join([BASIC_START, '[adverb->is-a->wordType]'] + basic_lines + [BASIC_END, '']) + '\n')
+    else: out.write('[adverb->is-a->wordType]\n')
     out.write('\n'.join(lines + [''] + ['# Irregular forms'] + exceptions) + '\n')
+    if meaning_lines: out.write('\n'.join(['', '# Meanings of common nouns'] + meaning_lines) + '\n')
 print('BasicWords words given more classes', len(basic_lines), basic_lines)
 print('words', len(classes), 'class links', sum(map(len, classes.values())),
       'proper', sum(1 for l in lines if 'properNoun' in l), 'exception lines', len(exceptions), dict(skipped))

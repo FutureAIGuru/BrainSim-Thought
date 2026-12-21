@@ -22,6 +22,19 @@ public sealed partial class ModuleInterpret
     public static List<string> ExtraVocabularyFiles { get; } = [];
 
     /// <summary>
+    /// A word understood: it means more than the bare concept its spelling names: a concept placed somewhere (dog
+    /// is-a animal; a parent other than Unknown) or in some relationship, or a relationship type (chases.!). A
+    /// word with a class and no such meaning (a vocabulary import, a word just heard) is known in form only.
+    /// </summary>
+    public static bool Understands(Thought word)
+    {
+        if (word.LinksTo.FirstOrDefault(link => link.LinkType?.Label == "means")?.To is not Thought meaning) return false;
+        return meaning.Parents.Any(parent => parent.Label != "Unknown") ||
+            meaning.LinksTo.Any(link => link.LinkType?.Label != "is-a") ||
+            meaning.LinksFrom.Any(link => link.LinkType?.Label != "means");
+    }
+
+    /// <summary>
     /// The languages the interpreter reads and speaks, each a suffix of its content files (UKSContent): "" for
     /// English (BasicWords.txt, Inflections.txt, Templates.txt, Replies.txt), "FR" for French (BasicWordsFR.txt,
     /// ...). Everything language-specific is in those files; the code knows no language. All are loaded into

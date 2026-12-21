@@ -256,7 +256,8 @@ public class ModuleInterpretTeachingTests
         Assert.Null(store.Labeled("learnedTemplate0"));
         // "Rover" stays only as a word heard and not read (the sentence was kept as learning material before it
         // was explained: SOFT_FAILURE.md): no class, no meaning.
-        Assert.True(store.Labeled("w:rover") is not Thought rover || rover.HasAncestor("unknownWordType") && rover.GetTargetOfFirstLinkOfType("means") is null);
+        Assert.True(store.Labeled("w:rover") is not Thought rover || rover.HasAncestor("unknownWordType") && rover.GetTargetOfFirstLinkOfType("means") is null,
+            string.Join(" ", store.Labeled("w:rover")?.LinksTo.Select(link => link.LinkType?.Label + "->" + link.To?.Label) ?? []));
         Assert.Null(Chase(store, "cat", "fido"));
         module.Input(Sentence, rememberUnknownWords: true);
         Assert.Equal("I don't understand. Can you say it another way?", module.Answer);
@@ -349,5 +350,20 @@ public class ModuleInterpretTeachingTests
         module.Input("The dog pursued Fido.", rememberUnknownWords: true);
         Assert.StartsWith("OK.", module.Answer);
         Assert.NotNull(Chase(store, "dog", "fido"));
+    }
+
+    // Neither sentence punctuated: the explanation's meaning says the waiting sentence was a question.
+    [Fact]
+    public void AnUnpunctuatedQuestionIsExplainedByAnUnpunctuatedQuestion()
+    {
+        var (_, module) = FreshInterpreter();
+        module.Input("Fido is in the yard.", rememberUnknownWords: true);
+        module.Input("where is fido now", rememberUnknownWords: true);
+        Assert.Equal("I don't understand. Can you say it another way?", module.Answer);
+
+        module.Input("where is fido", rememberUnknownWords: true);
+        Assert.StartsWith("Thanks, I understand now.", module.Answer);
+        module.Input("where is fido now", rememberUnknownWords: true);
+        Assert.Contains("yard", module.Answer);
     }
 }

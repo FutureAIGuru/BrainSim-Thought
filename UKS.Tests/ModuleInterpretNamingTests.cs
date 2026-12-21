@@ -53,8 +53,9 @@ public class ModuleInterpretNamingTests
         module.UndoLastInput();
 
         Assert.NotNull(store.Labeled("dog0"));
-        Assert.Null(store.Labeled("rover"));
-        Assert.Null(store.Labeled("w:rover"));
+        // "Rover" stays only as a word heard (the sentence's record), naming nothing.
+        Assert.True(store.Labeled("w:rover").HasAncestor("unknownWordType"));
+        Assert.NotSame(store.Labeled("dog0"), store.Labeled("w:rover").GetTargetOfFirstLinkOfType("means"));
     }
 
     [Fact]
@@ -73,6 +74,6 @@ public class ModuleInterpretNamingTests
         // Fido has a name already.
         module.Input("Fido is called Spot.", rememberUnknownWords: true);
         Assert.StartsWith("I can only name something I know by a description", module.Answer);
-        Assert.Null(store.Labeled("w:spot"));
+        Assert.True(store.Labeled("w:spot") is not Thought spot || spot.HasAncestor("unknownWordType"));
     }
 }

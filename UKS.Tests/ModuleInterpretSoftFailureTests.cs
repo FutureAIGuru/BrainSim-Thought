@@ -61,12 +61,12 @@ public class ModuleInterpretSoftFailureTests
     public void ASentenceWithANewWordIsKeptForLearning()
     {
         var (store, module) = FreshInterpreter();
-        string report = module.Input("Fido runs in the yard.", rememberUnknownWords: true);
+        string report = module.Input("Fido hops in the yard.", rememberUnknownWords: true);
         Assert.Equal("I don't understand. Can you say it another way?", module.Answer);
         Assert.Contains("Kept for learning", report);
         Thought record = store.Labeled("Sentence").Children.Single(sentence => sentence.HasProperty("notUnderstood"));
         var chunks = store.FlattenSequence((SeqElement)record.GetTargetOfFirstLinkOfType("hasChunks")).Select(chunk => chunk.Label).ToList();
-        Assert.Equal(["nounPhraseChunk", "w:run", "prepositionalPhraseChunk"], chunks);
+        Assert.Equal(["nounPhraseChunk", "w:hop", "prepositionalPhraseChunk"], chunks);
     }
 
     // Sentences of one shape that aren't read are found to share it; what varies becomes a class.
@@ -74,14 +74,14 @@ public class ModuleInterpretSoftFailureTests
     public void KeptSentencesOfOneShapeShowAPattern()
     {
         var (store, module) = FreshInterpreter();
-        module.Input("Fido runs in the yard.", rememberUnknownWords: true);
-        module.Input("The cat sleeps in the house.", rememberUnknownWords: true);
+        module.Input("Fido hops in the yard.", rememberUnknownWords: true);
+        module.Input("The cat naps in the house.", rememberUnknownWords: true);
         string report = module.Input("Fido jumps in the kitchen.", rememberUnknownWords: true);
         output.WriteLine(report);
         Thought pattern = Assert.Single(store.Labeled("discoveredPattern").Children);
         Assert.Equal(3, pattern.LinksTo.Count(link => link.LinkType?.Label == "evidence"));
         Thought verbs = Assert.Single(store.Labeled("discoveredClass").Children);
-        Assert.Equal(["w:jump", "w:run", "w:sleep"], verbs.Children.Where(member => !UKS.IsWildcard(member)).Select(member => member.Label).Order());
+        Assert.Equal(["w:hop", "w:jump", "w:nap"], verbs.Children.Where(member => !UKS.IsWildcard(member)).Select(member => member.Label).Order());
         Assert.Contains("(3 sentences)", report);
     }
 
@@ -145,10 +145,10 @@ public class ModuleInterpretSoftFailureTests
     public void ASentenceAboutSomethingElseIsNotAnExplanation()
     {
         var (store, module) = FreshInterpreter();
-        module.Input("Mom made a cake.", rememberUnknownWords: true);
+        module.Input("Mom gave Tim a cake.", rememberUnknownWords: true);
         module.Input("Fido found the ball.", rememberUnknownWords: true);
         Assert.Equal("OK.", module.Answer);
-        Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("found"), store.Labeled("ball")));
+        Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("was.finds"), store.Labeled("ball")));
     }
 
     // An edit that made a sentence readable is learned (plastic), and fades where the word is read as written.

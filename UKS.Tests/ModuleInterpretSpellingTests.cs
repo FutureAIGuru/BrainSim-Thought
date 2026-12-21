@@ -90,11 +90,10 @@ public class ModuleInterpretSpellingTests
     public void ADoubtfulMisspellingIsAskedAboutAndYesReadsItThatWay()
     {
         var (store, module) = FreshInterpreter();
-        int labels = store.Labels.Count;
 
         module.Input("Teh dog is brown.", rememberUnknownWords: true);
         Assert.Equal("Did you mean \"the\"?", module.Answer);
-        Assert.Equal(labels, store.Labels.Count); // nothing learned while asking
+        Assert.Null(store.Labeled("w:teh")); // nothing learned while asking (only the sentence's record stays)
 
         module.Input("yes", rememberUnknownWords: true);
         Assert.Equal("OK. (I read \"teh\" as \"the\".)", module.Answer);

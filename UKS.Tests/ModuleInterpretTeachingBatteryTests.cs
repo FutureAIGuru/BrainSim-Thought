@@ -46,6 +46,7 @@ public class ModuleInterpretTeachingBatteryTests
     {
         var (store, module) = FreshInterpreter();
         module.Input(sentence, rememberUnknownWords: true);
+        if (module.AsksYesOrNo) module.Input("no", rememberUnknownWords: true);  // "became" is not "because"
         string report = module.Input(explanation, rememberUnknownWords: true);
         output.WriteLine(report);
         Assert.True(module.Answer.StartsWith("Thanks, I understand now."), module.Answer + "\n\n" + report);
