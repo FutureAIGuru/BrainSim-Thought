@@ -349,12 +349,14 @@ public partial class UKS
             if (hasProperty is not null)
                 isA.RemoveLink(hasProperty, default);
         }
+        // has was once inheritable too; it is only transitive (GetAttributes: Mary has the fingers her hand
+        // has, not its color).
         if (Labeled("has") is Thought has)
         {
             Thought? hasProperty = Labeled("hasProperty");
             Thought? inheritable = Labeled("inheritable");
             if (hasProperty is not null && inheritable is not null)
-                has.AddLink(hasProperty, inheritable);
+                has.RemoveLink(hasProperty, inheritable);
         }
     }
 

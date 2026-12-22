@@ -270,6 +270,10 @@
 [attributeComplement->is-a->copulaComplement]
 [attributeComplement->hasWords->^??.adjective]
 [attributeComplement->means->[subjectRole->is.!->??.adjective]]
+# "bigger than Rover": the comparative adjective's meaning is the relationship (big.more.!).
+[comparativeComplement->is-a->copulaComplement]
+[comparativeComplement->hasWords->^??.adjective.comparative w:than ??.nounPhrase.complementRole]
+[comparativeComplement->means->[subjectRole->??.adjective.comparative->??.nounPhrase.complementRole]]
 [classComplement->is-a->copulaComplement]
 [classComplement->hasWords->^??.nounPhrase.complementRole]
 [classComplement->means->[subjectRole->is-a.!->??.nounPhrase.complementRole]]

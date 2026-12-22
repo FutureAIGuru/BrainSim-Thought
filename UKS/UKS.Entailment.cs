@@ -11,8 +11,6 @@
  * See the LICENSE file in the project root for full license information.
  */
 
-using System.Runtime.CompilerServices;
-
 namespace UKS;
 
 // Entailment between relationship types: knowledge, not code, that one type follows from another
@@ -20,17 +18,14 @@ namespace UKS;
 // gives chases). [??->entails->??.can]: what happens can happen (chases gives chases.can). The ?? of a
 // rule stands for the same type parts on both sides, in the order a dotted label composes them
 // (was.chases.can.NOT), so chases.can.NOT (can't chase) is not chases.NOT.can (can not-chase).
-// A query (ApplyTestAction) accepts a known link whose type entails the one asked, as a new, unstored
-// link of the entailed type, like an inherited one; GetEvidence gives the link it came from, then the
-// rules used. Nothing entailed is stored.
+// A query that asks for a type (GetAttributes' filter, FindLinks, ApplyTestAction) accepts a known link whose
+// type entails the one asked, as a new, unstored link of the entailed type, like an inherited one: the crawl
+// applies the rules where it meets the link (DecideLink, UKS.Query.Crawl.cs); GetEvidence gives the path to the
+// link it came from, then the rules used. Nothing entailed is stored.
 public partial class UKS
 {
     // How many rules one entailment may chain (was.chases.ongoing → was.chases → chases.can).
     private const int MaxEntailmentSteps = 4;
-
-    // A result a query entailed: the known link it came from and the rules used, in order.
-    private sealed record Entailment(Link Source, IReadOnlyList<Link> Rules);
-    private readonly ConditionalWeakTable<Link, Entailment> entailedResults = new();
 
     private sealed record EntailmentRule(List<Thought> If, List<Thought> Then, Link Rule);
 
@@ -125,43 +120,4 @@ public partial class UKS
     // chases.can answers Action.can.
     private static bool Answers(List<Thought> parts, List<Thought> asked) =>
         parts.Count == asked.Count && parts.Select((part, i) => part.HasAncestor(asked[i])).All(fits => fits);
-
-    /// <summary>
-    /// The links that known links entail for a query of a type: for each known link, the first type it
-    /// entails that answers the type asked, as a new, unstored link of that type (made, if no Thought has
-    /// its label yet, like a counted has.10), recorded for <see cref="GetEvidence"/>.
-    /// </summary>
-    private List<Link> Entailed(IEnumerable<Link> known, Thought asked)
-    {
-        var results = new List<Link>();
-        List<EntailmentRule> rules = EntailmentRules();
-        if (rules.Count == 0 || PartsOf(asked) is not List<Thought> askedParts) return results;
-        foreach (Link link in known)
-        {
-            if (link.LinkType is not Thought type || link.From is null) continue;
-            foreach (var (parts, used) in Entailments(type, rules))
-            {
-                if (!Answers(parts, askedParts)) continue;
-                string label = TypeLabel(parts);
-                Thought? entailedType = Labeled(label) ?? GetOrAddThought(label);
-                if (entailedType is null) break;
-                if (results.Any(result => result.From == link.From && result.LinkType == entailedType && result.To == link.To)) break;
-                var result = new Link(link.From, entailedType, link.To) { Weight = link.Weight };
-                entailedResults.AddOrUpdate(result, new Entailment(link, used));
-                results.Add(result);
-                break;
-            }
-        }
-        return results;
-    }
-
-    // The evidence for an entailed result: the known link's, then the rules (GetEvidence).
-    private List<Link>? EntailmentEvidence(Link attribute)
-    {
-        if (!entailedResults.TryGetValue(attribute, out Entailment? entailment)) return null;
-        List<Link> evidence = GetEvidence(entailment.Source).ToList();
-        if (evidence.Count == 0) evidence.Add(entailment.Source);
-        evidence.AddRange(entailment.Rules);
-        return evidence;
-    }
 }

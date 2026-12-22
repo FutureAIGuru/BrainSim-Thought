@@ -13,14 +13,18 @@
 
 namespace UKS;
 
-// Queries: everything known about a Thought. GetAttributes gathers a Thought's own links and those it
+// THE PREVIOUS QUERY, kept for comparison with the crawl (UKS.Query.Crawl.cs), which replaces it; every member
+// is named ...Old and internal. To be deleted once the crawl is settled.
+// Queries: everything known about a Thought. GetAttributesOld gathers a Thought's own links and those it
 // inherits through is-a, lets a more specific link override a conflicting inherited one, and counts a
-// rule (a link with IF conditions) only while its conditions hold. Why/WhyNot and GetEvidence explain
-// a result; FindLinks matches a pattern.
+// rule (a link with IF conditions) only while its conditions hold. WhyOld/WhyNotOld and GetEvidenceOld explain
+// a result; FindLinksOld matches a pattern.
 public partial class UKS
 {
     /// <summary>
-    /// Everything known about a Thought: its own links and those it inherits through is-a, strongest first.
+    /// Everything known about a Thought: its own links, those it inherits through is-a, and those a
+    /// transitive relationship carries along a chain (Spot is bigger than Rover and Rover than Fido, so Spot
+    /// is bigger than Fido; Mary has 2 hands and a hand has 5 fingers, so Mary has 10 fingers), strongest first.
     /// A more specific link overrides an inherited one it conflicts with (<see cref="LinksAreExclusive"/>),
     /// and a rule (a link with IF conditions) counts only while its conditions hold; <see cref="Why"/> and
     /// <see cref="WhyNot"/> then tell which conditions held and failed.
@@ -35,7 +39,7 @@ public partial class UKS
     /// The links, each with the Thought as its source. An inherited result is a new, unstored link;
     /// <see cref="GetEvidence"/> gives the stored links behind it.
     /// </returns>
-    public IReadOnlyList<Link> GetAttributes(ThoughtRef source, Link? filter = null, int maxResults = 0)
+    internal IReadOnlyList<Link> GetAttributesOld(ThoughtRef source, Link? filter = null, int maxResults = 0)
     {
         Thought? thought = source.Find(this);
         if (conditionalQueryDepth == 0)
@@ -51,13 +55,13 @@ public partial class UKS
 
             List<Thought> sources = new() { thought };
             var querySources = sources.ToList();
-            var result1 = BuildSearchList(sources);
-            result2 = GetAllLinksInternal(result1, out var foundIn);
+            var result1 = BuildSearchListOld(sources);
+            result2 = GetAllLinksInternalOld(result1, out var foundIn);
 
             // An unsupported local rule must not suppress an otherwise valid fact/default.
-            RemoveFalseConditionals(result2);
+            RemoveFalseConditionalsOld(result2);
             if (result2.Count < 200)  //the conflict-remover is really slow on large numbers
-                RemoveConflictingResults(result2, querySources, foundIn);
+                RemoveConflictingResultsOld(result2, querySources, foundIn);
             // Filter after resolving conditions and conflicts; excluded exceptions must
             // still be able to suppress inherited defaults, and proven types are ordinary.
             if (filter is not null)
@@ -66,7 +70,7 @@ public partial class UKS
                     (filter.LinkType is null || link.LinkType?.HasAncestor(filter.LinkType) == true) &&
                     (filter.To is null || link.To?.HasAncestor(filter.To) == true)).ToList();
             }
-            SortLinks(ref result2);
+            SortLinksOld(ref result2);
             // Apply max results limit if specified
             if (maxResults > 0 && result2.Count > maxResults)
                 result2 = result2.Take(maxResults).ToList();
@@ -79,59 +83,56 @@ public partial class UKS
     }
 
     /// <summary>The rule conditions that held in the most recent <see cref="GetAttributes"/>.</summary>
-    public IReadOnlyList<Link> Why()
+    internal IReadOnlyList<Link> WhyOld()
     {
         return succeededConditions;
     }
 
     /// <summary>The rule conditions that failed in the most recent <see cref="GetAttributes"/>.</summary>
-    public IReadOnlyList<Link> WhyNot()
+    internal IReadOnlyList<Link> WhyNotOld()
     {
         return failedConditions;
     }
 
-    //keeps track of the conditions of the previous query in order to answer "Why?" or "Why not?"
-    List<Link> failedConditions = new();
-
-    List<Link> succeededConditions = new();
-
     /// <summary>
     /// The stored links that produce an attribute returned by <see cref="GetAttributes"/>: the
-    /// inheritable links (is-a, ...) from the attribute's source up to the Thought that stores it,
-    /// nearest first, then the stored link itself. For Fido's inherited fur:
+    /// links the query followed (is-a, or a transitive relationship's chain) from the attribute's source
+    /// to the Thought that stores it, nearest first, then the stored link itself. For Fido's inherited fur:
     /// [Fido→is-a→dog], [dog→is-a→animal], [animal→has→fur]. A stored link alone means the attribute
     /// is stated on the source itself. A rule's conditions are the IF links on the stored link.
     /// </summary>
     /// <returns>The evidence, or an empty list if no stored link produces the attribute (a count the
     /// query computed, for example).</returns>
-    public IReadOnlyList<Link> GetEvidence(Link attribute)
+    internal IReadOnlyList<Link> GetEvidenceOld(Link attribute)
     {
         ArgumentNullException.ThrowIfNull(attribute);
         // An entailed result: the known link's evidence, then the rules (UKS.Entailment.cs).
-        if (EntailmentEvidence(attribute) is List<Link> entailed) return entailed;
         List<Link> evidence = new();
         if (attribute.From is not Thought source) return evidence;
         Thought? inheritable = Labeled("inheritable");
+        Thought? isTransitive = Labeled("isTransitive");
         // Nearest first, as the query looks: the first Thought storing the attribute is where it came from.
+        // A Thought a transitive chain reached produces only the chain's relationship (Via), as in the query.
         var reachedBy = new Dictionary<Thought, Link?>(ReferenceEqualityComparer.Instance) { [source] = null };
-        var pending = new Queue<(Thought Thought, int Hops)>();
-        pending.Enqueue((source, 0));
+        var pending = new Queue<(Thought Thought, int Hops, Thought? Via)>();
+        pending.Enqueue((source, 0, null));
         while (pending.TryDequeue(out var entry))
         {
-            if (entry.Thought.LinksTo.FirstOrDefault(link => Produces(link, attribute)) is Link stored)
+            if (entry.Thought.LinksTo.FirstOrDefault(link =>
+                (entry.Via is null || link.LinkType?.HasAncestor(entry.Via) == true) && ProducesOld(link, attribute)) is Link stored)
             {
                 for (Thought t = entry.Thought; reachedBy[t] is Link step; t = step.From!)
                     evidence.Insert(0, step);
                 evidence.Add(stored);
                 return evidence;
             }
-            if (inheritable is null || entry.Hops >= MaxInheritanceHops) continue;
+            if (entry.Hops >= MaxInheritanceHopsOld) continue;
             foreach (Link link in entry.Thought.LinksTo)
             {
-                if (link.LinkType?.HasProperty(inheritable) != true || link.To is not Thought next ||
-                    reachedBy.ContainsKey(next)) continue;
+                if (link.LinkType is not Thought linkType || link.To is not Thought next || reachedBy.ContainsKey(next) ||
+                    !FollowsInQueryOld(linkType, entry.Via, inheritable, isTransitive, out Thought? via)) continue;
                 reachedBy[next] = link;
-                pending.Enqueue((next, entry.Hops + 1));
+                pending.Enqueue((next, entry.Hops + 1, via));
             }
         }
         return evidence;
@@ -139,12 +140,12 @@ public partial class UKS
 
     // True if a stored link produces the query result: the same type and target, or a rule's
     // possibility (is.?) that the query returned with the ordinary type; a rule's conditions must match.
-    private bool Produces(Link stored, Link result)
+    private bool ProducesOld(Link stored, Link result)
     {
         if (ReferenceEquals(stored, result)) return true;
         if (!ReferenceEquals(stored.To, result.To) || stored.LinkType is not Thought storedType) return false;
         if (!ReferenceEquals(storedType, result.LinkType) &&
-            !ReferenceEquals(GetAssertionLinkType(storedType), result.LinkType)) return false;
+            !ReferenceEquals(GetAssertionLinkTypeOld(storedType), result.LinkType)) return false;
         List<Link> conditions = stored.LinksTo.Where(link => IsConditionalLinkType(link.LinkType)).ToList();
         List<Link> copied = result.LinksTo.Where(link => IsConditionalLinkType(link.LinkType)).ToList();
         return conditions.Count == copied.Count && copied.All(copy => conditions.Any(condition =>
@@ -158,7 +159,7 @@ public partial class UKS
     /// </summary>
     /// <param name="l">The pattern. A filterBy link on it keeps only targets that descend from its target.</param>
     /// <returns>New, unstored links describing the matches; empty if all three parts are open.</returns>
-    public IReadOnlyList<Link> FindLinks(Link l)
+    internal IReadOnlyList<Link> FindLinksOld(Link l)
     {
         List<Link> results = new List<Link>();
         Thought? from = l.From?.HasProperty("isWildcard") is true ? null : l.From;
@@ -181,7 +182,7 @@ public partial class UKS
         // If from is specified, start there for efficiency (most constrained search)
         if (from is not null)
         {
-            var attribs = GetAttributes(from, filter);
+            var attribs = GetAttributesOld(from, filter);
             foreach (Link link in attribs)
             {
                 if ((linkType is null || link.LinkType?.HasAncestor(linkType) == true) &&
@@ -211,39 +212,44 @@ public partial class UKS
         return results;
     }
 
-    private int conditionalQueryDepth = 0;
-    private readonly HashSet<Link> evaluatingConditions = new(ReferenceEqualityComparer.Instance);
-
-    private void SortLinks(ref List<Link> result2)
+    private void SortLinksOld(ref List<Link> result2)
     {
         result2 = result2.OrderByDescending(x => x.Weight).ToList();
     }
 
     // Temporary activation of one Thought reached during a query.
-    private class ThoughtWithQueryParams
+    private class ThoughtWithQueryParamsOld
     {
         public Thought thought = null!;
         public int hopCount;
         public int haveCount = 1;
         public float weight;
         public Thought? querySource;
+        // The relationship the chain that reached this Thought carries (has, greaterThan), or null if it
+        // was reached only through inheritable links (is-a): then everything about it counts.
+        public Thought? via;
         public override string ToString() =>
-            thought.Label + "  : " + hopCount + " : " + weight + "  Count: " + haveCount;
+            thought.Label + "  : " + hopCount + " : " + weight + "  Count: " + haveCount + (via is null ? "" : "  via " + via.Label);
     }
 
     // How far up inheritable links (is-a chains, etc.) a query and its evidence look.
-    private const int MaxInheritanceHops = 8;
+    private const int MaxInheritanceHopsOld = 8;
 
-    // BFS along inheritable links (is-a chains, etc.) with a hop cap for transitive inheritance.
-    private List<ThoughtWithQueryParams> BuildSearchList(List<Thought> q)
+    // BFS from the query sources, up to MaxInheritanceHopsOld. An inheritable link (is-a) passes on everything
+    // known about its target; a transitive one (has, greaterThan) passes on only its own relationship: Mary has
+    // a hand and a hand has fingers, so Mary has fingers, but the hand's color is not Mary's. Each entry keeps
+    // the relationship its chain carries (via) and the counts multiplied along it (haveCount: has.2 hand,
+    // has.5 finger gives 10 fingers, CountedLinkOld).
+    private List<ThoughtWithQueryParamsOld> BuildSearchListOld(List<Thought> q)
     {
-        List<ThoughtWithQueryParams> thoughtsToExamine = new();
-        HashSet<Thought> seen = new();
+        List<ThoughtWithQueryParamsOld> thoughtsToExamine = new();
+        Thought? inheritable = Labeled("inheritable");
+        Thought? isTransitive = Labeled("isTransitive");
 
         foreach (Thought t in q)
         {
-            if (t is null || !seen.Add(t)) continue;
-            thoughtsToExamine.Add(new ThoughtWithQueryParams
+            if (t is null || thoughtsToExamine.Any(x => x.thought == t)) continue;
+            thoughtsToExamine.Add(new ThoughtWithQueryParamsOld
             {
                 thought = t,
                 hopCount = 0,
@@ -252,60 +258,76 @@ public partial class UKS
             });
         }
 
-        //follow inheritable links to find all related thoughts, up to a maximum number of hops
         for (int i = 0; i < thoughtsToExamine.Count; i++)
         {
-            ThoughtWithQueryParams entry = thoughtsToExamine[i];
-            Thought t = entry.thought;
-            if (t is null) continue;
-
+            ThoughtWithQueryParamsOld entry = thoughtsToExamine[i];
             int nextHop = entry.hopCount + 1;
-            if (nextHop > MaxInheritanceHops) continue;
+            if (nextHop > MaxInheritanceHopsOld) continue;
 
-            foreach (Link r in t.LinksTo)
+            foreach (Link r in entry.thought.LinksTo)
             {
-                Thought? inheritable = Labeled("inheritable");
-                if (inheritable is null || r.LinkType is not Thought linkType || !linkType.HasProperty(inheritable) || r.To is null)
+                if (r.LinkType is not Thought linkType || r.To is null ||
+                    !FollowsInQueryOld(linkType, entry.via, inheritable, isTransitive, out Thought? via)) continue;
+                // The same Thought reached carrying the same relationship is one entry (the nearest).
+                if (thoughtsToExamine.FirstOrDefault(x => x.thought == r.To && x.via == via) is ThoughtWithQueryParamsOld known)
+                {
+                    if (nextHop < known.hopCount)
+                        known.hopCount = nextHop;
                     continue;
-
-                if (thoughtsToExamine.FirstOrDefault(x => x.thought == r.To) is ThoughtWithQueryParams twgp)
-                {
-                    if (nextHop < twgp.hopCount)
-                        twgp.hopCount = nextHop;
                 }
-                else
+                thoughtsToExamine.Add(new ThoughtWithQueryParamsOld
                 {
-                    thoughtsToExamine.Add(new ThoughtWithQueryParams
-                    {
-                        thought = r.To,
-                        hopCount = nextHop,
-                        weight = entry.weight * r.Weight,
-                        querySource = entry.querySource ?? entry.thought,
-                        haveCount = entry.haveCount * GetCount(linkType),
-                    });
-                    seen.Add(r.To);
-                }
+                    thought = r.To,
+                    hopCount = nextHop,
+                    weight = entry.weight * r.Weight,
+                    querySource = entry.querySource ?? entry.thought,
+                    haveCount = entry.haveCount * GetCountOld(linkType),
+                    via = via,
+                });
             }
         }
         return thoughtsToExamine;
     }
 
+    // Whether a query goes on along a link of this type from a Thought its chain reached carrying via
+    // (null: reached only through inheritable links), and what the next Thought's chain carries. An
+    // inheritable type (is-a) keeps via; a transitive one starts a chain of its own relationship
+    // (CarriedRelationshipOld), or continues the chain it is part of; any other type is not followed.
+    private bool FollowsInQueryOld(Thought linkType, Thought? via, Thought? inheritable, Thought? isTransitive, out Thought? nextVia)
+    {
+        nextVia = via;
+        if (inheritable is not null && linkType.HasProperty(inheritable)) return true;
+        if (isTransitive is null || !linkType.HasProperty(isTransitive)) return false;
+        nextVia = via ?? CarriedRelationshipOld(linkType);
+        return linkType.HasAncestor(nextVia);
+    }
+
+    // The relationship a transitive chain carries: the link's type without its count (has.2 is has), so a
+    // chain goes on through any count of it, or a more specific type of it.
+    private static Thought CarriedRelationshipOld(Thought linkType) =>
+        linkType.Parents.Any(parent => parent.HasAncestor("number"))
+            ? linkType.Parents.FirstOrDefault(parent => !parent.HasAncestor("number")) ?? linkType
+            : linkType;
+
     // Every link reachable from the query sources, as new result Links. foundIn records where
     // each result was found, which decides conflicts (the nearer wins).
-    private List<Link> GetAllLinksInternal(List<ThoughtWithQueryParams> thoughtsToExamine,
-        out Dictionary<Link, ThoughtWithQueryParams> foundIn)
+    private List<Link> GetAllLinksInternalOld(List<ThoughtWithQueryParamsOld> thoughtsToExamine,
+        out Dictionary<Link, ThoughtWithQueryParamsOld> foundIn)
     {
         List<Link> result = new();
         foundIn = new(ReferenceEqualityComparer.Instance);
         for (int i = 0; i < thoughtsToExamine.Count; i++)
         {
-            Thought t = thoughtsToExamine[i].thought;
+            ThoughtWithQueryParamsOld entry = thoughtsToExamine[i];
+            Thought t = entry.thought;
             if (t is null) continue; //safety
-            int haveCount = thoughtsToExamine[i].haveCount;
-            Thought? querySource = thoughtsToExamine[i].querySource ?? t;
+            int haveCount = entry.haveCount;
+            Thought querySource = entry.querySource ?? t;
             foreach (Link r in t.LinksTo)
             {
                 if (r.LinkType == IsAType) continue;
+                // A Thought a transitive chain reached gives only the chain's relationship.
+                if (entry.via is not null && r.LinkType?.HasAncestor(entry.via) != true) continue;
                 bool conditional = HasConditions(r);
                 // A possible link supplies no evidence unless a conditional
                 // supports it as a conclusion. Premises cannot assert their own truth.
@@ -316,60 +338,52 @@ public partial class UKS
                 bool existingConditional = existing is not null && HasConditions(existing);
                 if (existing is not null && !conditional && !existingConditional) continue;
 
-                //this is a fun hack which allows us to say that mary has 10 fingers because mary has 2 hands and
-                //each hand has 5 fingers.  The "has" link type is special-cased here to allow this kind of transitive counting.
-                Thought? hasAncestor = Labeled("has");
-                if (haveCount > 1 && hasAncestor is not null && r.LinkType?.HasAncestor(hasAncestor) == true)
+                if (r.From is null || r.LinkType is null || r.To is null) continue;
+                // Counted along a chain (Mary has.2 hand, a hand has.5 finger): the count multiplied.
+                if (haveCount > 1)
                 {
-                    if (r.From is null || r.LinkType is null || r.To is null) continue;
-                    Link r1 = new Link(querySource, r.LinkType, r.To)
-                    {
-                        Weight = r.Weight * thoughtsToExamine[i].weight,
-                    };
-                    Thought? newCountType = GetOrAddThought((GetCount(r.LinkType) * haveCount).ToString(), "number");
-
-                    // A counted type (has.2) is counted again from its uncounted base (has).
-                    Thought? rootThought = r.LinkType.Parents.Any(parent => parent.HasAncestor("number"))
-                        ? r.LinkType.Parents.FirstOrDefault(parent => !parent.HasAncestor("number")) ?? r.LinkType
-                        : r.LinkType;
-                    Thought? bestMatch = r.LinkType;
-                    List<Thought> missingAttributes = new();
-                    Thought? newLinkType = null;
-                    if (rootThought is not null && newCountType is not null)
-                    {
-                        newLinkType = SubclassExists(rootThought, new List<Thought> { newCountType }, ref bestMatch, ref missingAttributes);
-                        if (newLinkType is null)
-                            newLinkType = CreateSubclass(rootThought, new List<Thought> { newCountType });
-                    }
-                    if (newLinkType is null) continue;
-                    r1.LinkType = newLinkType;
-                    result.Add(r1);
-                    foundIn[r1] = thoughtsToExamine[i];
+                    if (CountedLinkOld(r, querySource, haveCount, entry.weight) is not Link counted) continue;
+                    result.Add(counted);
+                    foundIn[counted] = entry;
+                    continue;
                 }
-                else
+                Link r1 = new Link(querySource, r.LinkType, r.To)
                 {
-                    if (r.From is null || r.LinkType is null || r.To is null) continue;
-                    Link r1 = new Link(querySource, r.LinkType, r.To)
-                    {
-                        Weight = r.Weight * thoughtsToExamine[i].weight,
-                    };
-                    foreach (Link r3 in r.LinksTo.Where(x => x.LinkType != IsAType))
-                    {
-                        if (r3.LinkType is not null)
-                            r1.LinksToWriteable.Add(new Link(this) { From = r1, LinkType = r3.LinkType, To = r3.To });
-                    }
-                    result.Add(r1);
-                    foundIn[r1] = thoughtsToExamine[i];
+                    Weight = r.Weight * entry.weight,
+                };
+                foreach (Link r3 in r.LinksTo.Where(x => x.LinkType != IsAType))
+                {
+                    if (r3.LinkType is not null)
+                        r1.LinksToWriteable.Add(new Link(this) { From = r1, LinkType = r3.LinkType, To = r3.To });
                 }
+                result.Add(r1);
+                foundIn[r1] = entry;
             }
         }
         return result;
     }
 
+    // A link found along a counted transitive chain, as the query source's with the counts multiplied: Mary
+    // has.2 hand and a hand has.5 finger, so Mary has.10 finger. The type is the link's relationship without
+    // its count (CarriedRelationshipOld) specialized by the product (has.10), found or made. Null if it can't be made.
+    private Link? CountedLinkOld(Link r, Thought querySource, int haveCount, float weight)
+    {
+        if (r.LinkType is not Thought linkType || r.To is null) return null;
+        Thought? newCountType = GetOrAddThought((GetCountOld(linkType) * haveCount).ToString(), "number");
+        if (newCountType is null) return null;
+        Thought rootThought = CarriedRelationshipOld(linkType);
+        Thought? bestMatch = linkType;
+        List<Thought> missingAttributes = new();
+        Thought? newLinkType = SubclassExists(rootThought, new List<Thought> { newCountType }, ref bestMatch, ref missingAttributes)
+            ?? CreateSubclass(rootThought, new List<Thought> { newCountType });
+        if (newLinkType is null) return null;
+        return new Link(querySource, newLinkType, r.To) { Weight = r.Weight * weight };
+    }
+
     // Exception rule: the more specific (lower inheritance depth) wins over inherited defaults.
     // Tie-break: link From on a query source, then higher Weight.
-    private void RemoveConflictingResults(List<Link> result, List<Thought> querySources,
-        Dictionary<Link, ThoughtWithQueryParams> foundIn)
+    private void RemoveConflictingResultsOld(List<Link> result, List<Thought> querySources,
+        Dictionary<Link, ThoughtWithQueryParamsOld> foundIn)
     {
         for (int i = 0; i < result.Count; i++)
         {
@@ -389,7 +403,7 @@ public partial class UKS
                 bool exclusive = LinksAreExclusive(r1, r2);
                 if (!duplicate && !exclusive) continue;
 
-                Link keep = PreferMoreSpecificLink(r1, r2, querySources, foundIn);
+                Link keep = PreferMoreSpecificLinkOld(r1, r2, querySources, foundIn);
                 Link drop = keep == r1 ? r2 : r1;
                 int dropIndex = drop == r1 ? i : j;
                 result.RemoveAt(dropIndex);
@@ -403,8 +417,8 @@ public partial class UKS
         }
     }
 
-    private static Link PreferMoreSpecificLink(Link r1, Link r2, List<Thought> querySources,
-        Dictionary<Link, ThoughtWithQueryParams> foundIn)
+    private static Link PreferMoreSpecificLinkOld(Link r1, Link r2, List<Thought> querySources,
+        Dictionary<Link, ThoughtWithQueryParamsOld> foundIn)
     {
         int depth1 = foundIn.TryGetValue(r1, out var entry1) ? entry1.hopCount : 0;
         int depth2 = foundIn.TryGetValue(r2, out var entry2) ? entry2.hopCount : 0;
@@ -419,13 +433,13 @@ public partial class UKS
         return r1.Weight >= r2.Weight ? r1 : r2;
     }
 
-    private void RemoveFalseConditionals(List<Link> result)
+    private void RemoveFalseConditionalsOld(List<Link> result)
     {
         for (int i = 0; i < result.Count; i++)
         {
             Link r1 = result[i];
             if (!HasConditions(r1)) continue;
-            if (!ConditionsAreMet(r1))
+            if (!ConditionsAreMetOld(r1))
             {
                 failedConditions.Add(r1);
                 result.RemoveAt(i);
@@ -437,7 +451,7 @@ public partial class UKS
                 // this changes the query result, never the stored rule or its premise.
                 if (r1.LinkType?.HasProperty("isPossible") == true)
                 {
-                    Thought? ordinaryType = GetAssertionLinkType(r1.LinkType);
+                    Thought? ordinaryType = GetAssertionLinkTypeOld(r1.LinkType);
                     if (ordinaryType is null)
                     {
                         failedConditions.Add(r1);
@@ -448,33 +462,16 @@ public partial class UKS
                 }
                 succeededConditions.Add(r1);
                 if (r1.LinkType is not null)
-                    r1.LinkType = GetAssertionLinkType(r1.LinkType);
+                    r1.LinkType = GetAssertionLinkTypeOld(r1.LinkType);
             }
         }
     }
 
     // A possibility's (TYPE.?) ordinary type; any other type is itself.
-    private Thought GetAssertionLinkType(Thought linkType) =>
+    private Thought GetAssertionLinkTypeOld(Thought linkType) =>
         linkType.HasProperty("isPossible") ? GetPlainLinkType(linkType) ?? linkType : linkType;
 
-    /// <summary>
-    /// Determines whether a link type represents a conditional clause.
-    /// </summary>
-    /// <param name="linkType">Link type to inspect.</param>
-    /// <returns>True when the link type inherits the isConditional property.</returns>
-    internal static bool IsConditionalLinkType(Thought? linkType)
-    {
-        return linkType?.HasProperty("isConditional") == true;
-    }
-
-    // A link type joining statements, not Thoughts: a condition (IF) or a conjunction (AND).
-    internal static bool IsClauseLinkType(Thought? linkType) =>
-        IsConditionalLinkType(linkType) || linkType?.HasProperty("isConjunction") == true;
-
-    // A rule: the link has conditions (IF links) attached.
-    internal static bool HasConditions(Link link) => link.LinksTo.Any(condition => IsConditionalLinkType(condition.LinkType));
-
-    private bool LinkHasAncestor(Link r, List<Thought> ancestors)
+    private bool LinkHasAncestorOld(Link r, List<Thought> ancestors)
     {
         foreach (Thought ancestor in ancestors)
         {
@@ -485,7 +482,7 @@ public partial class UKS
         return false;
     }
 
-    int GetCount(Thought t)
+    int GetCountOld(Thought t)
     {
         int retVal = 1;
         foreach (Thought parent in t.Ancestors.Prepend(t))
@@ -494,20 +491,20 @@ public partial class UKS
         return retVal;
     }
 
-    bool ConditionsAreMet(Link r)
+    bool ConditionsAreMetOld(Link r)
     {
         bool foundCondition = false;
         foreach (Link r1 in r.LinksTo)
         {
             if (!IsConditionalLinkType(r1.LinkType)) continue;
             foundCondition = true;
-            if (r1.To is not Link condition || GetUnconditionalLink(condition) is null)
+            if (r1.To is not Link condition || GetUnconditionalLinkOld(condition) is null)
                 return false;
         }
         return foundCondition;
     }
 
-    Link? GetUnconditionalLink(Link? r)
+    Link? GetUnconditionalLinkOld(Link? r)
     {
         if (r?.From is null || r.LinkType is null || r.To is null) return null;
         // Re-entering the same premise cannot supply independent support for a rule.
@@ -517,20 +514,20 @@ public partial class UKS
             if (r.LinkType.HasProperty("isConjunction"))
             {
                 // Evaluate both branches so explanations include every failed leaf.
-                bool left = r.From is Link leftCondition && GetUnconditionalLink(leftCondition) is not null;
-                bool right = r.To is Link rightCondition && GetUnconditionalLink(rightCondition) is not null;
+                bool left = r.From is Link leftCondition && GetUnconditionalLinkOld(leftCondition) is not null;
+                bool right = r.To is Link rightCondition && GetUnconditionalLinkOld(rightCondition) is not null;
                 return left && right ? r : null;
             }
             Thought relationshipType = r.LinkType;
             if (relationshipType.HasProperty("isPossible"))
             {
-                Thought? ordinaryType = GetAssertionLinkType(relationshipType);
+                Thought? ordinaryType = GetAssertionLinkTypeOld(relationshipType);
                 if (ordinaryType is null) return null;
                 relationshipType = ordinaryType;
             }
             // Use the established inheritance/conflict pipeline, so local exceptions also
             // override inherited conditions. is.not is matched as an ordinary type identity.
-            Link? evidence = GetAttributes(r.From).FirstOrDefault(candidate =>
+            Link? evidence = GetAttributesOld(r.From).FirstOrDefault(candidate =>
                 ReferenceEquals(candidate.LinkType, relationshipType) && ReferenceEquals(candidate.To, r.To));
             if (evidence is null)
             {

@@ -19,6 +19,13 @@ nowUnderstoodState|Thanks, I understand now.
 stillNotReadState|I still can't read it that way.
 undoFirstState|"{sentencePart}" stated something. Undo it first, then give the relationships again.
 nothingToExplainState|Relationships explain a sentence I didn't understand, and none is waiting.
+nothingToAddState|Nothing is waiting for an explanation or an answer. A new sentence goes in the input box.
+notAnExplanationState|That doesn't explain "{sentencePart}". Can you say it another way?
+answerYesOrNoState|Please answer "{sentencePart}" with yes or no, then, if you like, "because" and the reason.
+cannotLearnFromNoState|Thanks. I can't learn from a "no" yet.
+rememberState|Thanks, I'll remember that.
+reasonNotReadState|I don't understand the reason "{sentencePart}".
+relationshipsAreAddedState|Relationships explain or correct the last input: type them in the Added box.
 notMentionedState|Those relationships don't mention anything in "{sentencePart}". Can you say it another way?
 unclearUnitState|I can't tell which "{wordPart}" you mean.
 noAntecedentState|I don't know what the pronoun refers to.

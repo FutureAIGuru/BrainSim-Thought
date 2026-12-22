@@ -58,7 +58,9 @@ public partial class UKS
             for (int len = remaining; len > 1; len--)
             {
                 var testSequence = resolvedTargets.GetRange(startIndex, len);
-                if (SequenceCache.TryGetValue(testSequence, out Thought? existing) && existing is not null)
+                Thought? existing;
+                lock (SequenceCache) SequenceCache.TryGetValue(testSequence, out existing);
+                if (existing is not null)
                     return (existing, len);
             }
             return (null, 0);
@@ -82,7 +84,7 @@ public partial class UKS
         //Finally, create the sequence and link to it
         SeqElement rawSequence = CreateRawSequence(resolvedTargets, label)!;
         var newSequence = FlattenSequence(rawSequence);
-        SequenceCache[newSequence] = rawSequence;
+        lock (SequenceCache) SequenceCache[newSequence] = rawSequence;
         return rawSequence;
 
     }
@@ -282,8 +284,9 @@ public partial class UKS
         if (s.LinksFrom.Count(x => x.LinkType != FrstType) > 1) return;
         // Remove its cache entry, if it has one (an identical sequence may own the entry instead).
         IReadOnlyList<Thought> sequenceContent = FlattenSequence(s);
-        if (SequenceCache.TryGetValue(sequenceContent, out Thought? cached) && ReferenceEquals(cached, s))
-            SequenceCache.Remove(sequenceContent);
+        lock (SequenceCache)
+            if (SequenceCache.TryGetValue(sequenceContent, out Thought? cached) && ReferenceEquals(cached, s))
+                SequenceCache.Remove(sequenceContent);
         //follow the chain and delete the elements.
         SeqElement? current = s;
         while (current is not null)
@@ -356,9 +359,13 @@ public partial class UKS
         foreach ((SeqElement sequence, IReadOnlyList<Thought> oldCacheKey) in oldCacheKeys)
         {
             // Only a sequence the cache holds is re-keyed.
-            if (!SequenceCache.TryGetValue(oldCacheKey, out Thought? cached) || !ReferenceEquals(cached, sequence)) continue;
-            SequenceCache.Remove(oldCacheKey);
-            SequenceCache[FlattenSequence(sequence)] = sequence;
+            IReadOnlyList<Thought> newCacheKey = FlattenSequence(sequence);
+            lock (SequenceCache)
+            {
+                if (!SequenceCache.TryGetValue(oldCacheKey, out Thought? cached) || !ReferenceEquals(cached, sequence)) continue;
+                SequenceCache.Remove(oldCacheKey);
+                SequenceCache[newCacheKey] = sequence;
+            }
         }
 
         void CollectAffectedSequence(SeqElement? sequence)
@@ -393,12 +400,12 @@ public partial class UKS
         return firstElement;
     }
 
-    //the sequence cache
+    //the sequence cache: every use locks it, since sequences may be added on several threads
     private readonly Dictionary<IReadOnlyList<Thought>, Thought> SequenceCache = new(new ThoughtListComparer());
 
     internal void ClearSequenceCache()
     {
-        SequenceCache.Clear();
+        lock (SequenceCache) SequenceCache.Clear();
     }
 
     // Reference-only comparer for a list of Thought

@@ -126,6 +126,79 @@ public sealed partial class ModuleInterpret : ModuleBase
     /// A blank input drops any such question, so the next input is read as new.
     /// </summary>
     /// <returns>A diagnostic report of each stage. The reply itself is in Answer.</returns>
+    /// <summary>
+    /// True while a sentence not understood waits for an explanation, or a question I couldn't answer for its
+    /// answer (<see cref="Add"/>).
+    /// </summary>
+    public bool WaitsForExplanation => pendingSentence is not null || pendingQuestion is not null;
+
+    /// <summary>True while <see cref="Add"/> has something to add to: an explanation, an answer, or yes/no.</summary>
+    public bool WaitsForAddedInput => WaitsForExplanation || pendingCorrection is not null;
+
+    /// <summary>
+    /// New input (the dialog's English input box): read as a sentence of its own, never as the explanation or
+    /// correction of an earlier one; whatever was waiting for one (a sentence not understood, a "Did you mean"
+    /// question) is dropped. Relationships add to the last input, so they belong in <see cref="Add"/>.
+    /// </summary>
+    public string NewInput(string sentence, bool rememberUnknownWords = false)
+    {
+        pendingSentence = null;
+        pendingCorrection = null;
+        pendingQuestion = null;
+        if (IsRelationshipText(sentence))
+        {
+            Answer = Reply("relationshipsAreAddedState");
+            return Answer;
+        }
+        return Input(sentence, rememberUnknownWords);
+    }
+
+    /// <summary>
+    /// Input added to the last one (the dialog's Added box, below the answer): the explanation of a sentence
+    /// not understood (sentences or relationships), relationships correcting the last sentence read, or the
+    /// answer to a "Did you mean" question. Never read as a sentence of its own: input that explains or answers
+    /// nothing says so, and what was waiting stays waiting. The same words as the waiting sentence, punctuated
+    /// differently, correct it and are read in its place. Empty input drops what was waiting.
+    /// </summary>
+    public string Add(string text, bool rememberUnknownWords = false)
+    {
+        corrections.Clear();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            bool waiting = WaitsForAddedInput;
+            pendingSentence = null;
+            pendingCorrection = null;
+            pendingQuestion = null;
+            Answer = Reply(waiting ? "neverMindState" : "nothingToAddState");
+            return waiting ? "Dropped the sentence waiting to be explained." : "";
+        }
+        if (IsRelationshipText(text)) return ExplainWithRelationships(text, rememberUnknownWords);
+        if (pendingQuestion is not null) return AnswerQuestion(text, rememberUnknownWords);
+        if (pendingCorrection is var (_, _, suggestion) && pendingCorrection is var question)
+        {
+            if (TryToAnswerCorrection(text, rememberUnknownWords, out string answered)) return answered;
+            pendingCorrection = question;  // not yes or no: the question is still open
+            Answer = Reply("suggestionState", ("wordPart", Spelling(suggestion)));
+            return "";
+        }
+        if (pendingSentence is string unexplained)
+        {
+            pendingSentence = null;
+            if (WordsOnly(text) == WordsOnly(unexplained)) return Input(text, rememberUnknownWords);
+            if (TryToLearnFromExplanation(unexplained, text, rememberUnknownWords, out string report))
+            {
+                Answer += CorrectionNote();
+                return report;
+            }
+            pendingSentence = unexplained;
+            Answer = Reply("notAnExplanationState", ("sentencePart", unexplained));
+            return $"Not taken as an explanation of \"{unexplained}\": each of its sentences must be understood, a question " +
+                "exactly when the waiting sentence is one, and it must share a meaning with it.";
+        }
+        Answer = Reply("nothingToAddState");
+        return "";
+    }
+
     public string Input(string sentence, bool rememberUnknownWords = false)
     {
         corrections.Clear();
@@ -174,6 +247,7 @@ public sealed partial class ModuleInterpret : ModuleBase
         string report = "";
         bool kept = false;
         lastWinner = null;
+        pendingQuestion = null;  // a new sentence: an earlier open question is no longer the one answered
         madeWhileReading.Clear();
         theUKS.TryChange(sentence, () =>
         {
@@ -276,6 +350,8 @@ public sealed partial class ModuleInterpret : ModuleBase
                 // known fact rules it out (exclusive with it, or its negation). Rules that bear on the
                 // question explain the answer (Explanation).
                 bool asksReason = TemplateOf(winner).HasProperty("asksReason");
+                // A yes/no question with no answer stays open: its answer may come in the Added box (Answers.cs).
+                if (executed.Count == 0 && refutation is null) KeepOpen(sentence, said.Where(IsQuery));
                 Answer = executed.Count == 0 && refutation is not null ? Reply("refutedState", ("clausePart", Clause(refutation))) :
                     executed.Count == 0 ? (Reply("notKnownState") + " " + WhyNotKnown()).TrimEnd() : string.Join("\n",
                     executed.Select(result => asksReason ? ReasonFor(result, sentenceThought) : Answered(result, sentenceThought)).Distinct());
@@ -408,9 +484,9 @@ public sealed partial class ModuleInterpret : ModuleBase
             string spelling = piece.Spelling;
             if (piece.Note is string note) wordsRead.Add(note);
             var readings = piece.Readings.Select(known => new Reading(known.Word, null, known.Weight, null, "a known word")).ToList();
-            // No exact match: perhaps the regular plural of a known noun ("tails"), read by rule.
-            if (readings.Count == 0 && RegularPluralOf(piece) is var (singularWord, byRule))
-                readings.Add(new Reading(singularWord, plural, 1, byRule, $"the regular plural of a known word, by the rule {byRule}"));
+            // No exact match: perhaps a regular form of a known word ("tails", "bigger"), read by rule.
+            if (readings.Count == 0 && RegularFormOf(piece) is var (baseWord, formInflection, byRule))
+                readings.Add(new Reading(baseWord, formInflection, 1, byRule, $"the regular {formInflection.Label} of a known word, by the rule {byRule}"));
             // Else what it may be: a misspelling of a known word ("fdio"), the closest first; then, remembering new
             // words, the plural of a noun not known yet either ("horses": horse), then a word of its own ("glorps").
             // Each place in a template takes the first that fits it, and the sentence word becomes the one its
@@ -647,20 +723,23 @@ public sealed partial class ModuleInterpret : ModuleBase
     // The forms generation spelled by rule for the current sentence's answer (for the report).
     private readonly List<RuleForm> rulesSaid = new();
 
-    // Reading: the known noun a word is the regular plural of ("tails": w:tail by sDefault), if any, by the
-    // inflection stage (RECOGNITION.md): a plural rule's form ending ends the word's characters, and the rest
-    // with the rule's base ending spells a known word. The rules run forward from the noun must give the
-    // spelling back (the same stage run forward: FormByRule), so a word with a stored plural, a class that takes
-    // none (a proper noun, a mass noun) or a verb form ("goes") is never read so.
-    private (Thought Singular, string Rule)? RegularPluralOf(Piece piece)
+    // Reading: the known word a word is a regular form of ("tails": w:tail + plural by sDefault; "bigger": w:big +
+    // comparative by erDoubling), if any, by the inflection stage (RECOGNITION.md): a rule's form ending ends the
+    // word's characters, and the rest with the rule's base ending spells a known word. The rules run forward from
+    // that word must give the spelling back (the same stage run forward: FormByRule), so a word with a stored form,
+    // a class that takes none (a proper noun, a mass noun) or a verb form ("goes") is never read so. Clitics are
+    // read as bound templates, and a derivation would make a word of another class, so neither is read here.
+    private (Thought Base, Thought Inflection, string Rule)? RegularFormOf(Piece piece)
     {
-        if (!PluralsByRule || plural is null || inflectionStage is null || piece.Start is null || piece.End is null)
+        if (!PluralsByRule || inflectionStage is null || piece.Start is null || piece.End is null)
             return null;
         foreach (Thought match in theUKS.RecognizeSpan(inflectionStage, piece.Start, piece.End))
-            if (RecognitionAgents.ResultsOf(match).Any(result => ReferenceEquals(result.Result, plural)))
-                foreach (Thought word in RecognitionAgents.RewrittenAs(match))
-                    if (FormByRule(word, plural) is var (spelling, rule) && spelling == piece.Spelling)
-                        return (word, rule);
+            foreach (var (inflection, _) in RecognitionAgents.ResultsOf(match))
+                if (inflectionRoot is not null && inflection.HasAncestor(inflectionRoot) && !inflection.HasAncestor("clitic") &&
+                    inflection.GetTargetOfFirstLinkOfType("derives") is null)
+                    foreach (Thought word in RecognitionAgents.RewrittenAs(match))
+                        if (FormByRule(word, inflection) is var (spelling, rule) && spelling == piece.Spelling)
+                            return (word, inflection, rule);
         return null;
     }
 
@@ -716,7 +795,7 @@ public sealed partial class ModuleInterpret : ModuleBase
 
     // The bases a rule forming an inflection gives back for a spelling of characters, most likely first: each
     // counts only if the rule run forward gives the spelling back. A stem some word is spelled by is left out
-    // (a known noun's plural is read by RegularPluralOf) unless stemMayBeKnown ("likes": "like" a reply's word).
+    // (a known noun's plural is read by RegularFormOf) unless stemMayBeKnown ("likes": "like" a reply's word).
     private List<(string stem, Thought rule)> InflectionStems(SeqElement start, SeqElement end, string spelling, Thought inflection, bool stemMayBeKnown = false)
     {
         var guesses = new List<(string stem, Thought rule)>();

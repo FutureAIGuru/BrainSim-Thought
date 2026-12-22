@@ -19,6 +19,13 @@ nowUnderstoodState|Merci, je comprends maintenant.
 stillNotReadState|Je ne peux toujours pas la lire ainsi.
 undoFirstState|« {sentencePart} » a affirmé quelque chose. Annulez-le d'abord, puis redonnez les relations.
 nothingToExplainState|Les relations expliquent une phrase que je n'ai pas comprise, et aucune n'attend.
+nothingToAddState|Rien n'attend d'explication ni de réponse. Une nouvelle phrase va dans la zone de saisie.
+notAnExplanationState|Cela n'explique pas « {sentencePart} ». Pouvez-vous le dire autrement ?
+answerYesOrNoState|Répondez à « {sentencePart} » par oui ou non, puis, si vous voulez, « parce que » et la raison.
+cannotLearnFromNoState|Merci. Je ne sais pas encore apprendre d'un « non ».
+rememberState|Merci, je m'en souviendrai.
+reasonNotReadState|Je ne comprends pas la raison « {sentencePart} ».
+relationshipsAreAddedState|Les relations expliquent ou corrigent la dernière saisie : tapez-les dans la zone Ajout.
 notMentionedState|Ces relations ne mentionnent rien de « {sentencePart} ». Pouvez-vous le dire autrement ?
 unclearUnitState|Je ne sais pas quel « {wordPart} » vous voulez dire.
 noAntecedentState|Je ne sais pas à quoi le pronom se rapporte.

@@ -147,8 +147,9 @@ public partial class UKS
         //underlying properties
         AddStatement("is-a", "hasProperty", "isTransitive");
         AddStatement("is-a", "hasProperty", "inheritable");
+        // has is transitive, not inheritable: Mary has a hand and a hand has fingers, so Mary has fingers,
+        // but the hand's color is not Mary's (GetAttributes).
         AddStatement("has", "hasProperty", "isTransitive");
-        AddStatement("has", "hasProperty", "inheritable");
         AddStatement("located-in", "is-a", "LinkType");
         AddStatement("located-in", "hasProperty", "isEphemeral");
         AddStatement("attention-focus", "is-a", "LinkType");

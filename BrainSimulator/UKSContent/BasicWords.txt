@@ -431,11 +431,20 @@
 # "then" joins things in order; no template reads it yet (teaching examples use it).
 [w:then->is-a->conjunction]
 [w:then->spelled->^t h e n]
-# "bigger than the cat": no template reads comparisons yet; a known word, so not taken for "then".
+# "bigger than the cat" (comparativeComplement); a known word, so not taken for "then".
 [comparisonWord->is-a->wordType]
 [comparisonWord->hasProperty->closedClass]
 [w:than->is-a->comparisonWord]
 [w:than->spelled->^t h a n]
+# Comparatives (2026-12-22): the comparative adds "more" to an adjective's meaning, making it a
+# relationship ("bigger" means big.more.!: "Spot is bigger than Rover" is [spot->big.more->rover];
+# comparativeComplement in Templates.txt). The rules spell the form (erDoubling: big -> bigger).
+[more->is-a->linkTypeModifier]
+[comparative->addsMeaning->more.!]
+[w:big->is-a->adjective]
+[big->is-a->size]
+[w:big->means->big]
+[w:big->spelled->^b i g]
 # Words that join clauses. When nothing else reads a sentence, a sentence template may also end
 # just before one or start just after one: "Fido is a dog and Fido is hungry" holds two clauses.
 [joinsClauses->is-a->Property]
@@ -491,6 +500,12 @@
 [w:yes->means->affirmative]
 [w:yes->spelled->^y e s]
 [w:no->is-a->replyWord]
+# "because" gives a reason: "Yes, because Spot is bigger than Rover and Rover is bigger than Fido" answers a
+# question I couldn't answer (ModuleInterpret.Answers.cs, found by its class). No template reads it yet.
+[reasonWord->is-a->wordType]
+[reasonWord->hasProperty->closedClass]
+[w:because->is-a->reasonWord]
+[w:because->spelled->^b e c a u s e]
 [w:no->means->negative]
 [w:no->spelled->^n o]
 [w:chases->means->chases.!]

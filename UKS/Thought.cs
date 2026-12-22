@@ -446,10 +446,11 @@ public partial class Thought
         List<Thought> childrenToReparent = this is Link ? new() : Children.ToList();
 
         if (this is not Link) Store.ReplaceDeletedSequenceValues(this);
-        foreach (Link typedLink in _linksAsType.ToList())
+        // LinksAsType, LinksTo and LinksFrom copy each list under its lock: other threads may be adding links.
+        foreach (Link typedLink in LinksAsType)
             typedLink.From?.RemoveLink(typedLink);
 
-        foreach (Link r in _linksTo
+        foreach (Link r in LinksTo
             .Where(candidate => candidate.To is SeqElement seq && ReferenceEquals(seq.FRST, seq))
             .ToList())
         {
@@ -457,10 +458,10 @@ public partial class Thought
                 Store.DeleteSequence(sequence);
         }
 
-        foreach (Link r in _linksTo.ToList())
+        foreach (Link r in LinksTo)
             RemoveLink(r);
 
-        foreach (Link r in _linksFrom.ToList())
+        foreach (Link r in LinksFrom)
             (r.From ?? this).RemoveLink(r);
 
         foreach (Thought child in childrenToReparent)

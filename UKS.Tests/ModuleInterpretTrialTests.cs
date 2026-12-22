@@ -332,7 +332,7 @@ public class ModuleInterpretTrialTests
     {
         var (store, module) = FreshInterpreter();
         module.Input("Fido is in the yard.", rememberUnknownWords: true);
-        module.Input("Rover is a big dog.", rememberUnknownWords: true);
+        module.Input("Rover is a huge dog.", rememberUnknownWords: true);
         module.Input("Fido is in the kitchen.", rememberUnknownWords: true);
 
         Assert.Equal("Undone: Fido is in the kitchen.", module.UndoLastInput());
@@ -341,9 +341,9 @@ public class ModuleInterpretTrialTests
 
         // What the statement taught about its words goes with it: they stay only as words heard (the
         // sentence's record, SentenceMemory.cs), of no class.
-        Assert.Equal("Undone: Rover is a big dog.", module.UndoLastInput());
+        Assert.Equal("Undone: Rover is a huge dog.", module.UndoLastInput());
         Assert.True(store.Labeled("w:rover").HasAncestor("unknownWordType"));
-        Assert.True(store.Labeled("w:big").HasAncestor("unknownWordType"));
+        Assert.True(store.Labeled("w:huge").HasAncestor("unknownWordType"));
         module.UndoLastInput();
         Assert.Equal("Nothing to undo.", module.UndoLastInput());
         Assert.Null(Find(store, "[fido->located->yard]"));

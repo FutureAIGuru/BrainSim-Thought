@@ -202,8 +202,9 @@ public partial class UKS
             // reusing it (to compress a new sequence) would build on empty elements.
             var created = new HashSet<Thought>(changes.Where(change => change.Kind == UKSTransaction.Change.ThoughtCreated)
                 .Select(change => change.Thought), ReferenceEqualityComparer.Instance);
-            foreach (var key in SequenceCache.Where(entry => created.Contains(entry.Value)).Select(entry => entry.Key).ToList())
-                SequenceCache.Remove(key);
+            lock (SequenceCache)
+                foreach (var key in SequenceCache.Where(entry => created.Contains(entry.Value)).Select(entry => entry.Key).ToList())
+                    SequenceCache.Remove(key);
             lock (transaction.Changes) transaction.Changes.Clear();
         }
         finally

@@ -34,7 +34,7 @@ public class ModuleInterpretTeachingBatteryTests
     [InlineData("Fido became hungry.", "Fido is hungry.", "The cat became sleepy.", "cat|is|sleepy")]
     // New relationship types.
     // (A new verb alone, "The cat fears Fido", needs no teaching: NewVerbsNeedNoTeaching.)
-    [InlineData("Fido is bigger than the cat.", "[fido->bigger->cat]", "The dog is bigger than Rover.", "dog|bigger|rover")]
+    [InlineData("Fido is taller than the cat.", "[fido->taller->cat]", "The dog is taller than Rover.", "dog|taller|rover")]
     [InlineData("Fido never chases cats.", "[fido->chases.not->cat]", "Rover never chases dogs.", "rover|chases.not|dog")]
     // Other ways of saying is-a.
     [InlineData("Fido is one of the dogs.", "Fido is a dog.", "Rover is one of the cats.", "rover|is-a|cat")]

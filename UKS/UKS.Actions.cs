@@ -72,12 +72,9 @@ public partial class UKS
             }
             // Answered from everything known about the subject (inheritance, conflicts, rules whose
             // conditions are met), not only a link stored on it. The type must be the one asked
-            // about: is.past is not an answer to is.
-            List<Link> known = GetAttributes(action.From).Where(link => link.To == action.To).ToList();
-            retVal.AddRange(known.Where(link => link.LinkType == relationshipType));
-            // Else a known link whose type entails it (UKS.Entailment.cs): chases answers chases.can.
-            if (retVal.Count == 0) retVal.AddRange(Entailed(known, relationshipType));
-            return retVal;
+            // about: was.is is not an answer to is. Else a known link whose type entails it
+            // (UKS.Entailment.cs): chases answers chases.can.
+            return Query(action.From, new Link(this) { LinkType = relationshipType, To = action.To }, 0, exactly: true);
         }
 
         Thought? filterTarget = action.HasLink("filterBy")?.To;
@@ -86,20 +83,9 @@ public partial class UKS
             Thought? filterBy = GetOrAddThought("filterBy", "Property");
             if (filterBy is not null) query.AddLink(filterBy, filterTarget);
         }
-        retVal = FindLinks(query).ToList();
-        // Known links of any type whose type entails the one asked (UKS.Entailment.cs): "What can Fido
+        // A known link whose type entails the one asked is found too (UKS.Entailment.cs): "What can Fido
         // do?" (Action.can) finds chases.can from chases.
-        if (!IsWildcard(relationshipType))
-        {
-            Link anyType = new(this) { From = action.From, To = action.To };
-            if (filterTarget is not null && Labeled("filterBy") is Thought filterBy) anyType.AddLink(filterBy, filterTarget);
-            IEnumerable<Link> known = FindLinks(anyType).Where(link => !retVal.Any(found =>
-                found.From == link.From && found.LinkType == link.LinkType && found.To == link.To));
-            foreach (Link entailed in Entailed(known, relationshipType))
-                if (!retVal.Any(found => found.From == entailed.From && found.LinkType == entailed.LinkType && found.To == entailed.To))
-                    retVal.Add(entailed);
-        }
-        return retVal;
+        return FindLinks(query).ToList();
     }
 
     /// <summary>
