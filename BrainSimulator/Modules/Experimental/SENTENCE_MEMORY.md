@@ -24,7 +24,7 @@ work without it"). An active memory of a few dozen sentences should be enough; f
 - `ModuleInterpret.SentenceMemory.cs`: while the input itself is read (`recordingInput`; not soft-failure tries
   or teaching re-reads), its record is written outside the undo history (`AsRecord`): `SentenceIn*`, its own
   character and word sequences, new words (as words of no class), what each word was read as, every match
-  record, fill, phrase facet and meaning. After the reading, `Remember` adds `hadOutcome` (stated, asked,
+  (recorded on its words since 2026-12-23), fill and meaning. After the reading, `Remember` adds `hadOutcome` (stated, asked,
   statedNothing, notRead, notSettled), `wonBy` (the winning match), removes words made for readings no word took,
   and fades every earlier sentence (`FadeSentences`: weight x0.98 per input, active at 0.5 or more, about 35
   inputs; the report says how many are active). An undone statement's record stays, marked `undone`.

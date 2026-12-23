@@ -31,6 +31,9 @@ namespace BrainSimulator.Modules;
 //    feet), that relationship is used instead ([dogs0->has->foot0]).
 //  - A description that the class itself satisfies tells nothing apart: if dogs are brown, "the
 //    brown dog" is just the dog.
+//  - An existential's noun phrase (introducedRole: "There was a little girl") introduces a new thing,
+//    even said with "a": introducedAs, one new instance; introducedGroupAs, a new group. So does a phrase
+//    naming what it describes with "a" ("a boy named Tim"); the new thing is named when made (Name).
 // Context that might settle which of several is meant is not considered yet.
 public sealed partial class ModuleInterpret
 {
@@ -38,6 +41,37 @@ public sealed partial class ModuleInterpret
 
     private bool IsReferentDescriptor(Thought? meaning) =>
         meaning is Link { LinkType: Thought type } && theUKS.Labeled("referentDescriptor") is Thought descriptor && type.HasAncestor(descriptor);
+
+    // A descriptor that introduces a new thing (introducedAs, introducedGroupAs).
+    private bool IsIntroduction(Thought? meaning) =>
+        IsReferentDescriptor(meaning) && ((Link)meaning!).LinkType!.Label is "introducedAs" or "introducedGroupAs";
+
+    /// <summary>
+    /// A value filling an existential's noun phrase (introducedRole) as a new thing: a descriptor's outermost
+    /// layer, which decides how it is found, becomes an introduction; a bare class ("There was a girl") a
+    /// descriptor with no description. A plural is a new group.
+    /// </summary>
+    private Thought Introduced(Thought value, bool isPlural)
+    {
+        Thought type = theUKS.GetOrAddThought(isPlural ? "introducedGroupAs" : "introducedAs", "referentDescriptor")!;
+        if (IsReferentDescriptor(value)) return new Link(((Link)value).From, type, ((Link)value).To);
+        return value is Link ? value : new Link(value, type, null);
+    }
+
+    // Whether a word filling an element in a match is plural.
+    private bool IsPluralIn(SeqElement element, SeqElement start, SeqElement last, Thought match)
+    {
+        for (SeqElement? word = start; word is not null && word != last.NXT; word = word.NXT)
+            if (Fills(word, element, match) && ReferenceEquals(InflectionOf(word), plural)) return true;
+        return false;
+    }
+
+    // An introduced thing (an existential's meaning): made, named, and its class and description are what was stated.
+    private IEnumerable<Link> Introduce(Link introduction)
+    {
+        if (Referent(introduction, question: false) is not Thought made) return [];
+        return made.LinksTo.Where(link => link.LinkType == isA).Concat(DescriptionOf(made, introduction)).ToList();
+    }
 
     /// <summary>
     /// A describing phrase's meanings, as one descriptor: its head (the class, or a descriptor of an
@@ -63,7 +97,10 @@ public sealed partial class ModuleInterpret
         for (SeqElement? element = pattern; element is not null && !definite; element = element.NXT)
             for (SeqElement? word = start; word is not null && word != last.NXT && !definite; word = word.NXT)
                 definite = word.VLU.HasProperty("isDefinite") && Fills(word, element, match);
-        Thought type = theUKS.GetOrAddThought(!definite ? "kindDescribedAs" : isPlural ? "groupDescribedAs" : "oneDescribedAs", "referentDescriptor");
+        // "a boy named Tim" is one new boy, not a kind of boy.
+        bool named = !definite && descriptions.Any(description => description.LinkType is Thought type && Ordinary(type).Label == "namedAs");
+        Thought type = theUKS.GetOrAddThought(named ? (isPlural ? "introducedGroupAs" : "introducedAs") :
+            !definite ? "kindDescribedAs" : isPlural ? "groupDescribedAs" : "oneDescribedAs", "referentDescriptor");
         // Each further description is a layer around the first (Description reads them all).
         Thought descriptor = head;
         foreach (Link description in descriptions) descriptor = new Link(descriptor, type, NamedReferent(description, match, pattern, start, last));
@@ -117,7 +154,17 @@ public sealed partial class ModuleInterpret
         if (Description(descriptor, question, out Thought? kindOf) is not { } described || kindOf is null) return null;
         var constraints = described.Select(part => (Type: Ordinary(part.Type), part.Target)).ToList();
         bool kind = descriptor.LinkType == theUKS.Labeled("kindDescribedAs");
-        bool isGroup = descriptor.LinkType == theUKS.Labeled("groupDescribedAs");
+        bool isGroup = descriptor.LinkType == theUKS.Labeled("groupDescribedAs") || descriptor.LinkType == theUKS.Labeled("introducedGroupAs");
+        // Introduced: always a new one in a statement, named if its description names it; a question can't introduce.
+        if (IsIntroduction(descriptor))
+        {
+            if (question) return null;
+            List<(Thought Type, Thought Target)> names = constraints.Where(part => part.Type.Label == "namedAs").ToList();
+            Thought introduced = Described(kindOf, theUKS.GetOrAddThought(isGroup ? "isGroup" : "isInstance", "Property")!,
+                constraints.Except(names).ToList());
+            foreach (var (_, word) in names) Name(introduced, word);
+            return introduced;
+        }
 
         List<ReferentReading> readings = ReferentReadings(kindOf, constraints, kind, isGroup, question);
         if (readings.Count == 0) return null;

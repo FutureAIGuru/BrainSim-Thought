@@ -385,7 +385,6 @@
 [hasCharacters->is-a->readingLink]
 [inflectedAs->is-a->readingLink]
 [alternativeValue->is-a->readingLink]
-[matchesTemplate->is-a->readingLink]
 [fills->is-a->readingLink]
 [inMatch->is-a->readingLink]
 # Where a kept fact came from.

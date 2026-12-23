@@ -15,6 +15,18 @@ The system has a few hundred words in BasicWords.txt (and an optional 2,000-word
 - Indirect objects (2026-12-22): "Abrams handed Browne the cigarette" / "handed the cigarette to
   Browne" link the recipient to the event, `[[abrams→was.hands→cigarette]→recipient→browne]`. Not yet: asking
   for it ("Who did Abrams hand the cigarette to?"); saying it is untested.
+- Stories (2026-12-22): discourse markers store nothing ("Once upon a time", "One day", "once", "of course",
+  "all of a sudden"); "there was/were" introduces its noun phrase, with what follows it ("There was a cat in the
+  doghouse": `[cat0→was.located→doghouse]`); "a girl named Lucy" makes Lucy a girl ("Once upon a time, there was a
+  little girl named Lucy": `[lucy→is-a→girl]`, `[lucy→is→little]`, no girl0). Not yet: "there" as a place
+  ("The cat is there"), "It is raining".
+- Idioms (2026-12-22; 2026-12-23 no flag: a reading with more literal words beats one reading them through wildcards): a fixed phrase is one unit of its class and beats reading its words one by one: "in
+  front of" (located.inFrontOf), "on top of", "next to", "kicked the bucket" (`was.dies`: an idiom's words lend it
+  their tense, while "kicks the ball" stays literal). A start of 7; the way to add more is data (BasicWords), and later
+  teaching, WordNet's multiword lemmas and corpus discovery.
+- Infinitive complements (2026-12-22): "Lily wanted to play" is `[lily→was.wants→[lily→plays]]`; what is wanted is
+  not stated. Any action verb takes one (so "arrived barking", read with "to" put in by soft failure, comes out as
+  if arriving were wanting); which verbs take one should be learned.
 - Negation and modals compose onto the relationship whatever words say them: "Dogs don't chase
   cats" = "No dogs chase cats"; "can't" = "No dogs can".
 - The past tense uses the UKS history; a new place archives the old one ("Where was Fido before?").
@@ -48,6 +60,10 @@ The system has a few hundred words in BasicWords.txt (and an optional 2,000-word
 - Regular verb forms are read and said by rule, not stored (2026-12-22: 55 removed from BasicWords):
   "barked" is the past tense or the past participle ("The dog has barked"); an unknown one
   ("glorped") is a new verb + past tense; a learned verb stores only its stem.
+- Verbs stored by their stems (2026-12-22: KernelWords' 1,019 verbs, now `actionVerb`s): "want" means the
+  relationship its third person names (wants.!, made when first read), its forms read and said by rule ("Fido
+  wanted the ball", "What does Fido want?" → "Fido wants a ball."). BasicWords still stores its verbs by the third
+  person.
 - "Fido pursued the cat" explained by "Fido chased the cat" makes pursue another verb for chases.
 - Misspellings corrected silently or asked about ("Did you mean ...?").
 - Closed classes complete, so function words are never guessed.
@@ -85,10 +101,10 @@ The system has a few hundred words in BasicWords.txt (and an optional 2,000-word
 ## Doesn't work
 
 ### Sentence shapes
-- Expletive "it" and "there": "It is raining" (it resolves to Fido), "There was a girl named Lucy".
+- Expletive "it": "It is raining" (it resolves to Fido).
 - Verbs with no object: "Fido sleeps", "The fish swims", "No dogs can talk" (every relationship needs
   a target).
-- Infinitives ("loved to play"), verb-phrase coordination ("laughed and danced"), "A, B and C".
+- Verb-phrase coordination ("laughed and danced"), "A, B and C".
 - Relative clauses ("the dog that chased the cat"), passives ("was chased by"). Comparatives are read
   (2026-12-22: "Spot is bigger than Rover" is `[spot→big.more→rover]`) and would chain if `more`
   were known to be transitive (queries follow transitive relationships; that is to be learned), but not said, reversed ("smaller"), denied ("Is Fido bigger than Spot?" is

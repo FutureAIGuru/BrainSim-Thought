@@ -107,7 +107,7 @@ public sealed partial class ModuleInterpret
             ("languagePattern", "languageElement"), ("template", "languageElement"), ("phrase", "languageElement"),
             ("templateMatches", "languageElement"), ("templateMatches", "Abstract"), ("newReferentReading", "languageElement"),
             ("meaningAction", "languageElement"), ("reply", "languageElement"), ("replyState", "Abstract"), ("replyRole", "Abstract"),
-            ("Sentence", "languageElement"), ("p:is_a", "phrase"), ("contraction", "inflection"), ("w:should", "auxiliary"),
+            ("Sentence", "workingMemory"), ("p:is_a", "phrase"), ("contraction", "inflection"), ("w:should", "auxiliary"),
             ("can", "linkTypeModifier"), ("might", "linkTypeModifier"), ("should", "linkTypeModifier"),
             ("will", "linkTypeModifier"), ("ongoing", "linkTypeModifier"),
             ("doAuxiliary", "auxiliary"), ("modalAuxiliary", "auxiliary"), ("w:what", "questionWord"), ("w:who", "questionWord"),
@@ -122,6 +122,11 @@ public sealed partial class ModuleInterpret
                     if (type.Parents.Count > 1 && type.Parents.Contains(linkType)) type.RemoveParent(linkType);
         if (theUKS.Labeled("recognitionLink") is Thought recognition && recognition.Parents.Count > 1 && theUKS.Labeled("LinkType") is Thought root)
             recognition.RemoveParent(root);
+        // 2026-12-23: no idiom flag (a reading with more literal words is preferred); its classes are plain phrases.
+        if (theUKS.Labeled("isIdiom") is Thought idiom)
+            foreach (Link flagged in idiom.LinksFrom.ToList()) flagged.From?.RemoveLink(flagged);
+        foreach (var (former, now) in new[] { ("prepositionIdiom", "multiWordPreposition"), ("verbIdiom", "multiWordVerb") })
+            if (theUKS.Labeled(former) is Thought renamed && theUKS.Labeled(now) is null) renamed.Label = now;
     }
 
     // Whether a template, word or reply may be used in the current language: it belongs to none, or to it.
@@ -167,7 +172,6 @@ public sealed partial class ModuleInterpret
         templateSequenceSearch = theUKS.GetOrAddThought("InterpretTemplateSearch", theUKS.Labeled("TemplateSequenceSearch"));
         // A loaded network may predate this option. Initialization must create it, not just look it up.
         templateSequenceSearch.AddLink("hasProperty", theUKS.GetOrAddThought("allowTrailingInput", "SearchOption"));
-        matchesTemplate = theUKS.GetOrAddThought("matchesTemplate", "LinkType");
         isWildcard = theUKS.Labeled("isWildcard");
         wordType = theUKS.Labeled("wordType");
         unknownWordType = theUKS.Labeled("unknownWordType");
@@ -175,8 +179,17 @@ public sealed partial class ModuleInterpret
         // A sentence word fills a template element: the binding a MEANS role is resolved through.
         // GetMeanings records it while confirming that a template covers its run of words.
         fills = theUKS.GetOrAddThought("fills", "LinkType");
-        // Each match of a template is a Thought of its own (Recognition: RecordMatch), kept while its sentence is read.
-        theUKS.GetOrAddThought("templateMatches", "workingMemory");
+        // Matches are recorded on the sentence's words (Recognition); a network saved by an earlier version holds
+        // them as Thoughts of their own (templateMatch*, under templateMatches): they go.
+        if (theUKS.Labeled("templateMatches") is Thought oldMatches)
+        {
+            foreach (Thought oldMatch in oldMatches.Children.ToList())
+            {
+                foreach (Link own in oldMatch.LinksTo.ToList()) oldMatch.RemoveLink(own);
+                oldMatch.Delete();
+            }
+            oldMatches.Delete();
+        }
         // Stage 1 of recognition (RECOGNITION.md): each word's spelling is a template, matched between c:sp.
         wordRoot = theUKS.Labeled("word");
         spelled = theUKS.Labeled("spelled");
@@ -192,10 +205,6 @@ public sealed partial class ModuleInterpret
                 resultLink: formsInflection, rewriteLink: baseEnding, reentersStage: wordStage,
                 values: new RecognitionAgents.StageValues(ContextLink: theUKS.GetOrAddThought("inLanguage", "LinkType")));
         alternativeValue = theUKS.GetOrAddThought("alternativeValue", "LinkType");
-        matchOf = theUKS.GetOrAddThought("matchOf", "LinkType");
-        startsMatch = theUKS.GetOrAddThought("startsMatch", "LinkType");
-        endsAt = theUKS.GetOrAddThought("endsAt", "LinkType");
-        inMatch = theUKS.GetOrAddThought("inMatch", "LinkType");
         isA = theUKS.Labeled("is-a");
         spelled = theUKS.Labeled("spelled");
         wordForm = theUKS.Labeled("wordForm");
@@ -242,6 +251,11 @@ public sealed partial class ModuleInterpret
         theUKS.Labeled("location")?.RemoveParent(theUKS.Labeled("LinkType"));
         if (theUKS.Labeled("in.!") is Thought inAction) theUKS.Labeled("w:in")?.RemoveLink(means!, inAction);
         if (theUKS.Labeled("on.!") is Thought onAction) theUKS.Labeled("w:on")?.RemoveLink(means!, onAction);
+
+        // "Once upon a time" and "One day" were times (atTime longAgo) before they were discourse markers.
+        foreach (string name in new[] { "p:once_upon_a_time", "p:one_day" })
+            if (theUKS.Labeled(name) is Thought marker && marker.Parents.Count > 1) marker.RemoveParent("timePhrase");
+        if (theUKS.Labeled("w:once") is Thought once && once.Parents.Count > 1) once.RemoveParent("phraseWord");
 
         // "Rover is a small dog" had templates of its own; the complement is now a described kind,
         // which an is-a statement reads as the class plus the description (Execute).
@@ -376,7 +390,8 @@ public sealed partial class ModuleInterpret
                 // clause template reads a clause of it, between words that join clauses (and, if, a comma).
                 passes: new RecognitionAgents.StagePasses(templateRoot,
                     new[] { clause, theUKS.Labeled("questionClause") }.OfType<Thought>().ToList(), joinsClauses));
-        theUKS.GetOrAddThought("Sentence", "workingMemory");
+        // The sentences read: the recent history (context, antecedents), each with its words and readings.
+        theUKS.GetOrAddThought("Sentence", "languageElement");
         PlaceLanguageCategories();
     }
 

@@ -231,8 +231,10 @@ public sealed partial class ModuleInterpret
     }
 
     // A sentence template generation may say with: not a question, in the language being said.
+    // A template kept for reading only (readsOnly: a story's discourse frame, an existential) is never said.
     private bool Says(Thought template) =>
-        template.GetTargetOfFirstLinkOfType(hasWords) is SeqElement && !template.HasProperty(asksQuestion) && InLanguage(template);
+        template.GetTargetOfFirstLinkOfType(hasWords) is SeqElement && !template.HasProperty(asksQuestion) &&
+        !template.HasProperty("readsOnly") && InLanguage(template);
 
     /// <summary>
     /// The ways a sentence template says a fact (the sentence stage reversed, RecognitionAgents.BindMeaning): each
@@ -589,6 +591,15 @@ public sealed partial class ModuleInterpret
                 continue;
             }
             Thought baseWord = BaseWordOf(word, out Thought? inflection) ?? word;
+            // A verb stored by its stem: the stem is its plain form, which agrees with a plural ("dogs want"); its third
+            // person by rule with a singular ("Fido wants"); a noun's plural of the same spelling is no verb.
+            if (IsStemVerb(baseWord))
+            {
+                if (inflection is null) { if (!pluralSubject) return false; }
+                else if (inflection.Label == "thirdPersonSingular") { if (pluralSubject) return false; }
+                else if (ReferenceEquals(inflection, plural)) return false;
+                continue;
+            }
             if (inflection is not null && !ReferenceEquals(inflection, plural)) continue;
             if (!FormsOf(baseWord, plural).Any()) continue;
             if (ReferenceEquals(inflection, plural) != pluralSubject) return false;
@@ -673,11 +684,17 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private IEnumerable<Thought> WordsExpressing(Thought wordClass, Thought concept, Thought? required)
     {
-        IEnumerable<Thought> plain = WordsOf(wordClass, word => Expresses(word.GetTargetOfFirstLinkOfType(means), concept));
+        // A kernel verb says the relationship its third person names (VerbMeaning: w:want says wants.!).
+        bool verbs = wordClass.HasAncestor("verb");
+        Thought? MeaningOf(Thought word) => verbs ? VerbMeaning(word, make: false) : word.GetTargetOfFirstLinkOfType(means);
+        IEnumerable<Thought> plain = WordsOf(wordClass, word => Expresses(MeaningOf(word), concept));
+        // A verb stored by its stem is said in its plain form ("they want") or its third person by rule ("Fido wants").
+        if (verbs && theUKS.Labeled("thirdPersonSingular") is Thought third)
+            plain = plain.SelectMany(word => IsStemVerb(word) && RegularVerbForm(word, third) is Thought thirdPerson ? [word, thirdPerson] : new[] { word });
         IEnumerable<Thought> inflected = concept.Parents.SelectMany(added => inflectionRoot!.Descendants
             .Where(inflection => ReferenceEquals(AddedMeaning(inflection), added))
             .SelectMany(inflection => WordsOf(wordClass, word => concept.Parents.Any(rest => !ReferenceEquals(rest, added) &&
-                Expresses(word.GetTargetOfFirstLinkOfType(means), rest)), inflection)));
+                Expresses(MeaningOf(word), rest)), inflection)));
         // A required inflection may be a class of inflections ("??.verb.inflection": any form).
         return plain.Concat(inflected).Where(word => required is null || InflectionOfForm(word)?.HasAncestor(required) == true);
     }

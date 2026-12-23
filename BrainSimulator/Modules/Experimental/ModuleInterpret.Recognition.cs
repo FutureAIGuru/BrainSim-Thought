@@ -19,13 +19,14 @@ public sealed partial class ModuleInterpret
     /// a wrong local reading ("in" as a bare noun phrase) no longer hides the word's other classes.
     /// Matches are only added, so repeating until nothing changes gives the same set whatever order
     /// they are found in. When nothing covers the sentence, sentence templates are also matched as its
-    /// clauses (between words that join clauses), unless lookForClauses is false. Afterwards each word
-    /// gets one phrase facet (PhraseFacets), for teaching and display.
+    /// clauses (between words that join clauses), unless lookForClauses is false. The matches are
+    /// recorded on the sentence's words (RecognitionAgents: each is a link from its first word to its
+    /// template, ending at its last word).
     /// </summary>
     public List<Thought> GetTemplates(Thought sentenceThought, bool lookForClauses = true)
     {
         var templates = new List<Thought>(); // Diagnostic summary only, assembled from the UKS below.
-        if (patternRoot is null || vlu is null || matchesTemplate is null)
+        if (patternRoot is null || vlu is null)
             return templates;
         if (sentenceThought.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement first) return templates;
         guessedWords.Clear();
@@ -38,25 +39,35 @@ public sealed partial class ModuleInterpret
         AsRecord(() =>
         {
             theUKS.Recognize(sentenceStage, first, WalkRulesOf(), lookForClauses);
-            // The words each match covers link to its template, for the phrase facets and the report.
-            for (SeqElement? start = first; start is not null; start = start.NXT)
-                foreach (Thought match in MatchesAt(start).ToList())
-                    for (SeqElement? input = start; input is not null; input = input.NXT)
-                    {
-                        input.AddLink(matchesTemplate, TemplateOf(match));
-                        if (ReferenceEquals(input, EndOf(match))) break;
-                    }
             read = ValuesRead(first);
         });
         // A guess about a word is knowledge, undone with the reading; what was read is the input's record.
         if (classifyUnknownWords) ClassifyUnknownWords(first);
         AsRecord(() => ResolveReadings(first, read));
         if (classifyUnknownWords) RefineNounClasses(first);
-        AsRecord(() => PhraseFacets(first));
 
-        for (SeqElement? element = first; element is not null; element = element.NXT)
-            foreach (Link link in element.LinksTo)
-                if (link.LinkType == matchesTemplate && !templates.Contains(link.To)) templates.Add(link.To);
+        for (SeqElement? start = first; start is not null; start = start.NXT)
+            foreach (Thought match in MatchesAt(start))
+                if (!templates.Contains(TemplateOf(match))) templates.Add(TemplateOf(match));
+        return templates;
+    }
+
+    /// <summary>
+    /// The templates whose matches cover a sentence word, in the order recorded (from the first word on): the
+    /// report's word attachments.
+    /// </summary>
+    public List<Thought> TemplatesCovering(SeqElement word)
+    {
+        var templates = new List<Thought>();
+        SeqElement? first = word.FRST ?? word;
+        for (SeqElement? start = first; start is not null; start = start.NXT)
+        {
+            foreach (Thought match in MatchesAt(start))
+                if ((ReferenceEquals(start, word) || Follows(word, start)) && (ReferenceEquals(EndOf(match), word) || Follows(EndOf(match), word)) &&
+                    !templates.Contains(TemplateOf(match)))
+                    templates.Add(TemplateOf(match));
+            if (ReferenceEquals(start, word)) break;
+        }
         return templates;
     }
 
@@ -90,12 +101,14 @@ public sealed partial class ModuleInterpret
     /// What the interpreter still checks when a template element takes a sentence word (the engine has
     /// found the value it takes, guessing only into open classes, with the inflection it requires): a word
     /// whose inflection adds meaning (past, ongoing) only where the template uses the element's meaning
-    /// ("Fido was a dog" must not be the present is-a), unless it lends it to a verb ("did go"); a singular
+    /// ("Fido was a dog" must not be the present is-a), unless it lends it to a verb ("did go") or the element is a
+    /// literal word, which lends its inflection to the meaning ("kicked the bucket": was.dies); a singular
     /// common noun not where a determiner is lacking (MayStandBare), unless a sentence nothing reads is read
     /// again with that rule relaxed (SoftFailure: "Fido is in yard").
     /// </summary>
     private bool Accepts(Thought template, SeqElement element, SeqElement input, Thought value) =>
-        (AddedMeaning(InflectionOf(input, value)) is null || IsMeansOperand(template, element.VLU) || LendsInflection(input)) &&
+        (AddedMeaning(InflectionOf(input, value)) is null || IsMeansOperand(template, element.VLU) || LendsInflection(input) ||
+            !element.VLU.HasProperty(isWildcard)) &&
         (MayStandBare(template, element.VLU, value, ReferenceEquals(InflectionOf(input, value), plural)) || relaxDeterminers && StoodBare(value));
 
     // A singular common noun let stand without a determiner while the rule is relaxed: if the reading that takes it
@@ -257,35 +270,7 @@ public sealed partial class ModuleInterpret
     }
 
     // The sentence word a match starts at.
-    private SeqElement? MatchStart(Thought match) =>
-        match.LinksFrom.FirstOrDefault(link => link.LinkType == startsMatch)?.From as SeqElement;
-
-    /// <summary>
-    /// Gives each sentence word one phrase facet (a languagePattern VLU), for teaching (Units) and
-    /// display: from the first word, the longest match starting there (the strongest of equally long
-    /// ones) covers its words, then the next word after it, and so on. Recognition does not use them.
-    /// </summary>
-    private void PhraseFacets(SeqElement first)
-    {
-        for (SeqElement? element = first; element is not null; element = element.NXT)
-            foreach (Link link in element.LinksTo.Where(link => link.LinkType == vlu && link.To.HasAncestor(patternRoot)).ToList())
-                element.RemoveLink(link);
-        for (SeqElement? start = first; start is not null;)
-        {
-            Thought? longest = null;
-            // Phrases only: a sentence template's facet would hide the phrases teaching names (Units).
-            foreach (Thought match in MatchesAt(start).Where(match => !TemplateOf(match).Parents.Contains(templateRoot))
-                .OrderByDescending(match => TemplateOf(match).Weight))
-                if (longest is null || Follows(EndOf(match), EndOf(longest))) longest = match;
-            if (longest is null) { start = start.NXT; continue; }
-            for (SeqElement? element = start; element is not null; element = element.NXT)
-            {
-                element.AddLink(vlu, TemplateOf(longest));
-                if (ReferenceEquals(element, EndOf(longest))) break;
-            }
-            start = EndOf(longest).NXT;
-        }
-    }
+    private static SeqElement? MatchStart(Thought match) => RecognitionAgents.StartOf(match);
 
     // A template that can be part of a sentence: a statement clause, or a yes/no question clause
     // ("Is Fido green" in "Is Fido green if Fido is outside?"). Its meaning is one relationship.
@@ -295,7 +280,7 @@ public sealed partial class ModuleInterpret
     public List<Thought> GetMeanings(Thought sentenceThought)
     {
         var meanings = new List<Thought>();
-        if (means is null || matchesTemplate is null || isWildcard is null || fills is null) return meanings;
+        if (means is null || isWildcard is null || fills is null) return meanings;
         if (sentenceThought.GetTargetOfFirstLinkOfType("hasWords") is not SeqElement first) return meanings;
 
         bool added;
@@ -310,19 +295,13 @@ public sealed partial class ModuleInterpret
                     if (template.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement pattern) continue;
 
                     // The template must account for exactly the match's words: find a walk that ends at
-                    // its last word (smaller phrases inside it already have their meanings), binding each
-                    // covered word to the template element it fills in this match.
+                    // its last word (smaller phrases inside it already have their meanings), and record it:
+                    // each word, or inner match, fills a template element in this match (fills, tagged
+                    // inMatch). Its inner matches are its part of the match tree credit flows down.
                     List<Step>? walk = Walks(template, start, last, child => !ReferenceEquals(child, match) && HasUsableMeaning(child))
                         .FirstOrDefault(steps => ReferenceEquals(steps[^1].Last, last));
                     if (walk is null) continue;
-                    // The inner matches it was read with: its part of the match tree credit flows down.
-                    RecognitionAgents.RecordParts(match, walk.Select(step => step.Child));
-                    foreach (Step step in walk)
-                        for (SeqElement word = step.First; ; word = word.NXT!)
-                        {
-                            word.AddLink(fills, step.Element)?.AddLink(inMatch!, match);
-                            if (ReferenceEquals(word, step.Last)) break;
-                        }
+                    RecognitionAgents.RecordWalk(match, walk.Select(step => new RecognitionAgents.WalkStep(step.Element, step.First, step.Last, step.Child)));
 
                     // Substitute the meaning bound to each role or class wildcard in each MEANS pattern.
                     var bound = new List<Thought>();
@@ -344,7 +323,7 @@ public sealed partial class ModuleInterpret
                             if (resolved is Link placed && lent.Count > 0 && template.HasProperty("lendsToEvent") && placed.From is Link happened &&
                                 Modified(happened.LinkType, lent) is Thought eventType)
                                 resolved = new Link(new Link(happened.From, eventType, happened.To), placed.LinkType, placed.To);
-                            else if (resolved is Link modified && lent.Count > 0 && Modified(modified.LinkType, lent) is Thought type)
+                            else if (resolved is Link modified && lent.Count > 0 && !IsReferentDescriptor(modified) && Modified(modified.LinkType, lent) is Thought type)
                                 resolved = new Link(modified.From, type, modified.To);
                             // A question asks about the relationship its words supply (the outer one). So does a template
                             // whose source is a question ("Was Fido in the yard yesterday?": a question placed at a time;
@@ -402,7 +381,10 @@ public sealed partial class ModuleInterpret
         if (ReferenceEquals(end, word) && (element.VLU.HasProperty(isWildcard) ? TakesWord(element.VLU, word, TemplateOf(match)) : ValuesOf(word).Contains(element.VLU)))
         {
             Thought value = ValueFor(word, element.VLU, TemplateOf(match));
-            return WithInflection(value.LinksTo.FirstOrDefault(link => link.LinkType == means)?.To, InflectionOf(word, value)) is Thought meaning ? [meaning] : [];
+            // In a verb's place a kernel verb means its relationship (VerbMeaning: "wanted" is was.wants.!).
+            Thought? own = ElementClasses(element.VLU).Any(wordClass => wordClass.HasAncestor("verb"))
+                ? VerbMeaning(value, make: true) : value.LinksTo.FirstOrDefault(link => link.LinkType == means)?.To;
+            return WithInflection(own, InflectionOf(word, value)) is Thought meaning ? [meaning] : [];
         }
         var classes = ElementClasses(element.VLU).ToList();
         Thought? child = Preferred(MatchesAt(word).Where(child => !ReferenceEquals(child, match) && ReferenceEquals(EndOf(child), end) &&
@@ -420,8 +402,9 @@ public sealed partial class ModuleInterpret
     private Thought? UsableMeaning(Thought match)
     {
         bool isClause = IsClause(TemplateOf(match)) || TemplateOf(match).HasProperty("meansRelationship");
+        // A clause supplies its statement, or the new thing it introduces ("there was a girl": IsIntroduction).
         return match.LinksTo.FirstOrDefault(link => link.LinkType == means &&
-            (link.To is not Link || IsReferentDescriptor(link.To)) != isClause)?.To;
+            (isClause && IsIntroduction(link.To) || (link.To is not Link || IsReferentDescriptor(link.To)) != isClause))?.To;
     }
 
     private bool HasUsableMeaning(Thought match) => UsableMeaning(match) is not null;
@@ -441,10 +424,12 @@ public sealed partial class ModuleInterpret
         // adjective, now that one clause match holds both inner readings.
         List<Thought> rivals = readings.ToList();
         if (rivals.Count < 2) return rivals;
+        // Then the more specific: a reading that reads more of the words as literal words, where a rival reads them
+        // through wildcards ("kicked the bucket" as one phrase, not kicks + the bucket: LiteralsLessThanAnother).
         if (readings is IOrderedEnumerable<Thought> ordered)
-            return ordered.ThenBy(reading => GuessesMoreThanAnother(reading, rivals))
+            return ordered.ThenBy(reading => GuessesMoreThanAnother(reading, rivals)).ThenBy(reading => LiteralsLessThanAnother(reading, rivals))
                 .ThenByDescending(reading => Fit(reading, expectsTarget)).ThenByDescending(reading => TemplateOf(reading).Weight);
-        return rivals.OrderBy(reading => GuessesMoreThanAnother(reading, rivals))
+        return rivals.OrderBy(reading => GuessesMoreThanAnother(reading, rivals)).ThenBy(reading => LiteralsLessThanAnother(reading, rivals))
             .ThenByDescending(reading => Fit(reading, expectsTarget)).ThenByDescending(reading => TemplateOf(reading).Weight);
     }
 
@@ -498,36 +483,59 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private bool Guesses(Thought match) => GuessedWords(match).Count > 0;
 
-    // The sentence words a reading guesses the class of (Guesses). Two readings of the same words can each
-    // read the other inside them (a phrase standing for a word of its head's class): a reading already being
-    // asked about guesses nothing more inside itself, which ends the circle.
-    private HashSet<SeqElement> GuessedWords(Thought match)
+    // The sentence words a reading guesses the class of (Guesses).
+    private HashSet<SeqElement> GuessedWords(Thought match) => WordsRead(match).Guessed;
+
+    // The sentence words a reading reads as literal words of a template or phrase, at any depth (LiteralsLessThanAnother).
+    private HashSet<SeqElement> LiteralWords(Thought match) => WordsRead(match).Literal;
+
+    // How a reading reads its words: those it guesses the class of, and those a template names literally. Two readings
+    // of the same words can each read the other inside them (a phrase standing for a word of its head's class): a
+    // reading already being asked about reads nothing more inside itself, which ends the circle.
+    private (HashSet<SeqElement> Guessed, HashSet<SeqElement> Literal) WordsRead(Thought match)
     {
         // Remembered until a match is added anywhere (matches are only added, so their number tells).
-        int matches = theUKS.Labeled("templateMatches")?.Children.Count ?? 0;
-        if (matches != guessesKnownAt) { guessesKnown.Clear(); guessesKnownAt = matches; }
-        if (guessesKnown.TryGetValue(match, out HashSet<SeqElement>? known)) return known;
-        var guessed = new HashSet<SeqElement>();
-        if (MatchStart(match) is not SeqElement start || !askingGuesses.Add(match)) return guessed;
+        int matches = RecognitionAgents.MatchVersion;
+        if (matches != wordsReadKnownAt) { wordsReadKnown.Clear(); wordsReadKnownAt = matches; }
+        if (wordsReadKnown.TryGetValue(match, out var known)) return known;
+        (HashSet<SeqElement> Guessed, HashSet<SeqElement> Literal) read = ([], []);
+        if (MatchStart(match) is not SeqElement start || !askingWordsRead.Add(match)) return read;
         try
         {
-            List<Step>? walk = Walks(TemplateOf(match), start, EndOf(match), child => !ReferenceEquals(child, match) && !askingGuesses.Contains(child))
+            List<Step>? walk = Walks(TemplateOf(match), start, EndOf(match), child => !ReferenceEquals(child, match) && !askingWordsRead.Contains(child))
                 .FirstOrDefault(steps => ReferenceEquals(steps[^1].Last, EndOf(match)));
             foreach (Step step in walk ?? [])
-                if (step.Child is not null) guessed.UnionWith(GuessedWords(step.Child));
-                else if (ValueFor(step).HasAncestor(unknownWordType) && step.Element.VLU.HasProperty(isWildcard)) guessed.Add(step.First);
+                if (step.Child is not null)
+                {
+                    var inner = WordsRead(step.Child);
+                    read.Guessed.UnionWith(inner.Guessed);
+                    read.Literal.UnionWith(inner.Literal);
+                }
+                else if (!step.Element.VLU.HasProperty(isWildcard)) read.Literal.Add(step.First);
+                else if (ValueFor(step).HasAncestor(unknownWordType)) read.Guessed.Add(step.First);
         }
-        finally { askingGuesses.Remove(match); }
+        finally { askingWordsRead.Remove(match); }
         // A result cut short by the circle is not remembered: asked from outside it, it may be more.
-        if (askingGuesses.Count == 0) guessesKnown[match] = guessed;
-        return guessed;
+        if (askingWordsRead.Count == 0) wordsReadKnown[match] = read;
+        return read;
     }
 
-    private readonly Dictionary<Thought, HashSet<SeqElement>> guessesKnown = new(ReferenceEqualityComparer.Instance);
-    private int guessesKnownAt = -1;
+    /// <summary>
+    /// Whether a rival is more specific: it reads as literal words every word this reading does, and more (set
+    /// inclusion, no counting). A fixed phrase ("in front of", "kicked the bucket") beats reading its words through
+    /// wildcards one by one; a template naming a word ("there was") beats one taking it as any word of a class.
+    /// </summary>
+    private bool LiteralsLessThanAnother(Thought reading, IEnumerable<Thought> rivals)
+    {
+        HashSet<SeqElement> literal = LiteralWords(reading);
+        return rivals.Any(rival => !ReferenceEquals(rival, reading) && literal.IsProperSubsetOf(LiteralWords(rival)));
+    }
 
-    // The readings GuessedWords is asking about now, outermost first.
-    private readonly HashSet<Thought> askingGuesses = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Thought, (HashSet<SeqElement> Guessed, HashSet<SeqElement> Literal)> wordsReadKnown = new(ReferenceEqualityComparer.Instance);
+    private int wordsReadKnownAt = -1;
+
+    // The readings WordsRead is asking about now, outermost first.
+    private readonly HashSet<Thought> askingWordsRead = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// Whether a reading guesses more than one of its rivals: the rival guesses only some of the words
@@ -646,10 +654,15 @@ public sealed partial class ModuleInterpret
                     if (UsableMeaning(child) is Link || MatchStart(child) is not SeqElement childStart) continue;
                     if (Walks(TemplateOf(child), childStart, EndOf(child), inner => !ReferenceEquals(inner, child) && HasUsableMeaning(inner))
                         .FirstOrDefault(inner => ReferenceEquals(inner[^1].Last, EndOf(child))) is List<Step> innerWalk)
+                    {
                         Collect(innerWalk);
+                    }
                     continue;
                 }
-                if (LendsInflection(step.First) && AddedMeaning(InflectionOf(step.First)) is Thought tense) lent.Add(tense);
+                // An auxiliary lends its tense ("did go"), and so does a literal word: a phrase's words lend theirs to what it
+                // means ("kicked the bucket": was.dies.!).
+                if ((LendsInflection(step.First) || !step.Element.VLU.HasProperty(isWildcard)) &&
+                    AddedMeaning(InflectionOf(step.First)) is Thought tense) lent.Add(tense);
                 // A word whose class lendsMeaning (a number) adds what it means: "has 4 legs" is has.4. Only in a
                 // class's place: a word the template names ("is one of the") is how it says its relationship.
                 Thought value = ValueFor(step);
@@ -713,6 +726,8 @@ public sealed partial class ModuleInterpret
                     // A word in the asked role names the class of the answer: "What color": ??.color.
                     // A question word (its class asksForValue) is the query variable: "Who is outside?".
                     return FilledValues(word, element, match).Select(value =>
+                        element.VLU.HasProperty("introducesReferent") ? Introduced(value, IsPluralIn(element, start, last, match)) :
+                        element.VLU.HasProperty("unasserted") ? Unasserted(value) :
                         element.VLU.HasAncestor("askedRole") ? theUKS.GetOrAddThought($"??.{value.Label}")! :
                         ElementClasses(element.VLU).Any(wordClass => wordClass.HasProperty("asksForValue")) ? theUKS.Labeled("??")! :
                         value.HasProperty(setRelationship) && AddedMeaning(InflectionOf(word)) is null
@@ -766,34 +781,40 @@ public sealed partial class ModuleInterpret
     private Thought? LentInflection(SeqElement start, SeqElement last, Thought match)
     {
         for (SeqElement? word = start; word is not null && word != last.NXT; word = word.NXT)
-            if (LendsInflection(word) && InflectionOf(word) is Thought inflection &&
-                word.LinksTo.Any(link => link.LinkType == fills && link.LinksTo.Any(tag => tag.LinkType == inMatch && tag.To == match)))
+            if (LendsInflection(word) && InflectionOf(word) is Thought inflection && Covers(match, word))
                 return inflection;
         return null;
     }
 
     #region Matches
 
-    // A match is a Thought of its own: the first word starts it (startsMatch), it is of a template
-    // (matchOf) and ends at a word (endsAt); its meanings are attached to it. Matches of one template
-    // over different words stay distinct, so a template can take an earlier match of itself as an
-    // element, and the engine's loop (RecognitionAgents.Recognize, which records them) can pile "(A and B)
-    // and C" on "A and B". The words it covers also link to its template (matchesTemplate, GetTemplates),
-    // for the phrase facets and the report.
+    // A match is recorded on the sentence (RecognitionAgents): the link [[first word → startsMatch → template]
+    // → endsAt → last word]; its meanings are attached to it. Matches of one template over different words
+    // stay distinct, so a template can take an earlier match of itself as an element, and the engine's loop
+    // (RecognitionAgents.Recognize, which records them) can pile "(A and B) and C" on "A and B". The walk it
+    // was read with: each word or inner match fills a template element (fills), tagged inMatch the match.
 
     // The matches that start at a sentence word.
-    private IEnumerable<Thought> MatchesAt(SeqElement word) =>
-        word.LinksTo.Where(link => link.LinkType == startsMatch && link.To is not null).Select(link => link.To);
+    private static IEnumerable<Thought> MatchesAt(SeqElement word) => RecognitionAgents.MatchesAt(word);
 
-    private Thought TemplateOf(Thought match) => match.GetTargetOfFirstLinkOfType(matchOf)!;
+    private static Thought TemplateOf(Thought match) => RecognitionAgents.TemplateOf(match)!;
 
-    private SeqElement EndOf(Thought match) => (SeqElement)match.GetTargetOfFirstLinkOfType(endsAt)!;
+    private static SeqElement EndOf(Thought match) => RecognitionAgents.EndOf(match)!;
 
-    // Whether a word fills a template element in a given match (a word can fill elements of the same
-    // template in an inner and an outer match).
-    private bool Fills(SeqElement word, SeqElement element, Thought match) =>
-        word.LinksTo.Any(link => link.LinkType == fills && link.To == element &&
-            link.LinksTo.Any(tag => tag.LinkType == inMatch && tag.To == match));
+    // Whether a word fills a template element in a given match: the element's filler in the match's recorded
+    // walk is the word, or an inner match covering it (a word can fill elements of the same template in an
+    // inner and an outer match).
+    private static bool Fills(SeqElement word, SeqElement element, Thought match) =>
+        RecognitionAgents.FillersOf(match).Any(entry => ReferenceEquals(entry.Element, element) && IsOrCovers(entry.Filler, word));
+
+    // Whether a word is read in a match's recorded walk, itself or inside an inner match.
+    private static bool Covers(Thought match, SeqElement word) =>
+        RecognitionAgents.FillersOf(match).Any(entry => IsOrCovers(entry.Filler, word));
+
+    // A filler is the word, or a match from a word at or before it to one at or after it.
+    private static bool IsOrCovers(Thought filler, SeqElement word) =>
+        ReferenceEquals(filler, word) || RecognitionAgents.IsMatch(filler) && MatchStart(filler) is SeqElement start && EndOf(filler) is SeqElement end &&
+            (ReferenceEquals(start, word) || Follows(word, start)) && (ReferenceEquals(end, word) || Follows(end, word));
 
     #endregion
 }

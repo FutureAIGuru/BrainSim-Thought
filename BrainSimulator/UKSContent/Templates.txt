@@ -235,6 +235,38 @@
 [timeFirstTemplate->is-a->template]
 [timeFirstTemplate->hasWords->^??.timeWord w:comma ??.clause.timedStatementRole]
 [timeFirstTemplate->means->[??.clause.timedStatementRole->atTime.!->??.timeWord]]
+# Discourse markers (2026-12-22): "Once upon a time, there was a girl", "One day a dog barked": a marker organizes a story
+# and states no fact, so the sentence means its clause. A marker joins clauses (BasicWords), so the clause may follow a
+# comma or start right after it.
+[markedStatementRole->is-a->templateRole]
+[discourseFirstTemplate->is-a->template]
+[discourseFirstTemplate->hasWords->^??.discourseMarker w:comma ??.clause.markedStatementRole]
+[discourseFirstTemplate->means->??.clause.markedStatementRole]
+[discourseFirstBareTemplate->is-a->template]
+[discourseFirstBareTemplate->hasWords->^??.discourseMarker ??.clause.markedStatementRole]
+[discourseFirstBareTemplate->means->??.clause.markedStatementRole]
+# Existentials (2026-12-22): "There was a little girl" introduces a new thing (introducedRole: one new instance, even
+# said with "a", a new group if plural); "There was a cat in the doghouse" also states what follows about it. "there"
+# names no place here and "was" no fact of its own: only the copula's tense reaches what follows (was.located).
+[introducedRole->is-a->templateRole]
+[introducedRole->hasProperty->introducesReferent]
+[existentialTemplate->is-a->template]
+[existentialTemplate->hasWords->^w:there ??.copula ??.nounPhrase.introducedRole]
+[existentialTemplate->means->??.nounPhrase.introducedRole]
+# "There was once a little girl": a marker between the copula and what it introduces.
+[existentialMarkedTemplate->is-a->template]
+[existentialMarkedTemplate->hasWords->^w:there ??.copula ??.discourseMarker ??.nounPhrase.introducedRole]
+[existentialMarkedTemplate->means->??.nounPhrase.introducedRole]
+[existentialPlacedTemplate->is-a->template]
+[existentialPlacedTemplate->hasWords->^w:there ??.copula ??.nounPhrase.subjectRole.introducedRole ??.copulaComplement]
+[existentialPlacedTemplate->means->??.copulaComplement]
+# "a little boy named Tim": a thing described by its name (namedAs expects a word: the name itself). Said with "a" it is
+# one new thing, named when made (Reference.cs); "the dog named Rover" is the one so named.
+[namedNounPhrase->is-a->nounPhrase]
+[namedNounPhrase->hasProperty->describesReferent]
+[namedNounPhrase->hasWords->^??.nounPhrase ??.namingWord ??.noun.nameRole]
+[namedNounPhrase->means->??.nounPhrase]
+[namedNounPhrase->means->[??.nounPhrase->namedAs.!->??.noun.nameRole]]
 # "When was Fido in the yard?" asks the time of what the question after "when" finds (when joins
 # clauses, BasicWords): [question->atTime.?->??].
 [timedQuestionRole->is-a->templateRole]
@@ -350,6 +382,14 @@
 [recipientPredicate->is-a->eventPredicate]
 [recipientPredicate->hasWords->^??.eventPredicate.eventRole w:to ??.nounPhrase.recipientRole]
 [recipientPredicate->means->[??.eventPredicate.eventRole->recipient.!->??.nounPhrase.recipientRole]]
+# Infinitive complements (2026-12-22): "Lily wanted to play", "Abrams intended to bark", "loved to play with the ball": what
+# is wanted is an event whose subject is the clause's (control), nested and not stated ([lily->was.wants->[lily->plays]]:
+# the infinitiveRole is unasserted, so Lily isn't said to play). Any action verb takes one for now.
+[infinitiveRole->is-a->templateRole]
+[infinitiveRole->hasProperty->unasserted]
+[infinitivePredicate->is-a->eventPredicate]
+[infinitivePredicate->hasWords->^??.actionVerb w:to ??.eventPredicate.infinitiveRole]
+[infinitivePredicate->means->[subjectRole->??.actionVerb->??.eventPredicate.infinitiveRole]]
 # "handed Browne the cigarette": the recipient between the verb and its object.
 [ditransitivePredicate->is-a->eventPredicate]
 [ditransitivePredicate->hasWords->^??.actionVerb ??.nounPhrase.recipientRole ??.nounPhrase.complementRole]
@@ -428,6 +468,16 @@
 [compoundTemplate->is-a->clause]
 [timedClauseTemplate->is-a->clause]
 [namingTemplate->is-a->clause]
+[existentialTemplate->is-a->clause]
+[existentialMarkedTemplate->is-a->clause]
+# Read, not said: a discourse frame means only its clause (saying one would say the clause again, forever), and an
+# answer says a fact plainly ("A cat was in the doghouse"), not as an existential.
+[discourseFirstTemplate->hasProperty->readsOnly]
+[discourseFirstBareTemplate->hasProperty->readsOnly]
+[existentialTemplate->hasProperty->readsOnly]
+[existentialPlacedTemplate->hasProperty->readsOnly]
+[existentialMarkedTemplate->hasProperty->readsOnly]
+[existentialPlacedTemplate->is-a->clause]
 # The yes/no questions are question clauses, a class of their own so that "and" and a rule's condition take
 # statements only (a time or a rule's result takes either: clauseOrQuestion).
 [questionClause->is-a->template]

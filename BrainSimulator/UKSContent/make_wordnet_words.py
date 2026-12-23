@@ -1,6 +1,6 @@
 """Builds UKSContent/WordNetWords.txt from WordNet 3.1 (index.*, data.*, *.exc).
 usage: python -I make_wordnet_words.py <wordnet dict dir> <BasicWords.txt> <output> [--all] [--min-zipf N]
-       [--words <list> [--meanings] [--count-nouns]]
+       [--words <list> [--meanings] [--count-nouns] [--action-verbs]]
 --words: only the lemmas in a list (one per line, a kernel vocabulary), no wordfreq needed; the classes
 WordNet gives BasicWords' own words are then left out (BasicWords chose them). --meanings: each common noun
 also means a concept of its own spelling, placed under the nearest hypernym of its first (most frequent)
@@ -28,7 +28,9 @@ chosen_words = {line.strip() for line in open(word_list, encoding='utf-8') if li
 if not include_all and chosen_words is None:
     from wordfreq import zipf_frequency
 POS = {'noun': 'n', 'verb': 'v', 'adj': 'a', 'adv': 'r'}
-CLASS = {'v': 'verb', 'a': 'adjective', 'r': 'adverb'}
+# --action-verbs: a verb is written as an actionVerb, the class ModuleInterpret's verb templates take (2026-12-22, KernelWords);
+# its meaning is then the relationship named by its third person (wants.!), made when it is read.
+CLASS = {'v': 'actionVerb' if '--action-verbs' in sys.argv else 'verb', 'a': 'adjective', 'r': 'adverb'}
 word_re = re.compile(r'^[a-z]+$')
 
 # Spellings BasicWords already has (its words and forms win), with what it says about them: each
@@ -62,7 +64,7 @@ def already_has(label, wclass):
     if any(has_ancestor(c, wclass) for c in word_classes[label] if c != 'wordForm'): return True
     # A verb's stem (w:chase, the plural of w:chases) stands for the verb itself.
     base = form_of.get(label)
-    return wclass == 'verb' and base is not None and base[1] == 'hasPlural' and \
+    return has_ancestor(wclass, 'verb') and base is not None and base[1] == 'hasPlural' and \
         any(has_ancestor(c, 'verb') for c in word_classes[base[0]])
 
 # Lemmas per part of speech, and which nouns ever appear lowercase (else proper).

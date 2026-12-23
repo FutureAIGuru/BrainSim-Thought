@@ -489,7 +489,7 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private string RecordFailure(FailureMaterial material, Thought? input)
     {
-        theUKS.GetOrAddThought("Sentence", "workingMemory");
+        theUKS.GetOrAddThought("Sentence", "languageElement");
         Thought record = input ?? theUKS.GetOrAddThought("SentenceIn*", "Sentence")!;
         List<Thought> chunks = material.Chunks.Select(kept => kept.Known is Thought known && known.HasAncestor(patternRoot) ? ChunkOf(known) : Restored(kept)).ToList();
         if (input is null && material.Words.Select(Restored).ToList() is { Count: > 0 } words) theUKS.AddSequenceAndLink(record, hasWords, words, allowCompression: false);

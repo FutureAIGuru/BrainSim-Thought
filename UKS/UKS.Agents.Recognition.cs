@@ -22,10 +22,12 @@ namespace UKS.Agents;
 /// (boundedBy: c:sp between words), what a template yields (resultLink: none means the template itself,
 /// as a word is what its spelling recognizes), what else it may stand for, weighted (alternativeLink: 's
 /// stands for the possessive marker, is or has), and the property of templates that attach to what precedes
-/// them inside a run (attachedBy: "Fido's" is fido + 's). Recognizing an input sequence records every match as a
-/// Thought (templateMatch*: matchOf its template, endsAt its last input element; the first input element
-/// startsMatch it) with its weighted results (yields). The engine knows no language: it reads only
-/// structure and properties.
+/// them inside a run (attachedBy: "Fido's" is fido + 's). Recognizing an input sequence records every match on the
+/// input itself, as links: its first input element startsMatch the template, and that link endsAt the last input
+/// element; the endsAt link is the match, holding its weighted results (yields). The walk a match was read with is
+/// recorded as fills links, from each input element or inner match to the pattern element it fills, each tagged
+/// inMatch the match (RecordWalk); a match's parts are the inner matches among them. The engine knows no language:
+/// it reads only structure and properties.
 /// </summary>
 public static class RecognitionAgents
 {
@@ -34,18 +36,17 @@ public static class RecognitionAgents
          "valueLink", "modifierLink", "restrictedBy", "guessedValue", "guessableAs", "closedProperty", "contextLink",
          "spanningClass", "clauseClass", "joinedBy"];
 
-    private static readonly string[] MatchLinks = ["matchOf", "startsMatch", "endsAt", "yields", "rewrittenAs", "hasHead", "matchPart"];
+    private static readonly string[] MatchLinks = ["startsMatch", "endsAt", "yields", "rewrittenAs", "hasHead", "fills", "inMatch"];
 
     /// <summary>
-    /// Creates the recognition vocabulary: recognitionStage, the stage link types, the match record's
-    /// link types (shared with ModuleInterpret's own matches) and yields.
+    /// Creates the recognition vocabulary: recognitionStage, the stage link types and the link types a match is
+    /// recorded with.
     /// </summary>
     public static void EnsureRecognitionStructure(this UKS store)
     {
-        // Made if missing, never given another parent: a host may keep them elsewhere (ModuleInterpret: templateMatches
-        // in its working memory).
+        // Made if missing, never given another parent: a host may keep them elsewhere (ModuleInterpret: fills and
+        // inMatch among its reading links).
         if (store.Labeled("recognitionStage") is null) store.GetOrAddThought("recognitionStage", "Abstract");
-        if (store.Labeled("templateMatches") is null) store.GetOrAddThought("templateMatches", "Abstract");
         // The link types: a stage's (stageLink) and a match record's (matchLink), under recognitionLink.
         if (store.Labeled("recognitionLink") is null) store.GetOrAddThought("recognitionLink", "LinkType");
         foreach (var (group, linkTypes) in new[] { ("stageLink", StageLinks), ("matchLink", MatchLinks) })
@@ -381,15 +382,35 @@ public static class RecognitionAgents
     public static IReadOnlyList<Thought> RewrittenAs(Thought match) =>
         match.LinksTo.Where(link => link.LinkType?.Label == "rewrittenAs" && link.To is not null).Select(link => link.To!).ToList();
 
-    /// <summary>The matches recorded as starting at an input element, in the order recorded.</summary>
+    /// <summary>
+    /// The matches recorded as starting at an input element, template by template in the order first recorded: each
+    /// is the link [[element → startsMatch → template] → endsAt → last element].
+    /// </summary>
     public static IEnumerable<Thought> MatchesAt(SeqElement element) =>
-        element.LinksTo.Where(link => link.LinkType?.Label == "startsMatch" && link.To is not null).Select(link => link.To!);
+        element.LinksTo.Where(link => link.LinkType?.Label == "startsMatch" && link.To is not null)
+            .SelectMany(span => span.LinksTo.Where(link => link.LinkType?.Label == "endsAt" && link.To is not null)).ToList();
+
+    // The link a match hangs on, [first element → startsMatch → template], if the Thought is a match.
+    private static Link? SpanOf(Thought match) =>
+        match is Link { From: Link span } end && end.LinkType?.Label == "endsAt" && span.LinkType?.Label == "startsMatch" ? span : null;
 
     /// <summary>The template a match is of.</summary>
-    public static Thought? TemplateOf(Thought match) => match.GetTargetOfFirstLinkOfType("matchOf");
+    public static Thought? TemplateOf(Thought match) => SpanOf(match)?.To;
+
+    /// <summary>The first input element a match covers.</summary>
+    public static SeqElement? StartOf(Thought match) => SpanOf(match)?.From as SeqElement;
 
     /// <summary>The last input element a match covers.</summary>
-    public static SeqElement? EndOf(Thought match) => match.GetTargetOfFirstLinkOfType("endsAt") as SeqElement;
+    public static SeqElement? EndOf(Thought match) => SpanOf(match) is null ? null : ((Link)match).To as SeqElement;
+
+    /// <summary>Whether a Thought is a recorded match.</summary>
+    public static bool IsMatch(Thought thought) => SpanOf(thought) is not null;
+
+    /// <summary>
+    /// Changes whenever a match is recorded or removed anywhere, so a host may remember what it worked out from the
+    /// matches until it changes.
+    /// </summary>
+    public static int MatchVersion { get; private set; }
 
     /// <summary>What a match yields, strongest first (stable for equal weights).</summary>
     public static IReadOnlyList<(Thought Result, float Weight)> ResultsOf(Thought match) =>
@@ -585,7 +606,11 @@ public static class RecognitionAgents
             if (added) allowLoneGuesses = false;
             else if (deferredAtClauseStart && !allowLoneGuessesAtClauseStarts) allowLoneGuessesAtClauseStarts = added = true;
             else if (lookForClauses && !allowClauses && stage.Passes.ClauseClasses?.Count > 0 && HasJoining(first, stage) && !IsCovered(first, stage))
+            {
                 allowClauses = added = true;
+                // The phrases read so far may join clauses too ("One day" before "a dog barked").
+                clauseStarts = ClauseStarts(first, stage);
+            }
             else if (deferred && !allowLoneGuesses) allowLoneGuesses = added = true;
         } while (added);
     }
@@ -601,22 +626,32 @@ public static class RecognitionAgents
         stage.Passes.JoinedBy is Thought joinedBy && element.VLU?.HasProperty(joinedBy) == true;
 
     // Whether the input has a joining element: one at the end ("Fido was in the yard yesterday") ends a
-    // clause though no clause starts after it.
+    // clause though no clause starts after it. A match of a joining template counts too ("One day").
     private static bool HasJoining(SeqElement first, Stage stage)
     {
         for (SeqElement? element = first; element is not null; element = element.NXT)
-            if (Joins(element, stage)) return true;
+            if (Joins(element, stage) || JoiningMatchEnds(element, stage).Any()) return true;
         return false;
     }
 
-    // Where a clause can start: the first element, and each one right after a joining element.
+    // Where a clause can start: the first element, and each one right after a joining element or right after
+    // a recorded match of a template that joins clauses (a fixed phrase: "One day a dog barked").
     private static HashSet<SeqElement> ClauseStarts(SeqElement first, Stage stage)
     {
         var starts = new HashSet<SeqElement>(ReferenceEqualityComparer.Instance) { first };
         for (SeqElement? element = first; element?.NXT is SeqElement next; element = next)
             if (Joins(element, stage)) starts.Add(next);
+        for (SeqElement? element = first; element is not null; element = element.NXT)
+            foreach (SeqElement end in JoiningMatchEnds(element, stage))
+                if (end.NXT is SeqElement next) starts.Add(next);
         return starts;
     }
+
+    // The last elements of the matches starting at an element whose template joins clauses.
+    private static IEnumerable<SeqElement> JoiningMatchEnds(SeqElement element, Stage stage) =>
+        stage.Passes.JoinedBy is not Thought joinedBy ? [] :
+            MatchesAt(element).Where(match => TemplateOf(match)?.HasProperty(joinedBy) == true)
+                .Select(EndOf).OfType<SeqElement>();
 
     // Whether a match of the stage reads the input from its first element to its last.
     private static bool IsCovered(SeqElement first, Stage stage)
@@ -770,8 +805,9 @@ public static class RecognitionAgents
         return Head(match, stage, rules) switch
         {
             null => false,
-            SeqElement word when word.LinksTo.All(link => link.LinkType?.Label != "matchOf") => word.VLU?.HasAncestor(wordClass) == true,
-            Thought inner => Fills(inner, wordClass, stage, rules),
+            Link inner => Fills(inner, wordClass, stage, rules),
+            SeqElement word => word.VLU?.HasAncestor(wordClass) == true,
+            _ => false,
         };
     }
 
@@ -786,8 +822,7 @@ public static class RecognitionAgents
         bool headed = false;
         for (SeqElement? element = pattern; element is not null && !headed; element = element.NXT)
             headed = element.VLU?.HasAncestor(headRole) == true;
-        if (!headed || EndOf(match) is not SeqElement end ||
-            match.LinksFrom.FirstOrDefault(link => link.LinkType?.Label == "startsMatch")?.From is not SeqElement start) return null;
+        if (!headed || EndOf(match) is not SeqElement end || StartOf(match) is not SeqElement start) return null;
         headsBeingFound ??= new HashSet<Thought>(ReferenceEqualityComparer.Instance);
         if (!headsBeingFound.Add(match)) return null;  // no cycles: a match is never its own head
         try
@@ -970,16 +1005,14 @@ public static class RecognitionAgents
     {
         if (MatchesAt(first).Any(match => ReferenceEquals(TemplateOf(match), template) && ReferenceEquals(EndOf(match), last)))
             return false;
-        Thought match = store.GetOrAddThought("templateMatch*", "templateMatches")!;
-        match.AddLink("matchOf", template);
-        match.AddLink("endsAt", last);
+        if (first.AddLink("startsMatch", template)?.AddLink("endsAt", last) is not Link match) return false;
+        MatchVersion++;
         List<(Thought result, float weight)> results = LinkedBy(template, stage.AlternativeLink);
         if (results.Count == 0) results = stage.ResultLink is null ? [(template, template.Weight)] : Inherited(store, template, stage.ResultLink);
         foreach (var (result, weight) in results)
             if (match.AddLink("yields", result) is Link yields) yields.Weight = weight;
         foreach (Thought recognized in rewrittenAs ?? [])
             match.AddLink("rewrittenAs", recognized);
-        first.AddLink("startsMatch", match);
         return true;
     }
 
@@ -1009,12 +1042,32 @@ public static class RecognitionAgents
     private static void ClearMatches(SeqElement first, SeqElement? last, Stage stage)
     {
         for (SeqElement? element = first; element is not null; element = last is null ? element.NXT : null)
-            foreach (Link starts in element.LinksTo.Where(link => link.LinkType?.Label == "startsMatch" && link.To is not null &&
-                TemplateOf(link.To)?.HasAncestor(stage.Templates) == true && (last is null || ReferenceEquals(EndOf(link.To), last))).ToList())
-            {
-                element.RemoveLink(starts);
-                starts.To?.Delete();
-            }
+            foreach (Thought match in MatchesAt(element).Where(match => TemplateOf(match)?.HasAncestor(stage.Templates) == true &&
+                (last is null || ReferenceEquals(EndOf(match), last))).ToList())
+                RemoveMatch((Link)match);
+    }
+
+    // Removes a match: what hangs on it (its results, meanings, head, the fills links of the walks it is a part of),
+    // the tags of the walk it was read with, then the match, and the link from its first element to its template if
+    // no other match of that template starts there. Its own links go first: removing a link deletes it, and a deleted
+    // link that points to the first element of a sequence would take the sequence with it.
+    private static void RemoveMatch(Link match)
+    {
+        foreach (Link own in match.LinksTo.ToList()) match.RemoveLink(own);
+        foreach (Link tag in match.LinksFrom.Where(link => link.LinkType?.Label == "inMatch").ToList()) Untag(tag);
+        foreach (Link pointing in match.LinksFrom.ToList()) pointing.From?.RemoveLink(pointing);
+        if (match.From is not Link span) return;
+        span.RemoveLink(match);
+        if (span.LinksTo.Count == 0) span.From?.RemoveLink(span);
+        MatchVersion++;
+    }
+
+    // Removes a walk's tag from a fills link, and the fills link once no walk has it.
+    private static void Untag(Link tag)
+    {
+        if (tag.From is not Link fills) return;
+        fills.RemoveLink(tag);
+        if (fills.LinksTo.Count == 0) fills.From?.RemoveLink(fills);
     }
 
     #endregion
@@ -1078,20 +1131,50 @@ public static class RecognitionAgents
         Stored(from).AddLink(Stored(type), Stored(to)) is Link stored ? stored : result;
 
     /// <summary>
-    /// Records the inner matches a match was read with (matchPart): the matches its walk took for its
-    /// elements. Together they are the match tree that credit flows down (Credit).
+    /// Records the walk a match was read with, on the input: each step's filler (the input element, or the inner
+    /// match) fills the step's pattern element, the fills link tagged inMatch the match. A filler fills the same
+    /// element in every match it is part of, so one fills link carries a tag per match. A walk recorded again
+    /// replaces the one recorded before. The inner matches among the fillers are the match's parts (Parts).
     /// </summary>
-    public static void RecordParts(Thought match, IEnumerable<Thought?> parts)
+    public static void RecordWalk(Thought match, IEnumerable<WalkStep> walk)
     {
         ArgumentNullException.ThrowIfNull(match);
-        ArgumentNullException.ThrowIfNull(parts);
-        Thought matchPart = match.Store.GetOrAddThought("matchPart", "LinkType")!;
-        foreach (Thought part in parts.OfType<Thought>())
-            if (!ReferenceEquals(part, match) && !match.LinksTo.Any(link => ReferenceEquals(link.LinkType, matchPart) && ReferenceEquals(link.To, part)))
-                match.AddLink(matchPart, part);
+        ArgumentNullException.ThrowIfNull(walk);
+        var wanted = new List<(Thought Filler, SeqElement Element)>();
+        foreach (WalkStep step in walk)
+            if (!ReferenceEquals(step.Match, match)) wanted.Add((step.Match ?? step.First, step.Element));
+        foreach (Link tag in match.LinksFrom.Where(link => link.LinkType?.Label == "inMatch").ToList())
+            if (tag.From is not Link { From: Thought filler, To: SeqElement element } ||
+                !wanted.Remove(wanted.FirstOrDefault(entry => ReferenceEquals(entry.Filler, filler) && ReferenceEquals(entry.Element, element))))
+                Untag(tag);
+        foreach (var (filler, element) in wanted)
+            filler.AddLink("fills", element)?.AddLink("inMatch", match);
     }
 
-    /// <summary>A match and every match under it (matchPart, at any depth), the match first.</summary>
+    /// <summary>
+    /// The steps of the walk a match was recorded with (RecordWalk): each pattern element with what fills it there,
+    /// an input element or an inner match, in pattern order.
+    /// </summary>
+    public static IReadOnlyList<(SeqElement Element, Thought Filler)> FillersOf(Thought match)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        var fillers = match.LinksFrom.Where(link => link.LinkType?.Label == "inMatch")
+            .Select(tag => tag.From).OfType<Link>()
+            .Where(fills => fills.To is SeqElement && fills.From is not null)
+            .Select(fills => ((SeqElement)fills.To!, fills.From!)).ToList();
+        if (TemplateOf(match) is not Thought template) return fillers;
+        // In pattern order: the pattern elements follow one another from the first.
+        SeqElement? first = fillers.Select(entry => entry.Item1.FRST).FirstOrDefault(head => head is not null);
+        var order = new List<SeqElement>();
+        for (SeqElement? element = first; element is not null; element = element.NXT) order.Add(element);
+        return fillers.OrderBy(entry => order.IndexOf(entry.Item1)).ToList();
+    }
+
+    /// <summary>The inner matches a match was read with (its recorded walk's fillers that are matches).</summary>
+    public static IReadOnlyList<Thought> Parts(Thought match) =>
+        FillersOf(match).Select(entry => entry.Filler).Where(IsMatch).ToList();
+
+    /// <summary>A match and every match under it (Parts, at any depth), the match first.</summary>
     public static IReadOnlyList<Thought> MatchTree(Thought match)
     {
         ArgumentNullException.ThrowIfNull(match);
@@ -1103,8 +1186,8 @@ public static class RecognitionAgents
             Thought current = pending.Pop();
             if (!seen.Add(current)) continue;
             tree.Add(current);
-            foreach (Link part in current.LinksTo.Where(link => link.LinkType?.Label == "matchPart" && link.To is not null).Reverse())
-                pending.Push(part.To!);
+            foreach (Thought part in Parts(current).Reverse())
+                pending.Push(part);
         }
         return tree;
     }
@@ -1120,7 +1203,7 @@ public static class RecognitionAgents
         ArgumentNullException.ThrowIfNull(match);
         var credited = new List<Thought>();
         foreach (Thought part in MatchTree(match))
-            if (part.GetTargetOfFirstLinkOfType("matchOf") is Thought template && !credited.Contains(template))
+            if (TemplateOf(part) is Thought template && !credited.Contains(template))
                 credited.Add(template);
         foreach (Thought template in credited) Strengthen(template);
         return credited;

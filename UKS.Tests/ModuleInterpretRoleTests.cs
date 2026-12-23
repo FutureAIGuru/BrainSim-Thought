@@ -1,6 +1,7 @@
 using BrainSimulator.Modules;
 using Xunit;
 using UKS.Helpers;
+using UKS.Agents;
 
 namespace UKS.Tests;
 
@@ -82,7 +83,18 @@ public class ModuleInterpretRoleTests
 
         Thought fills = store.Labeled("fills");
         var words = store.EnumerateSequenceElements((SeqElement)sentence.GetTargetOfFirstLinkOfType("hasWords")).ToList();
-        bool Fills(SeqElement word, SeqElement element) => word.LinksTo.Any(link => link.LinkType == fills && link.To == element);
+        // What fills an element is a word, or a phrase's match (recorded on the sentence) covering its words.
+        bool Covers(Thought match, SeqElement word)
+        {
+            for (SeqElement covered = RecognitionAgents.StartOf(match); covered is not null; covered = covered.NXT)
+            {
+                if (covered == word) return true;
+                if (covered == RecognitionAgents.EndOf(match)) return false;
+            }
+            return false;
+        }
+        bool Fills(SeqElement word, SeqElement element) => element.LinksFrom.Any(link => link.LinkType == fills &&
+            (link.From == word || RecognitionAgents.IsMatch(link.From) && Covers(link.From, word)));
         Assert.Equal(new[] { "w:the", "w:black", "w:dog" }, words.Where(word => Fills(word, subjectElement)).Select(word => word.VLU.Label));
         Assert.Equal(new[] { "w:the", "w:cat" }, words.Where(word => Fills(word, complementElement)).Select(word => word.VLU.Label));
     }

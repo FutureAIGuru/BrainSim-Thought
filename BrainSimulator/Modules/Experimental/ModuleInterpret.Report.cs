@@ -32,8 +32,7 @@ public sealed partial class ModuleInterpret
                 template => template.Label + "    " + template.GetTargetOfFirstLinkOfType(hasWords)));
         string attachments = string.Join("\n", theUKS.EnumerateSequenceElements(sequence).Select(element =>
             element.VLU.Label + " (" + string.Join(", ", WordProperties(element)) + ")" +
-            "    " + string.Join(", ", element.LinksTo
-                .Where(link => link.LinkType == matchesTemplate).Select(link => link.To.Label))));
+            "    " + string.Join(", ", TemplatesCovering(element).Select(template => template.Label))));
         string meaningText = string.Join("\n", meanings.Select(meaning => meaning.ToString()));
         string report = words + "\n\nWord attachments\n" + attachments + "\n\n" + templateText +
             "\n\nMeanings\n" + meaningText;

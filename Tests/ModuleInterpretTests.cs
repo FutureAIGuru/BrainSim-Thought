@@ -18,16 +18,9 @@ public class ModuleInterpretTests
         Thought patterns = store.Labeled("languagePattern");
         Thought nounPhrase = store.Labeled("nounPhrase1");
         SeqElement dog = first.NXT.NXT;
+        // A phrase facet on each word it covers (a VLU of the pattern class), for the activation search's alternatives.
         for (SeqElement element = first; element != dog.NXT; element = element.NXT)
-        {
-            element.AddLink("matchesTemplate", nounPhrase);
             element.AddLink("VLU", nounPhrase);
-        }
-        // The match itself, as GetTemplates records it: from its first word, of its template, to its last word.
-        Thought match = store.GetOrAddThought("templateMatch*", "templateMatches");
-        match.AddLink("matchOf", nounPhrase);
-        match.AddLink("endsAt", dog);
-        first.AddLink("startsMatch", match);
         Thought options = store.Labeled("InterpretTemplateSearch");
         // A flat sentence template of the shape the nested ones replaced (step e deleted copulaAttributeTemplate), for the search.
         store.ProcessSingleLine("[copulaAttributeTemplate->is-a->template]");
@@ -45,8 +38,7 @@ public class ModuleInterpretTests
 
         module.GetTemplates(sentence);
         Assert.Same(store.Labeled("w:the"), store.GetElementValue(first, store.Labeled("word")));
-        // The phrase facet is the phrase, never the sentence template around it (teaching names phrases).
-        Assert.Same(nounPhrase, store.GetElementValue(first, patterns));
+        Assert.Contains(nounPhrase, module.TemplatesCovering(first));
         // "the black dog" means the dog it describes, not dogs: its meaning is a descriptor.
         Assert.Contains(module.GetMeanings(sentence), meaning => meaning is Link link &&
             Describes(store, link.From, "dog", "black") && link.LinkType == store.Labeled("is.!") && link.To == store.Labeled("brown"));
@@ -161,8 +153,7 @@ public class ModuleInterpretTests
         module.GetTemplates(sentence);
 
         Assert.Same(store.Labeled(expectedClass), Assert.Single(store.Labeled("w:hungry").Parents));
-        Assert.Contains(first.LinksTo, link => link.LinkType == store.Labeled("matchesTemplate") &&
-            link.To == store.Labeled(winner));
+        Assert.Contains(store.Labeled(winner), module.TemplatesCovering(first));
         // Other readings are kept too ("the hungry" in the first sentence), but only the winning one
         // classifies hungry (the single parent above).
     }
@@ -262,8 +253,8 @@ public class ModuleInterpretTests
         Assert.Null(store.Labeled("w:chasing"));
         Assert.Same(store.Labeled("ongoing"), store.Labeled("presentParticiple").GetTargetOfFirstLinkOfType("addsMeaning"));
         // nounPhrase1-3, nounPhrase4 with a prepositional phrase, nounPhrase5 (adjective and noun),
-        // conjoinedNounPhrase, noNounPhrase and possessivePhrase (English's: French has its own).
-        Assert.Equal(8,store.Labeled("nounPhrase").Children.Count(child => !child.HasProperty("isWildcard") &&
+        // conjoinedNounPhrase, noNounPhrase, possessivePhrase and namedNounPhrase (English's: French has its own).
+        Assert.Equal(9,store.Labeled("nounPhrase").Children.Count(child => !child.HasProperty("isWildcard") &&
             ReferenceEquals(child.GetTargetOfFirstLinkOfType("inLanguage"), store.Labeled("languageEN"))));
         foreach (string name in new[] { "nounPhrase1", "nounPhrase2", "nounPhrase3",
             "clauseTemplate", "classificationTemplate", "copulaPredicate", "actionPredicate" })
@@ -323,24 +314,24 @@ public class ModuleInterpretTests
             "progressiveVerb", "progressiveVerb"
         })
         {
-            var attachments = element.LinksTo.Where(link => link.LinkType == store.Labeled("matchesTemplate")).ToList();
-            Assert.Contains(attachments, link => link.To == store.Labeled(name));
-            Assert.Contains(attachments, link => link.To == sentenceTemplate);
+            var attachments = module.TemplatesCovering(element);
+            Assert.Contains(store.Labeled(name), attachments);
+            Assert.Contains(sentenceTemplate, attachments);
             element = element.NXT;
         }
         for (; element is not null; element = element.NXT)
         {
-            var attachments = element.LinksTo.Where(link => link.LinkType == store.Labeled("matchesTemplate")).ToList();
-            Assert.Contains(attachments, link => link.To == store.Labeled(objectPhrase));
-            Assert.Contains(attachments, link => link.To == sentenceTemplate);
+            var attachments = module.TemplatesCovering(element);
+            Assert.Contains(store.Labeled(objectPhrase), attachments);
+            Assert.Contains(sentenceTemplate, attachments);
         }
 
         // A second call preserves the same attachments.
         var before = store.EnumerateSequenceElements(first)
-            .Select(position => position.LinksTo.Count(link => link.LinkType == store.Labeled("matchesTemplate"))).ToList();
+            .Select(position => module.TemplatesCovering(position).Count).ToList();
         module.GetTemplates(sentence);
         Assert.Equal(before, store.EnumerateSequenceElements(first)
-            .Select(position => position.LinksTo.Count(link => link.LinkType == store.Labeled("matchesTemplate"))).ToList());
+            .Select(position => module.TemplatesCovering(position).Count).ToList());
 
         string output = module.Input(input);
         Assert.Contains("Word attachments\nw:the (article, isDefinite)    nounPhrase1, classComplement, clauseTemplate", output);
@@ -442,10 +433,8 @@ public class ModuleInterpretTests
         var matches = module.GetTemplates(sentence);
         Assert.Contains(store.Labeled("p:is_a"), matches);
         Assert.Contains(store.Labeled("classificationTemplate"), matches);
-        Assert.Contains(first.NXT.LinksTo, link => link.LinkType == store.Labeled("matchesTemplate") &&
-            link.To == store.Labeled("p:is_a"));
-        Assert.Contains(first.NXT.NXT.LinksTo, link => link.LinkType == store.Labeled("matchesTemplate") &&
-            link.To == store.Labeled("p:is_a"));
+        Assert.Contains(store.Labeled("p:is_a"), module.TemplatesCovering(first.NXT));
+        Assert.Contains(store.Labeled("p:is_a"), module.TemplatesCovering(first.NXT.NXT));
 
         var meanings = module.GetMeanings(sentence);
         Assert.Contains(meanings, meaning => meaning is Link action &&

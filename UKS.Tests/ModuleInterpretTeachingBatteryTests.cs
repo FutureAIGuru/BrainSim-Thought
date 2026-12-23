@@ -80,7 +80,8 @@ public class ModuleInterpretTeachingBatteryTests
     // ("Who chased Fido?" is read without teaching now: ModuleInterpretQuestionTests.)
     [Theory]
     // ("Where does Fido sleep?" is read now: where the sleeping is, intransitivePredicate.)
-    [InlineData("Fido is outside.", "Where does Fido like to sleep?", "[fido->located->??]", "Rover is inside.", "Where does Rover like to sleep?", "inside")]
+    // ("Where does Fido like to sleep?" is read now too: an infinitive complement, infinitivePredicate.)
+    [InlineData("Fido is outside.", "Where does Fido tend to be?", "[fido->located->??]", "Rover is inside.", "Where does Rover tend to be?", "inside")]
     public void ATaughtQuestionShapeAnswersNewQuestions(string fact, string question, string explanation, string newFact, string newQuestion, string answer)
     {
         var (_, module) = FreshInterpreter();

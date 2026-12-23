@@ -37,9 +37,10 @@ capital letter or `?` is. Emphasis is an unavoidable modifier.
    template links its pattern: `spelled` for words, `hasWords` for sentence templates), optionally
    `boundedBy` (a boundary element: `c:sp`) and `resultLink` (what a template yields: none = the template
    itself, as a word is the result of its spelling; `means` = its meanings).
-2. **Matches are Thoughts** (shared vocabulary with ModuleInterpret): `templateMatch*` under
-   `templateMatches`, `matchOf` its template, `endsAt` its last input element, and the first input element
-   `startsMatch` it. Its results are `yields` links, weighted.
+2. **Matches are recorded on the input** (2026-12-23; until then Thoughts of their own, `templateMatch*`): the
+   first input element `startsMatch` the template, and that link `endsAt` the last input element; the endsAt
+   link is the match. The walk it was read with is `fills` links (input element or inner match to pattern
+   element) tagged `inMatch` the match (`RecordWalk`). Its results are `yields` links, weighted.
 3. **Candidates by activation.** In a bounded stage each run between boundaries is looked up by the UKS
    activation search (as `FindWordsBySpelling` did), never by walking every template. Unbounded stages walk
    templates (today's interpreter); activation there is later work.
@@ -207,7 +208,8 @@ one failure the long-standing `UKSMultiThreadTests`; WPF `Tests` 497 passed, 1 s
   - **8a** *Done* 2026-12-16 (headless 733/734 with the known failure, WPF 497 + 1 skipped). Learning is the
     engine's: `Capture` (weight `CapturedWeight` 0.25, plastic), `Strengthen` (halfway to 1; plastic cleared
     past `ConsolidationWeight` 0.8; a weight of 1 or more is left alone), `RecordParts` (the inner matches a
-    match's walk took, as `matchPart` links: the interpreter records them in `GetMeanings`), `MatchTree`,
+    match's walk took, as `matchPart` links: the interpreter records them in `GetMeanings`; since 2026-12-23
+    `RecordWalk`'s fills links, the parts being the inner matches among the fillers), `MatchTree`,
     and `Credit`: a successful winning reading strengthens every template in its match tree once, the
     phrases inside it too; losers are untouched. The interpreter's own `Capture`/`Strengthen` are gone.
   - **8b** *Done* 2026-12-16. Teaching's last step is the engine's `Induce(stage, template, pattern,

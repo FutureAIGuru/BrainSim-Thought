@@ -25,7 +25,6 @@ public sealed partial class ModuleInterpret : ModuleBase
     private Thought? vlu;
     private Thought? means;
     private Thought? templateSequenceSearch;
-    private Thought? matchesTemplate;
     private Thought? isWildcard;
     private Thought? wordType;
     private Thought? unknownWordType;
@@ -65,10 +64,6 @@ public sealed partial class ModuleInterpret : ModuleBase
         theUKS.MatchMeaning(actionStage, meaning).FirstOrDefault() is Thought action ? action.Label : "applyAction";
     // What else a sentence word could be (weighted): 's is the possessive marker, or is, or has.
     private Thought? alternativeValue;
-    private Thought? matchOf;
-    private Thought? startsMatch;
-    private Thought? endsAt;
-    private Thought? inMatch;
     private Thought? isA;
     private Thought? spelled;
     private Thought? wordForm;
@@ -493,6 +488,10 @@ public sealed partial class ModuleInterpret : ModuleBase
             string spelling = piece.Spelling;
             if (piece.Note is string note) wordsRead.Add(note);
             var readings = piece.Readings.Select(known => new Reading(known.Word, null, known.Weight, null, "a known word")).ToList();
+            // A verb stored by its stem ("want", KernelWords) is also its plain form, as BasicWords' stems are (the verb's
+            // plural form: "did want", "they want"); its other readings ("a want") keep no inflection.
+            foreach (var (word, weight) in piece.Readings.Where(known => IsStemVerb(known.Word)).ToList())
+                readings.Add(new Reading(word, plural, weight * 0.9f, null, "a verb stored by its stem, as its plain form"));
             // No exact match: perhaps a regular form of a known word ("tails", "bigger"), read by rule.
             // One spelling may be several forms ("barked": past tense and past participle), each a reading.
             if (readings.Count == 0)
@@ -558,7 +557,7 @@ public sealed partial class ModuleInterpret : ModuleBase
         if (unknown.Count > 0) throw new FormatException($"Unknown words: {string.Join(", ", unknown.Distinct())}.");
         if (readingsOf.Count == 0) return null;
 
-        theUKS.GetOrAddThought("Sentence", "workingMemory");
+        theUKS.GetOrAddThought("Sentence", "languageElement");
         Thought sentenceThought = theUKS.GetOrAddThought("SentenceIn*", "Sentence");
         // Each input has a word sequence of its own, never shared with another saying the same words: the
         // readings of this input hang on it (SentenceMemory.cs).
@@ -719,7 +718,29 @@ public sealed partial class ModuleInterpret : ModuleBase
     // BasicWords stores a verb by its third person (w:chases) and its stem as its plural form (w:chase); its
     // regular forms are spelled from the stem (transitional, until verbs are stored by their stems).
     private Thought? StemFormOf(Thought verb) =>
-        plural is not null && verb.HasAncestor("verb") ? StoredFormsOf(verb, plural).FirstOrDefault() : null;
+        plural is null || !verb.HasAncestor("verb") ? null : StoredFormsOf(verb, plural).FirstOrDefault() ?? (IsStemVerb(verb) ? verb : null);
+
+    // A verb stored by its stem (KernelWords: w:want), not by its third person with the stem as its plural form as
+    // BasicWords' are: an open-class verb, no form, storing no plural form. Its third person comes by rule ("wants").
+    private bool IsStemVerb(Thought word) =>
+        plural is not null && word.HasAncestor("verb") && !word.HasAncestor(wordForm!) && !word.HasProperty(closedClass) &&
+        !StoredFormsOf(word, plural).Any();
+
+    /// <summary>
+    /// What a word means as a verb. A verb whose meaning is no relationship (a kernel verb means a concept, or
+    /// nothing yet: w:want means want, which is also the noun's) means the relationship named by its third person,
+    /// as BasicWords' verbs do (wants.!, the relationship under action). Reading makes it (make); generation only
+    /// finds one made before.
+    /// </summary>
+    private Thought? VerbMeaning(Thought word, bool make)
+    {
+        Thought? meaning = word.GetTargetOfFirstLinkOfType(means);
+        if (meaning?.HasProperty(setRelationship) == true || !IsStemVerb(word) || theUKS.Labeled("thirdPersonSingular") is not Thought third ||
+            Produced(Spelling(word), third, LanguageOf(word) ?? currentLanguage) is not var (spelling, _)) return meaning;
+        if (!make) return theUKS.Labeled(spelling + ".!") ?? meaning;
+        if (theUKS.Labeled(spelling) is null) theUKS.GetOrAddThought(spelling, "action");
+        return theUKS.GetOrAddThought(spelling + ".!");
+    }
 
     // Whether a word stores a form for another inflection that adds the same meaning (past tense and past
     // participle both add was).
@@ -739,7 +760,7 @@ public sealed partial class ModuleInterpret : ModuleBase
     // Its third person is the verb itself.
     private Thought? RegularVerbForm(Thought verb, Thought inflection)
     {
-        if (!PluralsByRule || inflection.Label == "thirdPersonSingular" || verb.HasProperty(closedClass) ||
+        if (!PluralsByRule || inflection.Label == "thirdPersonSingular" && !IsStemVerb(verb) || verb.HasProperty(closedClass) ||
             StoredFormsOf(verb, inflection).Any() || StoresFormAddingTheSame(verb, inflection) ||
             !TakesInflection(verb, inflection) || StemFormOf(verb) is not Thought stem ||
             Produced(Spelling(stem), inflection, LanguageOf(verb) ?? currentLanguage) is not var (spelling, rule)) return null;
@@ -1158,6 +1179,12 @@ Forget(other);
         var results = new List<Link>();
         foreach (Thought meaning in meanings)
         {
+            // "There was a little girl named Lucy": a new thing introduced, which is all the sentence says.
+            if (IsIntroduction(meaning))
+            {
+                if (!meanings.Any(IsQuery)) results.AddRange(Introduce((Link)meaning));
+                continue;
+            }
             // A described referent ("the black dog") is resolved where it is used, not on its own.
             if (meaning is not Link action || action.LinkType is null || IsReferentDescriptor(action)) continue;
             // A predicate's relationship with its subject still open is part of a reading, never an act.
@@ -1389,12 +1416,36 @@ Forget(other);
 
     #endregion
 
+    /// <summary>
+    /// A relationship as a proposition, not a statement: each write (TYPE.!) in it becomes its plain type, so it is
+    /// never stated ("Lily wanted to play": [lily->was.wants->[lily->plays]], and Lily isn't said to play). Described
+    /// referents inside it stay as they are (they are found or made when it is resolved).
+    /// </summary>
+    private Thought Unasserted(Thought value) =>
+        value is not Link link || IsReferentDescriptor(link) ? value :
+            new Link(link.From is null ? null : Unasserted(link.From),
+                link.LinkType?.HasProperty(setRelationship) == true ? theUKS.GetPlainLinkType(link.LinkType) ?? link.LinkType : link.LinkType,
+                link.To is null ? null : Unasserted(link.To));
+
+    // A proposition: a nested relationship whose type is neither a write (TYPE.!) nor a question (TYPE.?).
+    private bool IsProposition(Thought? operand) =>
+        operand is Link { LinkType: Thought type } && !IsReferentDescriptor(operand) &&
+        !type.HasProperty(setRelationship) && !type.HasProperty("isPossible");
+
     private bool IsNestedWrite(Thought? operand) =>
         operand is Link written && written.LinkType?.HasProperty(setRelationship) == true && !IsReferentDescriptor(operand);
 
     private Thought? Resolved(Thought? operand, bool question)
     {
         if (IsReferentDescriptor(operand)) return Referent((Link)operand!, question);
+        // A proposition ("to play with the ball") is not stated; the things in it are resolved.
+        if (IsProposition(operand) && operand is Link proposition)
+        {
+            Thought? source = Resolved(proposition.From, question), target = Resolved(proposition.To, question);
+            if (source is null || proposition.To is not null && target is null) return null;
+            return ReferenceEquals(source, proposition.From) && ReferenceEquals(target, proposition.To) ? proposition
+                : new Link(source, proposition.LinkType, target);
+        }
         if (operand is not Link written || written.LinkType?.HasProperty(setRelationship) != true) return operand;
         Thought? from = Resolved(written.From, question), to = Resolved(written.To, question);
         if (from is null || written.To is not null && to is null) return null;  // "Fido runs in the yard": no target

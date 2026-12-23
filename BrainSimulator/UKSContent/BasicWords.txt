@@ -933,7 +933,6 @@
 [hasCharacters->is-a->readingLink]
 [inflectedAs->is-a->readingLink]
 [alternativeValue->is-a->readingLink]
-[matchesTemplate->is-a->readingLink]
 [fills->is-a->readingLink]
 [inMatch->is-a->readingLink]
 # Where a kept fact came from.
@@ -1111,12 +1110,22 @@
 [w:cold->is-a->adjective]
 [w:cold->means->cold]
 [w:cold->spelled->^c o l d]
-# "One day, ...", "Once upon a time, ...": times a story starts with (timeFirstTemplate, Templates.txt).
+# Discourse markers (2026-12-22): "Once upon a time, ...", "One day ...", "There was once ...": words and fixed phrases that
+# organize a story and state no fact (discourseFirstTemplate, Templates.txt). A fixed phrase stands where a word of its
+# class stands (markerPhrase: a discourse marker), its meaning not its words'. A marker joins clauses, so a clause can start right after
+# it, comma or not; elsewhere in a sentence it may be skipped (mayBeExtra).
+[discourseMarker->is-a->wordType]
+[discourseMarker->hasProperty->closedClass]
+[discourseMarker->hasProperty->joinsClauses]
+[discourseMarker->hasProperty->mayBeExtra]
+[markerPhrase->is-a->phrase]
+[markerPhrase->is-a->discourseMarker]
+[storyOpening->is-a->functionMeaning]
+[sceneOpening->is-a->functionMeaning]
 [timePhrase->is-a->phrase]
 [timePhrase->is-a->timeWord]
-[longAgo->is-a->timePoint]
-[oneDay->is-a->timePoint]
-[w:once->is-a->phraseWord]
+[w:once->is-a->discourseMarker]
+[w:once->means->storyOpening]
 [w:once->spelled->^o n c e]
 [w:upon->is-a->phraseWord]
 [w:upon->spelled->^u p o n]
@@ -1128,12 +1137,69 @@
 [w:day->is-a->countNoun]
 [w:day->means->day]
 [w:day->spelled->^d a y]
-[p:once_upon_a_time->is-a->timePhrase]
-[p:once_upon_a_time->means->longAgo]
+[p:once_upon_a_time->is-a->markerPhrase]
+[p:once_upon_a_time->means->storyOpening]
 [p:once_upon_a_time->hasWords->^w:once w:upon w:a w:time]
-[p:one_day->is-a->timePhrase]
-[p:one_day->means->oneDay]
+[p:one_day->is-a->markerPhrase]
+[p:one_day->means->sceneOpening]
 [p:one_day->hasWords->^w:one w:day]
+# Fixed phrases (2026-12-22, idioms; 2026-12-23 no idiom flag): a phrase is a template of literal words, standing where a
+# word of its class stands, with a meaning of its own ("in front of" a preposition, "kicked the bucket" a verb). Nothing
+# marks it: a reading that reads more of the sentence as literal words beats one reading the same words through
+# wildcards (specific beats general, LiteralsLessThanAnother). A literal word takes any inflection and lends it to the
+# meaning ("kicked the bucket": was.dies.!). More are to come from teaching, WordNet's multiword lemmas and phrases
+# found recurring in a corpus.
+[multiWordPreposition->is-a->phrase]
+[multiWordPreposition->is-a->preposition]
+[multiWordVerb->is-a->phrase]
+[multiWordVerb->is-a->actionVerb]
+[w:front->is-a->countNoun]
+[w:front->means->front]
+[w:front->spelled->^f r o n t]
+[inFrontOf->is-a->spatialRelationship]
+[p:in_front_of->is-a->multiWordPreposition]
+[p:in_front_of->means->located.inFrontOf.!]
+[p:in_front_of->hasWords->^w:in w:front w:of]
+[w:top->is-a->countNoun]
+[w:top->means->top]
+[w:top->spelled->^t o p]
+[p:on_top_of->is-a->multiWordPreposition]
+[p:on_top_of->means->located.on.!]
+[p:on_top_of->hasWords->^w:on w:top w:of]
+[w:next->is-a->adjective]
+[w:next->means->next]
+[w:next->spelled->^n e x t]
+[p:next_to->is-a->multiWordPreposition]
+[p:next_to->means->located.near.!]
+[p:next_to->hasWords->^w:next w:to]
+[w:course->is-a->countNoun]
+[w:course->means->course]
+[w:course->spelled->^c o u r s e]
+[assurance->is-a->functionMeaning]
+[p:of_course->is-a->markerPhrase]
+[p:of_course->means->assurance]
+[p:of_course->hasWords->^w:of w:course]
+[w:sudden->is-a->adjective]
+[w:sudden->means->sudden]
+[w:sudden->spelled->^s u d d e n]
+[suddenness->is-a->functionMeaning]
+[p:all_of_a_sudden->is-a->markerPhrase]
+[p:all_of_a_sudden->means->suddenness]
+[p:all_of_a_sudden->hasWords->^w:all w:of w:a w:sudden]
+[dies->is-a->action]
+[w:kicks->is-a->actionVerb]
+[w:kicks->means->kicks.!]
+[w:kicks->spelled->^k i c k s]
+[w:kick->is-a->wordForm]
+[w:kick->spelled->^k i c k]
+[w:kicks->hasPlural->w:kick]
+[kicks->is-a->action]
+[w:bucket->is-a->countNoun]
+[w:bucket->means->bucket]
+[w:bucket->spelled->^b u c k e t]
+[p:kicks_the_bucket->is-a->multiWordVerb]
+[p:kicks_the_bucket->means->dies.!]
+[p:kicks_the_bucket->hasWords->^w:kicks w:the w:bucket]
 # The rest of the closed classes (2026-12-21): every common English function word, so that none is left to a guess or to
 # WordNet's open classes (the kernel vocabulary made "there" a noun). Most are not read by any template yet: a sentence
 # with one stays unread rather than read wrongly.
@@ -1335,7 +1401,8 @@
 [w:shall->is-a->modalAuxiliary]
 [w:shall->modifiesRelationship->shall]
 [w:shall->spelled->^s h a l l]
-# Adverbs. here and there name a place as outside does ("Fido is there"; "There was a girl" isn't read yet);
+# Adverbs. here and there name a place as outside does ("Fido is there"; "There was a girl" is an existential, where "there"
+# is a literal word of the template and names no place: existentialTemplate, Templates.txt);
 # today, tonight and tomorrow are times as yesterday is.
 [here->is-a->location]
 [there->is-a->location]

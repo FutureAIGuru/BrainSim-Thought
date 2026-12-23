@@ -380,15 +380,19 @@ public class RecognitionAgentTests
         // Its meaning is stored as the text format stores it (a link of its operands).
         Assert.Contains(anyNoun.LinksTo, link => ReferenceEquals(link, sentence.GetTargetOfFirstLinkOfType(means)));
 
-        // Matches by hand: the sentence's reading took the phrase; the rival read the same words and lost.
-        Thought Match(Thought of)
-        {
-            Thought match = store.GetOrAddThought("templateMatch*", "templateMatches")!;
-            match.AddLink("matchOf", of);
-            return match;
-        }
-        Thought won = Match(sentence), inner = Match(phrase), lost = Match(rival);
-        RecognitionAgents.RecordParts(won, [null, inner]);
+        // Matches by hand, recorded on an input as the engine records them (a link from the first input element to
+        // the template, ending at the last): the sentence's reading took the phrase; the rival read the same words and lost.
+        SeqElement first = store.AddSequence("input*", [Word("the"), Word("rover"), fears, Word("fido")], allowCompression: false)!;
+        SeqElement last = first.NXT!.NXT!.NXT!;
+        Thought Match(Thought of, SeqElement end) => first.AddLink("startsMatch", of)!.AddLink("endsAt", end)!;
+        Thought won = Match(sentence, last), inner = Match(phrase, first.NXT!), lost = Match(rival, last);
+        Assert.Same(sentence, RecognitionAgents.TemplateOf(won));
+        Assert.Same(last, RecognitionAgents.EndOf(won));
+        Assert.Equal([won, lost], RecognitionAgents.MatchesAt(first).Where(match => ReferenceEquals(RecognitionAgents.EndOf(match), last)));
+        SeqElement pattern = (SeqElement)sentence.GetTargetOfFirstLinkOfType(hasWords)!;
+        RecognitionAgents.RecordWalk(won, [new(pattern, first, first.NXT!, inner), new(pattern.NXT!, first.NXT!.NXT!, first.NXT!.NXT!, null),
+            new(pattern.NXT!.NXT!, last, last, null)]);
+        Assert.Equal([inner], RecognitionAgents.Parts(won));
 
         Assert.Equal([won, inner], RecognitionAgents.MatchTree(won));
         Assert.Equal([sentence, phrase], RecognitionAgents.Credit(won));
