@@ -92,12 +92,13 @@ public class ModuleInterpretSoftFailureTests
     public void ASentenceWithANewWordIsKeptForLearning()
     {
         var (store, module) = FreshInterpreter();
-        string report = module.Input("Fido hops in the yard.", rememberUnknownWords: true);
+        // ("Fido hops in the yard" is read now: a new verb with no object, intransitivePredicate.)
+        string report = module.Input("Fido wants to hop.", rememberUnknownWords: true);
         Assert.Equal("I don't understand. Can you say it another way?", module.Answer);
         Assert.Contains("Kept for learning", report);
         Thought record = store.Labeled("Sentence").Children.Single(sentence => sentence.HasProperty("notUnderstood"));
         var chunks = store.FlattenSequence((SeqElement)record.GetTargetOfFirstLinkOfType("hasChunks")).Select(chunk => chunk.Label).ToList();
-        Assert.Equal(["nounPhraseChunk", "w:hop", "prepositionalPhraseChunk"], chunks);
+        Assert.Equal(["nounPhraseChunk", "w:wants", "w:to", "w:hop"], chunks);
     }
 
     // Sentences of one shape that aren't read are found to share it; what varies becomes a class.
@@ -105,9 +106,9 @@ public class ModuleInterpretSoftFailureTests
     public void KeptSentencesOfOneShapeShowAPattern()
     {
         var (store, module) = FreshInterpreter();
-        module.Input("Fido hops in the yard.", rememberUnknownWords: true);
-        module.Input("The cat naps in the house.", rememberUnknownWords: true);
-        string report = module.Input("Fido jumps in the kitchen.", rememberUnknownWords: true);
+        module.Input("Fido wants to hop.", rememberUnknownWords: true);
+        module.Input("The cat wants to nap.", rememberUnknownWords: true);
+        string report = module.Input("Fido wants to jump.", rememberUnknownWords: true);
         output.WriteLine(report);
         Thought pattern = Assert.Single(store.Labeled("discoveredPattern").Children);
         Assert.Equal(3, pattern.LinksTo.Count(link => link.LinkType?.Label == "evidence"));
@@ -123,23 +124,24 @@ public class ModuleInterpretSoftFailureTests
     public void ANewVerbIsLearnedWithItsForms()
     {
         var (store, module) = FreshInterpreter();
-        module.Input("Fido likes the cat.", rememberUnknownWords: true);
+        module.Input("Fido trusts the cat.", rememberUnknownWords: true);
         Assert.Equal("OK.", module.Answer);
-        Link fact = store.GetLink(store.Labeled("fido"), store.Labeled("likes"), store.Labeled("cat"));
+        Link fact = store.GetLink(store.Labeled("fido"), store.Labeled("trusts"), store.Labeled("cat"));
         Assert.NotNull(fact);
         Assert.False(fact.IsPlastic);
-        Assert.True(store.Labeled("likes").HasAncestor("learnedRelationship"));
-        Thought verb = store.Labeled("w:likes");
+        Assert.True(store.Labeled("trusts").HasAncestor("learnedRelationship"));
+        Thought verb = store.Labeled("w:trusts");
         Assert.True(verb.HasAncestor("actionVerb"));
-        Assert.NotNull(verb.HasLink("hasPlural", "w:like"));
-        Assert.NotNull(verb.HasLink("hasPastTense", "w:liked"));
-        Assert.NotNull(verb.HasLink("hasPresentParticiple", "w:liking"));
+        // Only the stem is stored, as BasicWords' verbs are; the rules make trusted and trusting.
+        Assert.NotNull(verb.HasLink("hasPlural", "w:trust"));
+        Assert.Null(store.Labeled("w:trusted"));
+        Assert.Null(store.Labeled("w:trusting"));
 
-        module.Input("Does Fido like the cat?", rememberUnknownWords: true);
-        Assert.Equal("Fido likes the cat.", module.Answer);
-        module.Input("Fido liked the ball.", rememberUnknownWords: true);
-        module.Input("Did Fido like the ball?", rememberUnknownWords: true);
-        Assert.Equal("Fido liked the ball.", module.Answer);
+        module.Input("Does Fido trust the cat?", rememberUnknownWords: true);
+        Assert.Equal("Fido trusts the cat.", module.Answer);
+        module.Input("Fido trusted the ball.", rememberUnknownWords: true);
+        module.Input("Did Fido trust the ball?", rememberUnknownWords: true);
+        Assert.Equal("Fido trusted the ball.", module.Answer);
     }
 
     // A new verb said with a relationship already known is taught as a way of saying it: the facts it stated
@@ -152,8 +154,9 @@ public class ModuleInterpretSoftFailureTests
         Assert.Equal("OK.", module.Answer);
         module.Input("Fido chased the cat.", rememberUnknownWords: true);
         Assert.StartsWith("Thanks, I understand now.", module.Answer);
-        Assert.Null(store.GetLink(store.Labeled("fido"), store.Labeled("pursued"), store.Labeled("cat")));
-        Assert.False(store.Labeled("pursued").HasAncestor("learnedRelationship"));
+        // "pursued" was read as the past of a new verb; it now means chases, and its fact moved, tense and all.
+        Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("was.chases"), store.Labeled("cat")));
+        Assert.Empty(store.Labeled("learnedRelationship").Children);
         module.Input("The dog pursued Rover.", rememberUnknownWords: true);
         Assert.NotNull(store.GetLink(store.Labeled("dog"), store.Labeled("was.chases"), store.Labeled("rover")));
     }

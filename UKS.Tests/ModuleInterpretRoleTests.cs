@@ -21,7 +21,7 @@ public class ModuleInterpretRoleTests
     }
 
     private static IEnumerable<Thought> Operands(Link definition) => definition.To is Link pattern
-        ? new[] { pattern.From, pattern.LinkType, pattern.To }
+        ? new[] { pattern.From, pattern.LinkType, pattern.To }.OfType<Thought>()  // a relationship may have no target
         : new[] { definition.To };
 
     [Fact]

@@ -8,7 +8,8 @@ using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
 
-// A yes/no question I couldn't answer stays open for its answer in the Added box (Add): "Is Spot bigger than
+// A yes/no question I answered "I don't know" or "No" stays open for its answer, or a correction, in the Added
+// box (Add): "Is Fido in the yard?" "No, Fido is in a kitchen." "Yes, Fido is in the yard." "Is Spot bigger than
 // Fido?" "I don't know." "Yes, because Spot is bigger than Rover and Rover is bigger than Fido." The reason's
 // facts are stated, and the reason with each thing in it a variable is a rule: [x big.more y][y big.more z] ⇒
 // [x big.more z]. Only a rule shape the UKS already acts on is learned yet, transitive, as
@@ -17,24 +18,27 @@ namespace BrainSimulator.Modules;
 public sealed partial class ModuleInterpret
 {
     // One relationship of an answer or its reason, by its ordinary type.
-    private sealed record Fact(Thought From, Thought Type, Thought To);
+    private sealed record Fact(Thought From, Thought Type, Thought? To);
 
     // A yes/no question I couldn't answer: its text and what it asked, by label (the question's own
     // transaction is undone, so a Thought made while reading it is gone by the time the answer comes).
-    private (string Text, string From, string Type, string To)? pendingQuestion;
+    // A question with no target ("Can Fido read?") has To null.
+    private (string Text, string From, string Type, string? To)? pendingQuestion;
 
-    // Keeps a yes/no question with no answer open for its answer (Interpret, after "I don't know").
+    // Keeps a yes/no question open for its answer or a correction (Interpret, after "I don't know" or "No").
     private void KeepOpen(string sentence, IEnumerable<Thought> asked)
     {
-        if (asked.OfType<Link>().FirstOrDefault() is not Link query || query.From is not Thought from || query.To is not Thought to ||
-            query.LinkType is not Thought type || from is Link || to is Link ||
-            from.HasProperty("isWildcard") || to.HasProperty("isWildcard")) return;
-        pendingQuestion = (sentence, from.Label, (theUKS.GetPlainLinkType(type) ?? type).Label, to.Label);
+        if (asked.OfType<Link>().FirstOrDefault() is not Link query || query.From is not Thought from ||
+            query.LinkType is not Thought type || from is Link || query.To is Link ||
+            from.HasProperty("isWildcard") || query.To?.HasProperty("isWildcard") == true) return;
+        pendingQuestion = (sentence, from.Label, (theUKS.GetPlainLinkType(type) ?? type).Label, query.To?.Label);
     }
 
     /// <summary>
     /// The answer to the open question (Add): a reply word ("yes"), then optionally a word of reason
-    /// ("because", class reasonWord) and the reason, one or more statements. The reason's facts are stated, one
+    /// ("because", class reasonWord) and the reason, one or more statements; without "because", what follows the
+    /// reply word is read the same way, the answer said again ("Yes, Fido is in the yard") counting as no
+    /// reason. The reason's facts are stated, one
     /// by one, and the rule the reason gives is learned if it has a shape the UKS acts on; then the question is
     /// asked again, and the answer is stored (as told) only if that doesn't find it. One undoable change.
     /// Anything else leaves the question open.
@@ -54,9 +58,8 @@ public sealed partial class ModuleInterpret
         {
             int reasonEnd = rest.IndexOf(' ');
             string marker = reasonEnd < 0 ? rest : rest[..reasonEnd];
-            if (reasonEnd > 0 && ModuleWord.FindWordsBySpelling(theUKS, marker.ToLowerInvariant()).Any(word => word.HasAncestor("reasonWord")))
-                reason = rest[(reasonEnd + 1)..].Trim();
-            else reply = null;  // something other than a reason after the reply word
+            reason = reasonEnd > 0 && ModuleWord.FindWordsBySpelling(theUKS, marker.ToLowerInvariant()).Any(word => word.HasAncestor("reasonWord"))
+                ? rest[(reasonEnd + 1)..].Trim() : rest.Trim();
         }
         if (reply != "affirmative" && reply != "negative")
         {
@@ -64,19 +67,21 @@ public sealed partial class ModuleInterpret
             return header + "\n\nNot an answer: a reply word (yes, no), then optionally \"because\" and the reason.";
         }
         pendingQuestion = null;
-        if (reply == "negative")
+        bool negative = reply == "negative";
+        // The question's things, by label: one first named in the question was undone with it, so it is made
+        // again (in this change), after the reason is read, which may make it first.
+        Thought from = null!, type = null!, asked = null!;
+        Thought? to = null;
+        Fact conclusion = null!;
+        void ResolveQuestion()
         {
-            Answer = Reply("cannotLearnFromNoState");
-            return header + "\n\nNothing learned: a \"no\" is not learned from yet.";
+            from = theUKS.Labeled(open.From) ?? theUKS.GetOrAddThought(open.From)!;
+            asked = theUKS.Labeled(open.Type) ?? theUKS.GetOrAddThought(open.Type)!;
+            to = open.To is null ? null : theUKS.Labeled(open.To) ?? theUKS.GetOrAddThought(open.To);
+            // "No": what is told is the negation ("No, because Fido can't read": Fido can't read books).
+            type = negative ? theUKS.GetOrAddThought(asked.Label + ".NOT")! : asked;
+            conclusion = new Fact(from, type, to);
         }
-        if (theUKS.Labeled(open.From) is not Thought from || theUKS.Labeled(open.Type) is not Thought type ||
-            theUKS.Labeled(open.To) is not Thought to)
-        {
-            Answer = Reply("notUnderstoodState");
-            return header + "\n\nThe question's things are no longer known.";
-        }
-
-        var conclusion = new Fact(from, type, to);
         var premises = new List<Fact>();
         var stated = new List<Link>();
         string? problem = null;
@@ -97,16 +102,19 @@ public sealed partial class ModuleInterpret
                     problem ??= Reply("reasonNotReadState", ("sentencePart", reason));
                     return false;
                 }
-                foreach (Thought meaning in meanings) premises.AddRange(FactsOf(meaning));
+                ResolveQuestion();
+                // The answer said again is not a reason for itself.
+                foreach (Thought meaning in meanings) premises.AddRange(FactsOf(meaning).Where(fact => fact != conclusion));
                 // The facts, not the sentence's meaning: "A and B" would also store the conjunction of A and B.
                 foreach (Fact premise in premises) stated.AddRange(Execute([Statement(premise)]));
             }
+            if (conclusion is null) ResolveQuestion();
             if (premises.Count > 0)
             {
                 rule = RuleText(premises, conclusion);
-                learned = LearnRule(premises, conclusion);
+                if (!negative) learned = LearnRule(premises, conclusion);
             }
-            derived = Derives(conclusion);
+            derived = negative ? Refuted(from, asked, to) : Derives(conclusion);
             if (!derived) stated.AddRange(Execute([Statement(conclusion)]));
             return true;
         });
@@ -118,11 +126,12 @@ public sealed partial class ModuleInterpret
         }
         Answer = Reply("rememberState");
         string report = header + "\n\nStated\n" + string.Join("\n", stated.Select(link => link.ToString()).Distinct()) +
-            (derived ? $"\n\nNot stored: [{from.Label}→{type.Label}→{to.Label}] follows from what is known, so it is worked out when asked."
-                     : $"\n\nStored as told: [{from.Label}→{type.Label}→{to.Label}] doesn't follow from what is known.");
+            (derived ? $"\n\nNot stored: [{from.Label}→{type.Label}→{to?.Label}] follows from what is known, so it is worked out when asked."
+                     : $"\n\nStored as told: [{from.Label}→{type.Label}→{to?.Label}] doesn't follow from what is known.");
         if (rule.Length > 0)
             report += "\n\nThe reason as a rule (each thing a variable)\n" + rule + "\n\n" + (learned is not null
                 ? $"Learned\n{learned} (weight {learned.Weight:0.00}, plastic): {type.Label} now chains in queries."
+                : derived ? "Nothing to learn: the question is answered from what is known."
                 : "Not learned: of rule shapes, only transitive ones are learned yet.");
         return report;
     }
@@ -132,13 +141,18 @@ public sealed partial class ModuleInterpret
 
     // Whether a query finds the fact without its being stored: inherited, or along a transitive chain.
     private bool Derives(Fact fact) => theUKS.GetAttributes(fact.From)
-        .Any(link => ReferenceEquals(link.To, fact.To) && link.LinkType?.HasAncestor(fact.Type) == true);
+        .Any(link => (fact.To is null || ReferenceEquals(link.To, fact.To)) && link.LinkType?.HasAncestor(fact.Type) == true);
+
+    // Whether what is known rules the relationship out, as a question's "No" does (Contradiction): an exclusive
+    // fact, or its negation, for this target or with none ("can't read" rules out reading books).
+    private bool Refuted(Thought from, Thought type, Thought? to) =>
+        Contradiction(new Link(from, theUKS.GetOrAddThought(type.Label + ".?")!, to)) is not null;
 
     // The relationships a meaning states, a conjunction ("A and B") giving each of its parts. A part that is
     // not between two things (a described referent, a nested event) is left out.
     private IEnumerable<Fact> FactsOf(Thought meaning)
     {
-        if (meaning is not Link link || link.LinkType is null || link.From is null || link.To is null) yield break;
+        if (meaning is not Link link || link.LinkType is null || link.From is null) yield break;
         Thought type = theUKS.GetPlainLinkType(link.LinkType) ?? link.LinkType;
         if (link.From is Link && link.To is Link && ReferenceEquals(type, theUKS.Labeled("conjoinedWith")))
         {
@@ -161,7 +175,7 @@ public sealed partial class ModuleInterpret
             return name;
         }
         Name(conclusion.From);
-        string Written(Fact fact) => $"[{Name(fact.From)} {fact.Type.Label} {Name(fact.To)}]";
+        string Written(Fact fact) => $"[{Name(fact.From)} {fact.Type.Label}{(fact.To is null ? "" : " " + Name(fact.To))}]";
         string reason = string.Concat(premises.Select(Written));
         return reason + " ⇒ " + Written(conclusion);
     }

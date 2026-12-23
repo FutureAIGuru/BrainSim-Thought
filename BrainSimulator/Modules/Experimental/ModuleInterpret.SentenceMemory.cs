@@ -106,7 +106,9 @@ public sealed partial class ModuleInterpret
         // Words made for readings no word of the record took (a spelling asked about stops the reading before
         // ResolveReadings forgets them) go, with the concepts made for them.
         HashSet<Thought> taken = new(SentenceWords(record), ReferenceEqualityComparer.Instance);
-        foreach (Thought made in madeWhileReading.Where(made => made.Label is not null && made.HasAncestor(wordRoot!) && !taken.Contains(made)).ToList())
+        // A word that became a form of one taken stays ("trust", the stem LearnVerb gave "trusts").
+        foreach (Thought made in madeWhileReading.Where(made => made.Label is not null && made.HasAncestor(wordRoot!) && !taken.Contains(made) &&
+                     !(wordForm is not null && made.HasAncestor(wordForm))).ToList())
             Forget(made);
         return FadeSentences(record);
     }

@@ -67,7 +67,8 @@ public sealed partial class ModuleInterpret
         List<Link> known = theUKS.GetAttributes(assumed.From).ToList();
         Thought? negation = theUKS.Labeled(assumed.LinkType.Label + ".not");
         return known.FirstOrDefault(fact => theUKS.LinksAreExclusive(assumed, fact)) ??
-            known.FirstOrDefault(fact => negation is not null && fact.LinkType == negation && fact.To == assumed.To);
+            // A negation with no target rules out every target: Fido can't read, so Fido can't read books.
+            known.FirstOrDefault(fact => negation is not null && fact.LinkType == negation && (fact.To == assumed.To || fact.To is null));
     }
 
     // A possibility as the plain relationship it describes ([fido->located.?->outside] → located).

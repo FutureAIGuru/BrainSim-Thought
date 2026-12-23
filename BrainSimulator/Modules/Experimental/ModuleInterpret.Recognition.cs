@@ -356,6 +356,17 @@ public sealed partial class ModuleInterpret
                         }
                     // A phrase describing its referent means that referent, not facts about its class.
                     if (template.HasProperty("describesReferent")) bound = DescribedReferent(bound, match, pattern, start, last);
+                    // What an earlier round bound from an inner reading this one no longer takes is replaced, not
+                    // kept beside it: a better inner reading may get its meaning a round later ("chased the cat
+                    // to the yard": the recipient reading first, then the destination, which fits better).
+                    if (bound.Count > 0)
+                        foreach (Link stale in match.LinksTo.Where(link => link.LinkType == means && link.To is Thought old &&
+                            !bound.Any(meaning => SameMeaning(meaning, old))).ToList())
+                        {
+                            match.RemoveLink(stale);
+                            meanings.RemoveAll(meaning => ReferenceEquals(meaning, stale.To));
+                            added = true;
+                        }
                     foreach (Thought resolved in bound)
                     {
                         int count = match.LinksTo.Count;
@@ -369,6 +380,12 @@ public sealed partial class ModuleInterpret
 
         return meanings;
     }
+
+    // Whether two meanings are the same: the same Thought, or relationships of the same parts.
+    private static bool SameMeaning(Thought a, Thought b) =>
+        ReferenceEquals(a, b) || a is Link x && b is Link y && ReferenceEquals(x.LinkType, y.LinkType) &&
+        (x.From is null ? y.From is null : y.From is not null && SameMeaning(x.From, y.From)) &&
+        (x.To is null ? y.To is null : y.To is not null && SameMeaning(x.To, y.To));
 
     /// <summary>
     /// The meanings that fill a template element in a match, starting at a sentence word that fills
@@ -553,7 +570,9 @@ public sealed partial class ModuleInterpret
             if (type is null && relationship.LinkType is not null) continue;
             Thought? said = type ?? relationship.LinkType;
             List<Thought> froms = BindOperand(relationship.From, Expected(said, "expectsSource") ?? Expected(relationship.LinkType, "expectsSource"), pattern, start, last, match);
-            List<Thought> tos = BindOperand(relationship.To, Expected(said, "expectsTarget") ?? Expected(relationship.LinkType, "expectsTarget"), pattern, start, last, match);
+            // A relationship with no target ("Fido can read") binds as one with none.
+            List<Thought?> tos = relationship.To is null ? [null] :
+                BindOperand(relationship.To, Expected(said, "expectsTarget") ?? Expected(relationship.LinkType, "expectsTarget"), pattern, start, last, match).Cast<Thought?>().ToList();
             resolved.AddRange(from source in froms from target in tos select (Thought)new Link(source, type, target));
         }
         return resolved;

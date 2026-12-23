@@ -255,9 +255,11 @@ public class ModuleInterpretTests
         Assert.True(store.Labeled("template").HasAncestor("LanguageElement"));
         Assert.True(store.Labeled("is.!").HasProperty("setRelationship"));
         Assert.Null(store.GetLink(store.Labeled("??.noun"), store.Labeled("is"), store.Labeled("??.adjective")));
-        // w:chasing is a form of w:chases; the present participle adds "ongoing" to its meaning.
-        Assert.Null(store.Labeled("w:chasing").GetTargetOfFirstLinkOfType("means"));
-        Assert.Same(store.Labeled("w:chasing"), store.Labeled("w:chases").GetTargetOfFirstLinkOfType("hasPresentParticiple"));
+        // w:ate is a stored (irregular) form of w:eats, with no meaning of its own; a regular form (chasing) is not
+        // stored: the rules spell it from the stem. The present participle adds "ongoing" to the meaning.
+        Assert.Null(store.Labeled("w:ate").GetTargetOfFirstLinkOfType("means"));
+        Assert.Same(store.Labeled("w:ate"), store.Labeled("w:eats").GetTargetOfFirstLinkOfType("hasPastTense"));
+        Assert.Null(store.Labeled("w:chasing"));
         Assert.Same(store.Labeled("ongoing"), store.Labeled("presentParticiple").GetTargetOfFirstLinkOfType("addsMeaning"));
         // nounPhrase1-3, nounPhrase4 with a prepositional phrase, nounPhrase5 (adjective and noun),
         // conjoinedNounPhrase, noNounPhrase and possessivePhrase (English's: French has its own).
@@ -281,12 +283,12 @@ public class ModuleInterpretTests
     [Theory]
     // Every reading is kept, so the shorter phrases inside the longer ones are listed too, except
     // the bare "dog" and "black dog": a singular count noun needs its article (lacksDeterminer).
-    // "is chasing" is also an auxiliaryVerb standing for the verb, so actionPredicate reads it (and gappedPredicate1 the
-    // verb alone). The sentence is read by clauseTemplate (nested templates; step e deleted actionTemplate and verbPhrase1).
+    // "is chasing" is also a progressiveVerb standing for the verb, so actionPredicate reads it (and gappedPredicate1 the
+    // verb alone, as does intransitivePredicate). The sentence is read by clauseTemplate (nested templates; step e deleted actionTemplate and verbPhrase1).
     // The copula complements (NESTED_TEMPLATES.md) read "black"/"brown" (attributeComplement) and the
     // object noun phrase (classComplement) on their own as well.
-    [InlineData("the black dog is chasing the cat", "nounPhrase2", 8)]
-    [InlineData("the black dog is chasing the brown cat", "nounPhrase1", 7)]
+    [InlineData("the black dog is chasing the cat", "nounPhrase2", 9)]
+    [InlineData("the black dog is chasing the brown cat", "nounPhrase1", 8)]
     public void GetTemplatesCombinesThePhraseMatchesIntoASentence(string input, string objectPhrase, int templateCount)
     {
         var store = new UKS();
@@ -318,7 +320,7 @@ public class ModuleInterpretTests
         foreach (string name in new[]
         {
             "nounPhrase1", "nounPhrase1", "nounPhrase1",
-            "auxiliaryVerb", "auxiliaryVerb"
+            "progressiveVerb", "progressiveVerb"
         })
         {
             var attachments = element.LinksTo.Where(link => link.LinkType == store.Labeled("matchesTemplate")).ToList();
@@ -342,9 +344,9 @@ public class ModuleInterpretTests
 
         string output = module.Input(input);
         Assert.Contains("Word attachments\nw:the (article, isDefinite)    nounPhrase1, classComplement, clauseTemplate", output);
-        // "chasing" is also read inside auxiliaryVerb (and so actionPredicate).
-        string verbLine = output.Split('\n').Single(line => line.StartsWith("w:chases (actionVerb, presentParticiple)    "));
-        Assert.Contains("auxiliaryVerb", verbLine);
+        // "chasing" (read by rule) is also read inside progressiveVerb (and so actionPredicate).
+        string verbLine = output.Split('\n').Single(line => line.StartsWith("w:chases (actionVerb, presentParticiple by ingAfterVowelConsonantE)    "));
+        Assert.Contains("progressiveVerb", verbLine);
         Assert.Contains("clauseTemplate", verbLine);
         // Every reading is kept, so the line also lists the shorter phrases inside the object phrase.
         string catLine = output.Split('\n').Single(line => line.StartsWith("w:cat (countNoun)    "));

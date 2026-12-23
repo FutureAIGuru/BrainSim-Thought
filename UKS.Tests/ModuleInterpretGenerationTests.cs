@@ -87,8 +87,8 @@ public class ModuleInterpretGenerationTests
         // Query and write actions are not facts, even though templates with those MEANS types exist.
         Assert.Null(module.GenerateSentence(Fact(store, "fido", "is.?", "brown")));
         Assert.Null(module.GenerateSentence(Fact(store, "fido", "is.!", "brown")));
-        // No verb means "likes".
-        Assert.Null(module.GenerateSentence(Fact(store, "fido", "likes", "dinner")));
+        // No verb means "trusts".
+        Assert.Null(module.GenerateSentence(Fact(store, "fido", "trusts", "dinner")));
         // No inflection adds "future" to the meaning of w:eats.
         Assert.Null(module.GenerateSentence(Fact(store, "fido", "eats.future", "dinner")));
         // No word means the concept, so the noun phrase cannot be expressed.

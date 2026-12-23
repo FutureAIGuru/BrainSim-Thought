@@ -417,7 +417,8 @@ public class ModuleInterpretTrialTests
     [InlineData("Is Fido brown?", "Fido is brown.")]
     [InlineData("Is Fido black?", "I don't know.")]
     [InlineData("Fido is green.", "OK.")]
-    [InlineData("Rover Fido the cat", "I don't understand. Can you say it another way?")]
+    // Read as a command with "Rover" a new verb ("Rover Fido the cat!": verb, recipient, object), which states nothing.
+    [InlineData("Rover Fido the cat", "I don't understand.")]
     [InlineData("", "Enter a sentence.")]
     public void AnswerHoldsTheReplyToTheLastInput(string sentence, string expected)
     {

@@ -144,12 +144,20 @@
 [negatedAuxiliary->is-a->wordPhrase]
 [negatedAuxiliary->hasWords->^??.auxiliary.headRole ??.negationWord]
 [negatedAuxiliary->means->??.auxiliary.headRole]
-# "does chase", "did go", "should play", "can chase", "is going", "has gone": after an
-# auxiliary the verb is never its plain third person ("is chases"), so it must have an
-# inflection (any: inflection itself is required).
+# "does chase", "did go", "should play", "can chase": after do or a modal the verb is never its plain
+# third person ("does chases"), so it must have an inflection (any: inflection itself is required).
 [auxiliaryVerb->is-a->wordPhrase]
-[auxiliaryVerb->hasWords->^??.auxiliary ??.verb.inflection.headRole]
+[auxiliaryVerb->hasWords->^??.frontingAuxiliary ??.verb.inflection.headRole]
 [auxiliaryVerb->means->??.verb.inflection.headRole]
+# "is chasing", "was barking": the copula takes a present participle (BasicWords: presentParticiple followsWord
+# copula), so "is chased" or "is read" (a passive) is no verb phrase of the subject's.
+[progressiveVerb->is-a->wordPhrase]
+[progressiveVerb->hasWords->^??.copula ??.verb.presentParticiple.headRole]
+[progressiveVerb->means->??.verb.presentParticiple.headRole]
+# "has gone", "has barked": a perfect auxiliary takes a past participle (pastParticiple followsWord perfectAuxiliary).
+[perfectVerb->is-a->wordPhrase]
+[perfectVerb->hasWords->^??.perfectAuxiliary ??.verb.pastParticiple.headRole]
+[perfectVerb->means->??.verb.pastParticiple.headRole]
 # "Is Fido not brown?"
 [negatedAdjective->is-a->wordPhrase]
 [negatedAdjective->hasWords->^??.negationWord ??.adjective.headRole]
@@ -311,6 +319,9 @@
 # "goes to the yard" (destinationPhrase is a locative adverb).
 # An action can be placed ("chased the cat in the yard"); a state or a possession is not an event placed so.
 [eventPredicate->is-a->predicate]
+[intransitivePredicate->is-a->eventPredicate]
+[intransitivePredicate->hasWords->^??.actionVerb]
+[intransitivePredicate->means->[subjectRole->??.actionVerb]]
 [actionPredicate->is-a->eventPredicate]
 [actionPredicate->hasWords->^??.actionVerb ??.nounPhrase.complementRole]
 [actionPredicate->means->[subjectRole->??.actionVerb->??.nounPhrase.complementRole]]
@@ -332,6 +343,17 @@
 [placedAdverbPredicate->is-a->eventPredicate]
 [placedAdverbPredicate->hasWords->^??.eventPredicate.eventRole ??.locativeAdverb]
 [placedAdverbPredicate->means->[??.eventPredicate.eventRole->located.!->??.locativeAdverb]]
+# Indirect objects (2026-12-22): the one an action is done to or for is linked to the event, nested like a place
+# ([[abrams->was.hands->cigarette]->recipient.!->browne]). "handed the cigarette to Browne" competes with "to" as a
+# destination (placedAdverbPredicate), and what the relationship expects decides: located expects a location.
+[recipientRole->is-a->templateRole]
+[recipientPredicate->is-a->eventPredicate]
+[recipientPredicate->hasWords->^??.eventPredicate.eventRole w:to ??.nounPhrase.recipientRole]
+[recipientPredicate->means->[??.eventPredicate.eventRole->recipient.!->??.nounPhrase.recipientRole]]
+# "handed Browne the cigarette": the recipient between the verb and its object.
+[ditransitivePredicate->is-a->eventPredicate]
+[ditransitivePredicate->hasWords->^??.actionVerb ??.nounPhrase.recipientRole ??.nounPhrase.complementRole]
+[ditransitivePredicate->means->[[subjectRole->??.actionVerb->??.nounPhrase.complementRole]->recipient.!->??.nounPhrase.recipientRole]]
 # A verb whose complement is what a question asks ("What does Fido chase?", "Where did Fido go?"): its complement is
 # left open as well. Not a predicate, so no statement takes it ("Fido chases." means nothing yet).
 [gappedPredicate->is-a->template]

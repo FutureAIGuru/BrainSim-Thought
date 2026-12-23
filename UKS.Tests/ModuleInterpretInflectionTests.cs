@@ -134,7 +134,8 @@ public class ModuleInterpretInflectionTests
 
         Assert.Contains("w:the (article, isDefinite)    ", output);
         Assert.Contains("w:is (copula, plural)    ", output);
-        Assert.Contains("w:chases (actionVerb, presentParticiple)    ", output);
+        // "chasing" is not stored: the rules read it.
+        Assert.Contains("w:chases (actionVerb, presentParticiple by ingAfterVowelConsonantE)    ", output);
     }
 
     [Fact]
@@ -264,9 +265,10 @@ public class ModuleInterpretInflectionTests
 
         string report = module.Input("Fido glorps Rover.", rememberUnknownWords: true);
 
-        // Read once: "glorps" as a new noun's plural fits no place, so the verb's place took it as a word of its own
-        // (the sentence states nothing, so nothing is kept).
-        Assert.Null(store.Labeled("w:glorp"));
+        // Read once: "glorps" as a new noun's plural fits no place, so the verb's place took it as a word of its own,
+        // a new verb whose stem, glorp, is a form of it: no noun, no meaning of its own.
+        Assert.True(store.Labeled("w:glorp").HasAncestor("wordForm"));
+        Assert.False(store.Labeled("w:glorp").HasAncestor("noun"));
         Assert.Null(store.Labeled("glorp"));
         Assert.Contains("glorps → w:glorps (not known: a new word, its class to be guessed", report);
     }

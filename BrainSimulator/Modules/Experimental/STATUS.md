@@ -12,6 +12,9 @@ The system has a few hundred words in BasicWords.txt (and an optional 2,000-word
 - Class, attribute, place, ownership and quantity: "Fido is a dog", "Fido is black", "Fido is in the
   yard", "A dog has four legs".
 - Actions in present, past and ongoing tense; stored irregular verbs (52 action verbs).
+- Indirect objects (2026-12-22): "Abrams handed Browne the cigarette" / "handed the cigarette to
+  Browne" link the recipient to the event, `[[abrams→was.hands→cigarette]→recipient→browne]`. Not yet: asking
+  for it ("Who did Abrams hand the cigarette to?"); saying it is untested.
 - Negation and modals compose onto the relationship whatever words say them: "Dogs don't chase
   cats" = "No dogs chase cats"; "can't" = "No dogs can".
 - The past tense uses the UKS history; a new place archives the old one ("Where was Fido before?").
@@ -42,9 +45,15 @@ The system has a few hundred words in BasicWords.txt (and an optional 2,000-word
 - Contractions (n't, 's, can't, won't).
 - Regular plurals of known nouns read and spelled by rule; an unknown noun's plural guessed.
 - ModuleInflect reads unknown inflected words by rule (washes → wash, smiled → smile).
+- Regular verb forms are read and said by rule, not stored (2026-12-22: 55 removed from BasicWords):
+  "barked" is the past tense or the past participle ("The dog has barked"); an unknown one
+  ("glorped") is a new verb + past tense; a learned verb stores only its stem.
+- "Fido pursued the cat" explained by "Fido chased the cat" makes pursue another verb for chases.
 - Misspellings corrected silently or asked about ("Did you mean ...?").
 - Closed classes complete, so function words are never guessed.
-- A capitalized unknown word becomes a name.
+- A capitalized unknown word becomes a name; within a sentence it is neither corrected ("Browne")
+  nor guessed a plural ("Abrams").
+- "The cat chased it" doesn't refer "it" to the cat; "itself" does.
 
 ### Recovery and diagnosis
 - Soft failure rereads a sentence with up to two edits ("(I read it as ...)"), accepts unpunctuated
@@ -99,7 +108,11 @@ The system has a few hundred words in BasicWords.txt (and an optional 2,000-word
 - A comma after a fronted time is spaced ("Yesterday , Fido").
 
 ### Words
-- Regular past tenses of the kernel's verbs are not read ("wanted", "liked"): only stored forms are.
+- The kernel's verbs are bare stems, so their regular forms are still not read ("wanted"); BasicWords'
+  verbs (third person + stem) are.
+- A stored word blocks reading its spelling by rule: "building" is the noun, so "is building" fails.
+- A guessed stem can be wrong ("pursued" → pursu, by the rules' default preference).
+- A sentence-initial capitalized word ending in s is still guessed a plural ("Abrams barked" → abram).
 - A word's class and its meaning are not paired (word senses deferred).
 - "news" is taken as a plural.
 - Pronouns check neither gender nor number.
@@ -206,6 +219,12 @@ a `location`, so the sloppiness is built into BasicWords.
   transitivity is the case R = S.
 - Exclusivity then belongs to located among places neither of which is part of the other (yard vs.
   kitchen), not to every pair of places (doghouse vs. yard).
+- Interim (2026-12-22): "in" is still only located, and "Yes, because Fido is in the doghouse and the
+  doghouse is in the yard" learns located transitive (R = S). The crawl no longer lets a result override
+  one reached through it, so Fido is in both and stays in the doghouse; a told fact a chain already gives
+  is not stored ("I already know that."); "Where is Fido?" gives the innermost place. Since located.near
+  and located.under inherit the learned transitivity, they chain too (wrong for near): the three
+  relationships above would fix that.
 - "in" also means time ("in 2020"), states ("in a hurry", "in love"). Reading has to pick the
   relationship from what the target is (`expectsTarget`: located expects a place, contained-in an
   object): the word-sense gap, which this makes concrete.
@@ -213,7 +232,7 @@ a `location`, so the sloppiness is built into BasicWords.
 ### Learning from correction (probably the most common situation)
 The system answers; it is told the answer is wrong and why: "Is Fido in the yard?" "No, Fido is in a
 doghouse." "No, Fido is in the yard, because the doghouse is in the yard."
-- Built 2026-12-22 (first step): a yes/no question answered "I don't know" stays open; "Yes, because A and
+- Built 2026-12-22 (first step): a yes/no question answered "I don't know" or "No" stays open (a "No" can be corrected: "Yes, Fido is in the yard"); "Yes, because A and
   B" in the Added box states the answer and reason and learns a transitive rule from it
   (`ModuleInterpret.Answers.cs`). Still: a wrong answer can't be corrected. Only a misread sentence can, and only with typed relationships
   (`lastSentence`); "because" as a statement is not read (gap 5).

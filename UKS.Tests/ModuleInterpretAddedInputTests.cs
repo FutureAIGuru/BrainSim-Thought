@@ -135,13 +135,60 @@ public class ModuleInterpretAddedInputTests
     }
 
     [Fact]
+    public void ANoIsCorrected()
+    {
+        var (store, module) = FreshInterpreter();
+        module.NewInput("Fido is in the kitchen.", rememberUnknownWords: true);
+        module.NewInput("Is Fido in the yard?", rememberUnknownWords: true);
+        Assert.StartsWith("No", module.Answer);
+        Assert.True(module.WaitsForExplanation);
+        string report = module.Add("Yes, Fido is in the yard.", rememberUnknownWords: true);
+        output.WriteLine(report);
+        Assert.Equal("Thanks, I'll remember that.", module.Answer);
+        module.NewInput("Where is Fido?", rememberUnknownWords: true);
+        Assert.Contains("yard", module.Answer);
+        Assert.DoesNotContain("kitchen", module.Answer);
+    }
+
+    [Fact]
+    public void WhatCannotBeDoneAtAllCannotBeDoneToAnything()
+    {
+        var (_, module) = FreshInterpreter();
+        module.NewInput("Fido can't read.", rememberUnknownWords: true);
+        module.NewInput("Can Fido read books?", rememberUnknownWords: true);
+        Assert.StartsWith("No", module.Answer);
+    }
+
+    [Fact]
+    public void ANoWithAReasonIsLearnedFrom()
+    {
+        var (store, module) = FreshInterpreter();
+        module.NewInput("Can Spot read books?", rememberUnknownWords: true);
+        Assert.StartsWith("I don't know.", module.Answer);
+        string report = module.Add("No, because Spot can't read.", rememberUnknownWords: true);
+        output.WriteLine(report);
+        Assert.Equal("Thanks, I'll remember that.", module.Answer);
+        Assert.Contains("Not stored", report);  // it follows from the reason
+        module.NewInput("Can Spot read books?", rememberUnknownWords: true);
+        Assert.StartsWith("No", module.Answer);
+
+        // A plain "no" is stored as told.
+        module.NewInput("Can Rover read books?", rememberUnknownWords: true);
+        report = module.Add("No.", rememberUnknownWords: true);
+        output.WriteLine(report);
+        Assert.Contains("Stored as told", report);
+        module.NewInput("Can Rover read books?", rememberUnknownWords: true);
+        Assert.StartsWith("No", module.Answer);
+    }
+
+    [Fact]
     public void AnAnswerWithoutAReplyWordLeavesTheQuestionOpen()
     {
         var (_, module) = FreshInterpreter();
         module.NewInput("Spot is bigger than Rover.", rememberUnknownWords: true);
         module.NewInput("Is Rover bigger than Spot?", rememberUnknownWords: true);
         Assert.True(module.WaitsForExplanation);
-        module.Add("Spot is brown.", rememberUnknownWords: true);
+        module.Add("Spot is brown.", rememberUnknownWords: true);  // no reply word
         Assert.StartsWith("Please answer", module.Answer);
         Assert.True(module.WaitsForExplanation);
         module.NewInput("Fido is a dog.", rememberUnknownWords: true);  // a new sentence closes it
@@ -156,5 +203,40 @@ public class ModuleInterpretAddedInputTests
         module.Add("", rememberUnknownWords: true);
         Assert.Equal("OK, never mind.", module.Answer);
         Assert.False(module.WaitsForExplanation);
+    }
+
+    [Fact]
+    public void ContainmentIsLearnedWithoutMovingAnything()
+    {
+        var (store, module) = FreshInterpreter();
+        module.NewInput("Fido is in the doghouse.", rememberUnknownWords: true);
+        module.NewInput("Is Fido in the yard?", rememberUnknownWords: true);
+        Assert.StartsWith("No", module.Answer);  // one place at a time, until containment is known
+        string report = module.Add("Yes, because Fido is in the doghouse and the doghouse is in the yard.", rememberUnknownWords: true);
+        output.WriteLine(report);
+        Assert.Contains("[x located y][y located z] ⇒ [x located z]", report);
+        Assert.Contains("Not stored", report);
+        // Fido stays in the doghouse: the yard follows, it doesn't displace it.
+        Assert.True(Stored(store, "fido", "located", "doghouse"));
+        Assert.False(Stored(store, "fido", "located", "yard"));
+
+        module.NewInput("Is Fido in the yard?", rememberUnknownWords: true);
+        Assert.Contains("yard", module.Answer);  // the fact said: "Fido is in the yard."
+        Assert.DoesNotContain("No", module.Answer);
+        Assert.DoesNotContain("I don't know", module.Answer);
+        // Where: the innermost place only.
+        module.NewInput("Where is Fido?", rememberUnknownWords: true);
+        Assert.Contains("doghouse", module.Answer);
+        Assert.DoesNotContain("yard", module.Answer);
+        // Told what already follows: nothing is stored or moved.
+        report = module.NewInput("Fido is in the yard.", rememberUnknownWords: true);
+        output.WriteLine(report);
+        Assert.Equal("I already know that.", module.Answer);
+        Assert.True(Stored(store, "fido", "located", "doghouse"));
+        Assert.False(Stored(store, "fido", "located", "yard"));
+        // A place that doesn't follow still moves Fido.
+        module.NewInput("Fido is in the kitchen.", rememberUnknownWords: true);
+        Assert.True(Stored(store, "fido", "located", "kitchen"));
+        Assert.False(Stored(store, "fido", "located", "doghouse"));
     }
 }

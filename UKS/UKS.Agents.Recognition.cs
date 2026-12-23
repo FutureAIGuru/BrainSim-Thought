@@ -922,8 +922,18 @@ public static class RecognitionAgents
         if (stage.ModifierClass is not Thought modifierClass) return true;
         List<Thought> required = expected.Parents.Where(parent => !UKS.IsWildcard(parent) && parent.HasAncestor(modifierClass)).ToList();
         if (required.Count == 0) return true;
-        Thought? modifier = ModifierOf(input, value, stage);
-        return modifier is not null && required.All(requirement => modifier.HasAncestor(requirement));
+        // One spelling may be one value read several ways ("barked": past tense, or past participle after "has").
+        return ModifiersOf(input, value, stage).Any(modifier => required.All(requirement => modifier.HasAncestor(requirement)));
+    }
+
+    // Every modifier an input element is read with in one value: its own, and each alternative reading of that value.
+    private static IEnumerable<Thought> ModifiersOf(SeqElement input, Thought value, Stage stage)
+    {
+        if (stage.Values.ModifierLink is not Thought modifierLink) yield break;
+        if (ReferenceEquals(value, input.VLU) && input.GetTargetOfFirstLinkOfType(modifierLink) is Thought own) yield return own;
+        if (stage.Values.ValueLink is not Thought valueLink) yield break;
+        foreach (Link link in input.LinksTo.Where(link => ReferenceEquals(link.LinkType, valueLink) && ReferenceEquals(link.To, value)))
+            if (link.GetTargetOfFirstLinkOfType(modifierLink) is Thought modifier) yield return modifier;
     }
 
     /// <summary>

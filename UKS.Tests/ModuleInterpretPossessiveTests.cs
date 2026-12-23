@@ -122,6 +122,7 @@ public class ModuleInterpretPossessiveTests
         var (_, module) = FreshInterpreter();
         module.Input("Fido is outside.", rememberUnknownWords: true);
         module.Input("does fido live outside", rememberUnknownWords: true);
+        module.Input("no", rememberUnknownWords: true);  // "live" is not "like"
         module.Input("[fido->located.?->outside]", rememberUnknownWords: true);
         Assert.Equal("Thanks, I understand now. Fido is outside.", module.Answer);
     }

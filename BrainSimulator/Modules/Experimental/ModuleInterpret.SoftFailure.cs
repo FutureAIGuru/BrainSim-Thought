@@ -301,10 +301,8 @@ public sealed partial class ModuleInterpret
         foreach (Link meaning in word.LinksTo.Where(link => link.LinkType == means).ToList()) word.RemoveLink(meaning);
         word.AddLink(means!, theUKS.GetOrAddThought(concept.Label + ".!")!);
         if (!verbStems.TryGetValue(word, out string? stem)) return;
+        // Only the stem is stored, as BasicWords' verbs are: the rules make the regular forms (RegularVerbForm).
         AddForm(word, "hasPlural", stem);
-        foreach ((string linkType, string inflection) in new[] { ("hasPastTense", "pastTense"), ("hasPresentParticiple", "presentParticiple") })
-            if (theUKS.Labeled(inflection) is Thought marked && Produced(stem, marked, LanguageOf(word) ?? currentLanguage) is var (spelling, _))
-                AddForm(word, linkType, spelling);
     }
 
     // A form of a word, spelled so: a spelling no word has yet, or one only a reply uses ("like"), becomes a form.
@@ -318,6 +316,13 @@ public sealed partial class ModuleInterpret
             form.AddParent(wordForm);
             form.RemoveParent(unknownWordType!);
             form.RemoveParent(wordRoot!);
+            // A form carries only its spelling: a meaning it was given while read as a word of its own goes.
+            foreach (Link meaning in form.LinksTo.Where(link => link.LinkType == means).ToList())
+            {
+                form.RemoveLink(meaning);
+                if (meaning.To is Thought concept && MadeWhileReading(concept) && !concept.LinksFrom.Any(link => link.LinkType == means))
+                    concept.Delete();
+            }
         }
         word.AddLink(linkType, form);
     }
@@ -328,9 +333,10 @@ public sealed partial class ModuleInterpret
         Ordinary(meaning) is Thought type && type.HasAncestor(learned) && !ReferenceEquals(type, learned) ? type : null;
 
     // A fact stated with a relationship learned in this sentence ("Fido pursued the cat": pursued).
+    // A tensed one counts by its parts ("Fido glorped the cat": was.glorps, of glorps).
     private bool IsNewRelationship(Link link) =>
         theUKS.Labeled("learnedRelationship") is Thought learned && link.LinkType is Thought type &&
-        type.HasAncestor(learned) && MadeWhileReading(type);
+        type.Parents.Prepend(type).Any(part => !ReferenceEquals(part, learned) && part.HasAncestor(learned) && MadeWhileReading(part));
 
     // The winning reading guessed a new verb and another word's class. A noun right after a word that precedes
     // nouns (an article, a number: "a bone") is no guess: the grammar's data says what it is.
@@ -357,6 +363,41 @@ public sealed partial class ModuleInterpret
     /// relationship already known. It becomes a word of the taught phrase (as an unknown word kept literal
     /// does), the facts stated with it say the known relationship instead, and its own relationship goes.
     /// </summary>
+    // The explanation of a sentence whose only word it doesn't account for is a verb learned from it, with its
+    // forms ("pursued": w:pursus + past tense), says that verb with a relationship already known: the verb
+    // means that relationship from now on, and the facts it stated move to it, tense and all (was.pursus:
+    // was.chases). Returns what was learned, or null.
+    private string? Synonym(List<Unit> units, Dictionary<Unit, string> elements, List<Link> statements)
+    {
+        if (theUKS.Labeled("learnedRelationship") is not Thought learned || theUKS.Labeled("hasPlural") is not Thought hasPluralLink) return null;
+        List<Unit> learnedVerbs = units.Where(unit => !elements.ContainsKey(unit) && unit.Word is not null &&
+            LearnedRelationshipOf(unit.Word) is not null && unit.Word.LinksTo.Any(link => link.LinkType == hasPluralLink)).ToList();
+        if (learnedVerbs.Count != 1 || statements.Count != 1) return null;
+        Thought word = learnedVerbs[0].Word!;
+        Thought old = LearnedRelationshipOf(word)!;
+        if (statements[0].LinkType is not Thought statedType || Ordinary(statedType) is not Thought replacement || replacement.HasAncestor(learned)) return null;
+        // The facts the verb stated, and what their types add to it (was, of was.pursus).
+        var facts = theUKS.Labeled("Sentence")?.Children.SelectMany(sentence => sentence.LinksFrom)
+            .Where(link => link.LinkType?.Label == "readFrom" && link.From is Link fact && fact.LinkType is Thought type &&
+                (type == old || type.Parents.Contains(old)))
+            .Select(link => (Link)link.From).Distinct().ToList() ?? [];
+        var additions = facts.SelectMany(fact => fact.LinkType!.Parents).Where(part => part != old).ToHashSet();
+        Thought? relationship = additions.Count == 0 ? replacement
+            : replacement.Parents.Where(part => !additions.Contains(part)).ToList() is [Thought only] ? only : null;
+        if (relationship is null || relationship.HasAncestor(learned)) return null;
+        foreach (Link meaning in word.LinksTo.Where(link => link.LinkType == means).ToList()) word.RemoveLink(meaning);
+        word.AddLink(means!, theUKS.GetOrAddThought(relationship.Label + ".!")!);
+        foreach (Link fact in facts)
+        {
+            string label = string.Join(".", fact.LinkType!.Label.Split('.').Select(part => part == old.Label ? relationship.Label : part));
+            fact.From!.AddLink(theUKS.GetOrAddThought(label)!, fact.To);
+            fact.From.RemoveLink(fact);
+        }
+        theUKS.Labeled(old.Label + ".!")?.Delete();
+        old.RemoveParent(learned);
+        return $"{word.Label} means {relationship.Label}";
+    }
+
     private void RetireLearnedVerb(Thought word, List<Link> statements)
     {
         if (LearnedRelationshipOf(word) is not Thought old || theUKS.Labeled("learnedRelationship") is not Thought learned) return;

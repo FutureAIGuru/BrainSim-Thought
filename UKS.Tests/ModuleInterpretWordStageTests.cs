@@ -102,6 +102,6 @@ public class ModuleInterpretWordStageTests
         // no reading is undone and read again.
         string report = module.Input("Fido glorps Rover.", rememberUnknownWords: true);
         Assert.Contains("glorps → w:glorps (not known: a new word", report);
-        Assert.Null(store.Labeled("w:glorp"));
+        Assert.False(store.Labeled("w:glorp").HasAncestor("noun"));  // only the new verb's stem
     }
 }

@@ -332,11 +332,12 @@ public sealed partial class ModuleInterpret : ModuleBase
             templatesSaid.Clear();
             assumption = null;
             refutation = null;
+            alreadyKnown.Clear();
             List<Link> executed = isQuery
                 ? Execute(said.Where(IsQuery).ToList())
                 : [.. Execute(said), .. Introduced(winner)];
             keep = !isQuery && executed.Count > 0;
-            lastOutcome = isQuery || executed.Count > 0 ? ReadOutcome.Understood : ReadOutcome.StatedNothing;
+            lastOutcome = isQuery || executed.Count > 0 || alreadyKnown.Count > 0 ? ReadOutcome.Understood : ReadOutcome.StatedNothing;
 
             // 5. Learning: a winning template whose reading succeeded is strengthened.
             bool stillLearning = false;
@@ -350,8 +351,9 @@ public sealed partial class ModuleInterpret : ModuleBase
                 // known fact rules it out (exclusive with it, or its negation). Rules that bear on the
                 // question explain the answer (Explanation).
                 bool asksReason = TemplateOf(winner).HasProperty("asksReason");
-                // A yes/no question with no answer stays open: its answer may come in the Added box (Answers.cs).
-                if (executed.Count == 0 && refutation is null) KeepOpen(sentence, said.Where(IsQuery));
+                // A yes/no question answered "I don't know" or "No" stays open: its answer, or a correction,
+                // may come in the Added box (Answers.cs).
+                if (executed.Count == 0) KeepOpen(sentence, said.Where(IsQuery));
                 Answer = executed.Count == 0 && refutation is not null ? Reply("refutedState", ("clausePart", Clause(refutation))) :
                     executed.Count == 0 ? (Reply("notKnownState") + " " + WhyNotKnown()).TrimEnd() : string.Join("\n",
                     executed.Select(result => asksReason ? ReasonFor(result, sentenceThought) : Answered(result, sentenceThought)).Distinct());
@@ -360,6 +362,13 @@ public sealed partial class ModuleInterpret : ModuleBase
             // A statement that stated nothing was not understood after all: the next input may explain it. So
             // may it explain one that stated only with a verb learned here ("Fido pursued the cat": pursued may
             // be a relationship already known; NewVerbs).
+            // A statement that follows from what is known stored nothing, and was understood ("I already know that.").
+            if (executed.Count == 0 && alreadyKnown.Count > 0)
+            {
+                Answer = Reply("alreadyKnownState");
+                return report + "\n\nNot stored: it follows from what is known, so it is worked out when asked\n" +
+                    string.Join("\n", alreadyKnown.Select(known => $"{known}  ({string.Join(", ", theUKS.GetEvidence(known))})"));
+            }
             if (executed.Count == 0 || executed.All(IsNewRelationship)) pendingSentence = sentence;
             Answer = executed.Count == 0 ? Reply("notUnderstoodState") : Reply("understoodState") + (stillLearning ? StillLearningNote : "");
             report += StatementReport(executed);
@@ -485,21 +494,29 @@ public sealed partial class ModuleInterpret : ModuleBase
             if (piece.Note is string note) wordsRead.Add(note);
             var readings = piece.Readings.Select(known => new Reading(known.Word, null, known.Weight, null, "a known word")).ToList();
             // No exact match: perhaps a regular form of a known word ("tails", "bigger"), read by rule.
-            if (readings.Count == 0 && RegularFormOf(piece) is var (baseWord, formInflection, byRule))
-                readings.Add(new Reading(baseWord, formInflection, 1, byRule, $"the regular {formInflection.Label} of a known word, by the rule {byRule}"));
+            // One spelling may be several forms ("barked": past tense and past participle), each a reading.
+            if (readings.Count == 0)
+                foreach (var (baseWord, formInflection, byRule) in RegularFormsOf(piece))
+                    readings.Add(new Reading(baseWord, formInflection, readings.Count == 0 ? 1 : 0.9f, byRule,
+                        $"the regular {formInflection.Label} of a known word, by the rule {byRule}"));
             // Else what it may be: a misspelling of a known word ("fdio"), the closest first; then, remembering new
             // words, the plural of a noun not known yet either ("horses": horse), then a word of its own ("glorps").
             // Each place in a template takes the first that fits it, and the sentence word becomes the one its
             // reading took (ResolveReadings): "Did you mean" is asked only if that is a doubtful correction.
             if (readings.Count == 0)
             {
-                foreach (var (close, confidence) in CloseReadings(piece))
-                    readings.Add(new Reading(close, null, confidence, null, "a misspelling of a known word", Shown: close));
+                // A name ("Browne", capitalized within the sentence) is no misspelling of a known word.
+                if (!(piece.StartsToken && names.Contains(piece.Token)))
+                    foreach (var (close, confidence) in CloseReadings(piece))
+                        readings.Add(new Reading(close, null, confidence, null, "a misspelling of a known word", Shown: close));
                 if (rememberUnknownWords && !acceptedCorrections.ContainsKey(spelling))
                 {
-                    if (PluralGuessOf(piece) is var (stem, source))
+                    // A name (capitalized within the sentence: "with Abrams") is not guessed to be a plural.
+                    if (!(piece.StartsToken && names.Contains(piece.Token)) && PluralGuessOf(piece) is var (stem, source))
                         readings.Add(new Reading(NewWord(stem), plural, 0.5f, source + ", guessed",
                             $"not known: guessed the plural of a new word {stem}, by the rule {source}", IsNew: true));
+                    // A new verb's form ("glorped": glorp + past tense), which only a verb's place takes.
+                    readings.AddRange(VerbFormGuessesOf(piece));
                     Thought made = NewWord(spelling);
                     readings.Add(new Reading(made, null, 0.4f, null,
                         "not known: a new word, its class to be guessed from the templates it fits", IsNew: true));
@@ -692,8 +709,45 @@ public sealed partial class ModuleInterpret : ModuleBase
     private IEnumerable<Thought> FormsOf(Thought word, Thought? inflection = null)
     {
         IEnumerable<Thought> stored = StoredFormsOf(word, inflection);
-        // A regular plural is no stored form: the rules make it (RegularPlural).
+        // A regular plural is no stored form: the rules make it (RegularPlural); nor is a verb's regular form
+        // (RegularVerbForm: "barked", "barking").
+        if (inflection is not null && !ReferenceEquals(inflection, plural))
+            return RegularVerbForm(word, inflection) is Thought form ? stored.Append(form) : stored;
         return (inflection is null || ReferenceEquals(inflection, plural)) && RegularPlural(word) is Thought made ? stored.Append(made) : stored;
+    }
+
+    // BasicWords stores a verb by its third person (w:chases) and its stem as its plural form (w:chase); its
+    // regular forms are spelled from the stem (transitional, until verbs are stored by their stems).
+    private Thought? StemFormOf(Thought verb) =>
+        plural is not null && verb.HasAncestor("verb") ? StoredFormsOf(verb, plural).FirstOrDefault() : null;
+
+    // Whether a word stores a form for another inflection that adds the same meaning (past tense and past
+    // participle both add was).
+    private bool StoresFormAddingTheSame(Thought word, Thought inflection) =>
+        AddedMeaning(inflection) is Thought added && word.LinksTo.Any(link =>
+            link.LinkType?.HasAncestor(hasInflection) == true && link.LinkType.GetTargetOfFirstLinkOfType(marksInflection) is Thought marked &&
+            !ReferenceEquals(marked, inflection) && ReferenceEquals(AddedMeaning(marked), added));
+
+    // The verb whose stem a stored form is (w:bark: w:barks), if it is one.
+    private Thought? VerbOfStem(Thought form) => form.LinksFrom.FirstOrDefault(link =>
+        link.LinkType?.GetTargetOfFirstLinkOfType(marksInflection) is Thought marked && ReferenceEquals(marked, plural) &&
+        link.From?.HasAncestor("verb") == true)?.From;
+
+    // A verb's regular form for an inflection, made by the rules from its stem and known only to the module
+    // (ruleForms), like a regular plural: none if the verb stores a form for it, or for an inflection adding
+    // the same meaning (w:ate, its past tense, blocks "eated" as its past participle too), or doesn't take it.
+    // Its third person is the verb itself.
+    private Thought? RegularVerbForm(Thought verb, Thought inflection)
+    {
+        if (!PluralsByRule || inflection.Label == "thirdPersonSingular" || verb.HasProperty(closedClass) ||
+            StoredFormsOf(verb, inflection).Any() || StoresFormAddingTheSame(verb, inflection) ||
+            !TakesInflection(verb, inflection) || StemFormOf(verb) is not Thought stem ||
+            Produced(Spelling(stem), inflection, LanguageOf(verb) ?? currentLanguage) is not var (spelling, rule)) return null;
+        if (regularVerbForms.TryGetValue((verb, inflection), out Thought? made) && ruleForms[made].Spelling == spelling) return made;
+        made = new Thought(theUKS);
+        regularVerbForms[(verb, inflection)] = made;
+        ruleForms[made] = new RuleForm(verb, inflection, spelling, rule);
+        return made;
     }
 
     private IEnumerable<Thought> StoredFormsOf(Thought word, Thought? inflection) => word.LinksTo
@@ -716,6 +770,7 @@ public sealed partial class ModuleInterpret : ModuleBase
     // it is a form of (BaseWordOf) and how it is spelled (Spelling), one per base word.
     private readonly Dictionary<Thought, RuleForm> ruleForms = new();
     private readonly Dictionary<Thought, Thought> regularPlurals = new();
+    private readonly Dictionary<(Thought, Thought), Thought> regularVerbForms = new();
     // How each typed word became a word of the sentence (for the report).
     private readonly List<string> wordsRead = new();
     // The sentence elements read by a rule, with the rule (for the report).
@@ -729,18 +784,24 @@ public sealed partial class ModuleInterpret : ModuleBase
     // that word must give the spelling back (the same stage run forward: FormByRule), so a word with a stored form,
     // a class that takes none (a proper noun, a mass noun) or a verb form ("goes") is never read so. Clitics are
     // read as bound templates, and a derivation would make a word of another class, so neither is read here.
-    private (Thought Base, Thought Inflection, string Rule)? RegularFormOf(Piece piece)
+    private IEnumerable<(Thought Base, Thought Inflection, string Rule)> RegularFormsOf(Piece piece)
     {
         if (!PluralsByRule || inflectionStage is null || piece.Start is null || piece.End is null)
-            return null;
+            yield break;
+        var found = new HashSet<(Thought, Thought)>();
         foreach (Thought match in theUKS.RecognizeSpan(inflectionStage, piece.Start, piece.End))
             foreach (var (inflection, _) in RecognitionAgents.ResultsOf(match))
                 if (inflectionRoot is not null && inflection.HasAncestor(inflectionRoot) && !inflection.HasAncestor("clitic") &&
                     inflection.GetTargetOfFirstLinkOfType("derives") is null)
                     foreach (Thought word in RecognitionAgents.RewrittenAs(match))
-                        if (FormByRule(word, inflection) is var (spelling, rule) && spelling == piece.Spelling)
-                            return (word, inflection, rule);
-        return null;
+                    {
+                        if (FormByRule(word, inflection) is var (spelling, rule) && spelling == piece.Spelling && found.Add((word, inflection)))
+                            yield return (word, inflection, rule);
+                        // A verb's stem ("bark", stored as w:barks' plural form): the verb with the inflection.
+                        else if (VerbOfStem(word) is Thought verb && RegularVerbForm(verb, inflection) is Thought form &&
+                            ruleForms[form].Spelling == piece.Spelling && found.Add((verb, inflection)))
+                            yield return (verb, inflection, ruleForms[form].Rule);
+                    }
     }
 
     /// <summary>
@@ -782,6 +843,25 @@ public sealed partial class ModuleInterpret : ModuleBase
     // back (ModuleInflect, generation, until phase 6), credited to the rule that does. Then, as the rules'
     // data says: a preferred rule before an avoided one (readsBackward, inherited), a rule before its
     // ancestor, and of unrelated rules the longer form ending. Only while guessPlurals (Interpret).
+    // The readings of an unknown spelling as a form of a new verb, as the rules read it backward ("glorped": the
+    // past tense, and past participle, of glorp; "glorping": its present participle). The verb is its third
+    // person ("glorps"), its stem remembered for LearnVerb; the inflection restricts it to a verb's place.
+    private IEnumerable<Reading> VerbFormGuessesOf(Piece piece)
+    {
+        if (!guessPlurals || piece.Start is null || piece.End is null || theUKS.Labeled("thirdPersonSingular") is not Thought third) yield break;
+        foreach (string label in new[] { "pastTense", "pastParticiple", "presentParticiple" })
+        {
+            if (theUKS.Labeled(label) is not Thought inflection) continue;
+            var (stem, rule) = InflectionStems(piece.Start, piece.End, piece.Spelling, inflection).FirstOrDefault();
+            if (stem is null || Produced(stem, third) is not var (thirdSpelling, _) ||
+                ModuleWord.FindWordsBySpelling(theUKS, thirdSpelling).Any()) continue;
+            Thought verb = NewWord(thirdSpelling);
+            verbStems[verb] = stem;
+            yield return new Reading(verb, inflection, 0.45f, rule.Label + ", guessed",
+                $"not known: guessed the {label} of a new verb {stem}, by the rule {rule.Label}", IsNew: true);
+        }
+    }
+
     private (string Stem, string Rule)? PluralGuessOf(Piece piece)
     {
         if (!guessPlurals || piece.Start is null || piece.End is null) return null;
@@ -855,8 +935,12 @@ public sealed partial class ModuleInterpret : ModuleBase
             if (chosen.Inflection is not null) element.AddLink(inflectedAs!, chosen.Inflection);
             if (chosen.Rule is string rule) rulesRead[element] = rule; else rulesRead.Remove(element);
             if (entry.Line >= 0 && entry.Line < wordsRead.Count) wordsRead[entry.Line] = $"{entry.Spelling} → {Described(chosen)}";
-            foreach (Reading other in entry.Readings.Where(other => other.IsNew && other != chosen))
-                Forget(other.Word);
+            // (Two readings may share a new word: "glorped", the past tense or past participle of glorp. One may
+            // have become a form of the word taken: "trust", the stem LearnVerb gave "trusts".)
+            foreach (Thought other in entry.Readings.Where(other => other.IsNew && !ReferenceEquals(other.Word, chosen.Word) &&
+                         !(wordForm is not null && other.Word.HasAncestor(wordForm)))
+                         .Select(other => other.Word).Distinct(ReferenceEqualityComparer.Instance).Cast<Thought>().ToList())
+Forget(other);
         }
         unsettledWords.Clear();
     }
@@ -1115,8 +1199,9 @@ public sealed partial class ModuleInterpret : ModuleBase
                 }
                 continue;
             }
-            Thought? from = Resolved(action.From, question), to = Resolved(action.To, question);
-            if (from is null || to is null) continue;
+            // A relationship with no target ("Fido can read") has none to resolve.
+            Thought? from = Resolved(action.From, question), to = action.To is null ? null : Resolved(action.To, question);
+            if (from is null || action.To is not null && to is null) continue;
             // A statement nested as an operand (a clause of "A and B", an event placed somewhere) was
             // stated by resolving it: it is among what this sentence stored.
             if (!question)
@@ -1162,6 +1247,14 @@ public sealed partial class ModuleInterpret : ModuleBase
                 executed = new Link(from, type, to);
                 executed.AddLink(theUKS.GetOrAddThought("filterBy", "Property")!, answerClass);
             }
+            // "Fido is in the yard" while Fido is in the doghouse and the doghouse in the yard: it follows along a
+            // transitive chain, so it is not stored (what follows is worked out when asked), nor does it displace
+            // the place it follows from.
+            if (!question && !aboutWords && FollowsAlongAChain(executed) is Link known)
+            {
+                alreadyKnown.Add(known);
+                continue;
+            }
             IEnumerable<Link> applied = theUKS.ApplyTestOrSetAction(executed).ToList();
             if (aboutWords) BecomeForm(to);
             // A yes/no question: keep what the UKS evaluated to answer it, before anything else queries.
@@ -1178,6 +1271,10 @@ public sealed partial class ModuleInterpret : ModuleBase
             // modality qualifies (located.should; BasicWords) answers only a question asking it.
             if (question)
                 applied = applied.Where(result => Modalities(result.LinkType).All(Modalities(type).Contains));
+            // "Where is Fido?": in the doghouse, not also in the yard the doghouse is in. Of exclusive values,
+            // one reached through another is left out of an open question's answer (a yes/no question uses it).
+            if (question && IsOpen(executed.To))
+                applied = Innermost(applied.ToList());
             if (question && type.HasProperty("isHistorical"))
             {
                 List<Link> remembered = Remembered(executed);
@@ -1190,6 +1287,30 @@ public sealed partial class ModuleInterpret : ModuleBase
         }
         return results;
     }
+
+    // Statements not stored because they follow along a transitive chain (Execute); reset per input.
+    private readonly List<Link> alreadyKnown = new();
+
+    // The result a query gives for a statement that isn't stored but follows along a transitive chain from what
+    // is (its type isTransitive), or null.
+    private Link? FollowsAlongAChain(Link statement)
+    {
+        if (statement.From is not Thought from || statement.To is not Thought to || from is Link || to is Link ||
+            theUKS.GetPlainLinkType(statement.LinkType) is not Thought type || !type.HasProperty("isTransitive") ||
+            theUKS.GetLink(from, type, to) is not null) return null;
+        // Along a chain: its path goes through a link of the relationship, not only through is-a (inherited
+        // facts, "Fido has a tail" while dogs have tails, are still stored when told).
+        return theUKS.GetAttributes(from).FirstOrDefault(result => ReferenceEquals(result.LinkType, type) && ReferenceEquals(result.To, to) &&
+            theUKS.GetEvidence(result).SkipLast(1).Any(step => step.LinkType?.HasAncestor(type) == true));
+    }
+
+    // Results without those reached through another, exclusive result (its link on their evidence): the
+    // doghouse, not the yard the doghouse is in.
+    private List<Link> Innermost(List<Link> results) =>
+        results.Where(result => !results.Any(other => !ReferenceEquals(other, result) &&
+            theUKS.LinksAreExclusive(other, result) &&
+            theUKS.GetEvidence(result).Any(step => ReferenceEquals(step.From, other.From) &&
+                ReferenceEquals(step.LinkType, other.LinkType) && ReferenceEquals(step.To, other.To)))).ToList();
 
     // The modalities qualifying a relationship type (located.should: should).
     private List<Thought> Modalities(Thought? type) =>
@@ -1276,7 +1397,7 @@ public sealed partial class ModuleInterpret : ModuleBase
         if (IsReferentDescriptor(operand)) return Referent((Link)operand!, question);
         if (operand is not Link written || written.LinkType?.HasProperty(setRelationship) != true) return operand;
         Thought? from = Resolved(written.From, question), to = Resolved(written.To, question);
-        if (from is null || to is null) return null;
+        if (from is null || written.To is not null && to is null) return null;  // "Fido runs in the yard": no target
         Link nested = ReferenceEquals(from, written.From) && ReferenceEquals(to, written.To) ? written : new Link(from, written.LinkType, to);
         if (question)
             return theUKS.GetPlainLinkType(nested.LinkType) is Thought type ? theUKS.GetLink(nested.From, type, nested.To) : null;

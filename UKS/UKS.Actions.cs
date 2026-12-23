@@ -57,11 +57,12 @@ public partial class UKS
         if (actionType?.HasProperty("isPossible") != true) return retVal;
 
         Thought? relationshipType = GetPlainLinkType(actionType);
-        if (relationshipType is null || action.From is null || action.To is null) return retVal;
+        if (relationshipType is null || action.From is null) return retVal;
 
+        // A question with no target ("Can Fido read?") is answered by a link of the type with any target, or none.
         Link query = new(action.From, relationshipType, action.To);
         bool hasWildcard = new[] { action.From, relationshipType, action.To }.Any(thought =>
-            IsWildcard(thought));
+            thought is not null && IsWildcard(thought));
         if (!hasWildcard)
         {
             // is-a is not among a Thought's attributes; it is answered from the stored link.

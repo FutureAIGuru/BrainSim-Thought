@@ -46,7 +46,7 @@ public class ModuleInterpretSentenceMemoryTests
     [Theory]
     [InlineData("Fido is green.", "stated")]
     [InlineData("Is Fido brown?", "asked")]
-    [InlineData("Fido runs in the yard.", "notRead")]
+    [InlineData("Fido wants to hop.", "notRead")]
     public void EveryInputKeepsItsReadingsAndWhatCameOfIt(string sentence, string outcome)
     {
         var (store, module) = FreshInterpreter();
@@ -68,7 +68,7 @@ public class ModuleInterpretSentenceMemoryTests
         Assert.Contains("Sentence memory: 1 active of 1", report);
 
         module.Input("Is Fido green?", rememberUnknownWords: true);
-        module.Input("Fido runs in the yard.", rememberUnknownWords: true);
+        module.Input("Fido wants to hop.", rememberUnknownWords: true);
 
         Assert.Equal(0.98f * 0.98f, first.Weight, 4);
         Assert.Equal(1f, Newest(store).Weight);

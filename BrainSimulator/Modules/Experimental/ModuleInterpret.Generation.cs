@@ -30,7 +30,7 @@ public sealed partial class ModuleInterpret
     public string? GenerateSentence(Link fact, Thought? question = null)
     {
         if (templateRoot is null || means is null || hasWords is null ||
-            fact.From is null || fact.LinkType is null || fact.To is null) return null;
+            fact.From is null || fact.LinkType is null) return null;  // a fact with no target: "Fido can read."
         // Only ordinary relationships are stated. A query (.?) or write (.!) action is not a fact.
         if (fact.LinkType.HasProperty(setRelationship) || fact.LinkType.HasProperty("isPossible")) return null;
 

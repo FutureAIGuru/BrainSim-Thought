@@ -41,7 +41,7 @@ public class ModuleInterpretTeachingBatteryTests
     [InlineData("Cats are animals too.", "Cats are animals.", "Dogs are animals too.", "dog|is-a|animal")]
     // Several statements in one sentence.
     [InlineData("Fido then Rover chased the cat.", "Fido chased the cat. Rover chased the cat.", "The dog then the cat chased Fido.", "cat|was.chases|fido")]
-    [InlineData("Fido gave the cat a ball.", "[fido->was.gives->ball] [ball->to->cat]", "Rover gave the dog a bone.", "bone|to|dog")]
+    // "Fido gave the cat a ball." is no longer taught: indirect objects are read (ModuleInterpretRecipientTests).
     public void ATaughtStatementShapeReadsNewSentences(string sentence, string explanation, string next, string fact)
     {
         var (store, module) = FreshInterpreter();
@@ -79,7 +79,8 @@ public class ModuleInterpretTeachingBatteryTests
     // A question shape, taught by relationships in which ?? is what is asked, answers new questions.
     // ("Who chased Fido?" is read without teaching now: ModuleInterpretQuestionTests.)
     [Theory]
-    [InlineData("Fido is outside.", "Where does Fido sleep?", "[fido->located->??]", "Rover is inside.", "Where does Rover sleep?", "inside")]
+    // ("Where does Fido sleep?" is read now: where the sleeping is, intransitivePredicate.)
+    [InlineData("Fido is outside.", "Where does Fido like to sleep?", "[fido->located->??]", "Rover is inside.", "Where does Rover like to sleep?", "inside")]
     public void ATaughtQuestionShapeAnswersNewQuestions(string fact, string question, string explanation, string newFact, string newQuestion, string answer)
     {
         var (_, module) = FreshInterpreter();

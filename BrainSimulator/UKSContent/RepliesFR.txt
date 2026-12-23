@@ -3,6 +3,7 @@
 
 understoodState|D'accord.
 notUnderstoodState|Je ne comprends pas.
+alreadyKnownState|Je le sais déjà.
 askToRephraseState|Je ne comprends pas. Pouvez-vous le dire autrement ?
 rephraseAfterProblemState|{problemPart} Pouvez-vous le dire autrement ?
 stillLearningState|(J'apprends encore les phrases comme celle-ci.)
@@ -22,7 +23,6 @@ nothingToExplainState|Les relations expliquent une phrase que je n'ai pas compri
 nothingToAddState|Rien n'attend d'explication ni de réponse. Une nouvelle phrase va dans la zone de saisie.
 notAnExplanationState|Cela n'explique pas « {sentencePart} ». Pouvez-vous le dire autrement ?
 answerYesOrNoState|Répondez à « {sentencePart} » par oui ou non, puis, si vous voulez, « parce que » et la raison.
-cannotLearnFromNoState|Merci. Je ne sais pas encore apprendre d'un « non ».
 rememberState|Merci, je m'en souviendrai.
 reasonNotReadState|Je ne comprends pas la raison « {sentencePart} ».
 relationshipsAreAddedState|Les relations expliquent ou corrigent la dernière saisie : tapez-les dans la zone Ajout.

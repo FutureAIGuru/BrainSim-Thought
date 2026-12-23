@@ -277,6 +277,7 @@ public class ModuleInterpretTeachingTests
         module.Input("Rover is inside.", rememberUnknownWords: true);
 
         module.Input("Where does Fido live?", rememberUnknownWords: true);
+        module.Input("no", rememberUnknownWords: true);  // "live" is not "like"
         string report = module.Input(relationships, rememberUnknownWords: true);
 
         Assert.True(module.Answer.StartsWith("Thanks, I understand now."), module.Answer + "\n\n" + report);
@@ -327,6 +328,7 @@ public class ModuleInterpretTeachingTests
         module.Input("Fido is outside.", rememberUnknownWords: true);
 
         module.Input("Does Fido live outside?", rememberUnknownWords: true);
+        module.Input("no", rememberUnknownWords: true);  // "live" is not "like"
         string report = module.Input("[fido->located->outside]", rememberUnknownWords: true);
 
         Assert.True(module.Answer.StartsWith("Thanks, I understand now."), module.Answer + "\n\n" + report);

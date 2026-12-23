@@ -126,6 +126,19 @@ public sealed partial class ModuleInterpret
                 return true;
             }
 
+            // A verb learned from the sentence that the explanation says with a relationship already known
+            // ("Fido pursued the cat": "Fido chased the cat") is another verb for it: no template is needed.
+            if (Synonym(units, elements, statements) is string synonym &&
+                ReadSentence(unexplained, rememberUnknownWords) is Thought readAgain && Covering(readAgain) is Thought synonymMatch)
+            {
+                List<Link> stated = Execute(MeaningsOf(synonymMatch));
+                keep = stated.Count > 0;
+                if (keep) RecordReading(readAgain, TemplateOf(synonymMatch), stated);
+                Answer = keep ? Reply("nowUnderstoodState") : Reply("stillNotReadState");
+                report = header + "\n\nLearned\n" + synonym + "\n\nExecuted relationships\n" + string.Join("\n", stated);
+                return true;
+            }
+
             List<string> definition = DefineLearnedTemplate(units, elements, statements, out Thought template);
 
             // The new template now covers the sentence: read it again and state what it says.

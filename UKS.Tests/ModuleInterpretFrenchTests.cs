@@ -103,7 +103,8 @@ public class ModuleInterpretFrenchTests
         // A sentence with no word of either language (a name and a new word) is answered in the language
         // the conversation is in.
         Say(module, "Fido est noir.");
-        Assert.Equal("Je ne comprends pas. Pouvez-vous le dire autrement ?", Say(module, "Fido glorp."));
+        // ("Fido glorp." is read now: a new verb with no object.)
+        Assert.Equal("Je ne comprends pas. Pouvez-vous le dire autrement ?", Say(module, "Fido glorp zorp."));
     }
 
     [Fact]

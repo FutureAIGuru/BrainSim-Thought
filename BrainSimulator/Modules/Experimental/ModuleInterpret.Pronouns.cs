@@ -24,11 +24,18 @@ public sealed partial class ModuleInterpret
     private List<Thought> WithAntecedents(List<Thought> meanings, out Thought? antecedent)
     {
         antecedent = null;
+        // A reflexive ("The cat chased itself") is the source of its own relationship.
+        if (theUKS.Labeled("reflexiveAntecedent") is Thought reflexive)
+            meanings = meanings.Select(meaning => Reflexed(meaning, reflexive)).ToList();
         Thought? standIn = theUKS.Labeled("pronounAntecedent");
         Thought? subject = meanings.SelectMany(meaning => Subjects(meaning, standIn)).FirstOrDefault();
         if (standIn is not null && meanings.Any(meaning => Mentions(meaning, standIn)))
         {
-            antecedent = subject ?? lastSubject ?? throw new FormatException(Reply("noAntecedentState"));
+            // A plain pronoun is never the source of its own relationship ("The cat chased it": not the cat).
+            var own = meanings.SelectMany(meaning => SourcesOf(meaning, standIn)).ToHashSet();
+            antecedent = meanings.SelectMany(meaning => Subjects(meaning, standIn)).Append(lastSubject)
+                .FirstOrDefault(candidate => candidate is not null && !own.Contains(candidate))
+                ?? throw new FormatException(Reply("noAntecedentState"));
             Thought replacement = antecedent;
             meanings = meanings.Select(meaning => Substituted(meaning, standIn, replacement)).ToList();
         }
@@ -46,6 +53,24 @@ public sealed partial class ModuleInterpret
         foreach (Thought subject in Subjects(relationship.From, standIn)) yield return subject;
         if (relationship.To is Link nested && !IsReferentDescriptor(nested))
             foreach (Thought subject in Subjects(nested, standIn)) yield return subject;
+    }
+
+    // A meaning with each relationship whose target is the reflexive stand-in pointed back at its source.
+    private Thought Reflexed(Thought meaning, Thought reflexive)
+    {
+        if (meaning is not Link relationship) return meaning;
+        Thought? source = relationship.From is null ? null : Reflexed(relationship.From, reflexive);
+        Thought? target = ReferenceEquals(relationship.To, reflexive) ? source : relationship.To is null ? null : Reflexed(relationship.To, reflexive);
+        return ReferenceEquals(source, relationship.From) && ReferenceEquals(target, relationship.To)
+            ? relationship : new Link(source, relationship.LinkType, target);
+    }
+
+    // The sources of the relationships, at any depth, whose target is the stand-in.
+    private static IEnumerable<Thought> SourcesOf(Thought? meaning, Thought standIn)
+    {
+        if (meaning is not Link relationship) yield break;
+        if (ReferenceEquals(relationship.To, standIn) && relationship.From is not null) yield return relationship.From;
+        foreach (Thought source in SourcesOf(relationship.From, standIn).Concat(SourcesOf(relationship.To, standIn))) yield return source;
     }
 
     // A meaning with one Thought replaced, at any depth (a new Link where anything changed).

@@ -3,6 +3,7 @@
 
 understoodState|OK.
 notUnderstoodState|I don't understand.
+alreadyKnownState|I already know that.
 askToRephraseState|I don't understand. Can you say it another way?
 rephraseAfterProblemState|{problemPart} Can you say it another way?
 stillLearningState|(I'm still learning sentences like this one.)
@@ -22,7 +23,6 @@ nothingToExplainState|Relationships explain a sentence I didn't understand, and 
 nothingToAddState|Nothing is waiting for an explanation or an answer. A new sentence goes in the input box.
 notAnExplanationState|That doesn't explain "{sentencePart}". Can you say it another way?
 answerYesOrNoState|Please answer "{sentencePart}" with yes or no, then, if you like, "because" and the reason.
-cannotLearnFromNoState|Thanks. I can't learn from a "no" yet.
 rememberState|Thanks, I'll remember that.
 reasonNotReadState|I don't understand the reason "{sentencePart}".
 relationshipsAreAddedState|Relationships explain or correct the last input: type them in the Added box.
