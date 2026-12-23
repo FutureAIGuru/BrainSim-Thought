@@ -63,9 +63,10 @@ public sealed partial class ModuleInterpret
         for (SeqElement? start = first; start is not null; start = start.NXT)
         {
             foreach (Thought match in MatchesAt(start))
-                if ((ReferenceEquals(start, word) || Follows(word, start)) && (ReferenceEquals(EndOf(match), word) || Follows(EndOf(match), word)) &&
-                    !templates.Contains(TemplateOf(match)))
-                    templates.Add(TemplateOf(match));
+            {
+                Thought template = TemplateOf(match);
+                if (IsOrCovers(match, word) && !templates.Contains(template)) templates.Add(template);
+            }
             if (ReferenceEquals(start, word)) break;
         }
         return templates;
@@ -95,6 +96,8 @@ public sealed partial class ModuleInterpret
         Prefer = ordered => Preferred(ordered),
         // A template kept for saying only (saysOnly: what nested templates now read) is not walked.
         Reads = template => !template.HasProperty("saysOnly"),
+        // A match's meaning is bound when it is recognized (design review D6).
+        Bind = BindAtRecord,
     };
 
     /// <summary>
@@ -292,72 +295,219 @@ public sealed partial class ModuleInterpret
                 {
                     Thought template = TemplateOf(match);
                     SeqElement last = EndOf(match);
-                    if (template.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement pattern) continue;
-
-                    // The template must account for exactly the match's words: find a walk that ends at
-                    // its last word (smaller phrases inside it already have their meanings), and record it:
-                    // each word, or inner match, fills a template element in this match (fills, tagged
-                    // inMatch). Its inner matches are its part of the match tree credit flows down.
-                    List<Step>? walk = Walks(template, start, last, child => !ReferenceEquals(child, match) && HasUsableMeaning(child))
-                        .FirstOrDefault(steps => ReferenceEquals(steps[^1].Last, last));
+                    if (template.GetTargetOfFirstLinkOfType(hasWords) is null) continue;
+                    // The walk recognition bound it with (recorded on the sentence): bound again now that the
+                    // words are settled (a guess classified, the readings resolved), and inner meanings with them.
+                    List<Step>? walk = RecordedWalk(match);
                     if (walk is null) continue;
-                    RecognitionAgents.RecordWalk(match, walk.Select(step => new RecognitionAgents.WalkStep(step.Element, step.First, step.Last, step.Child)));
-
-                    // Substitute the meaning bound to each role or class wildcard in each MEANS pattern.
-                    var bound = new List<Thought>();
-                    List<Thought> lent = Lent(walk);
-                    bool isSentence = template.Parents.Contains(templateRoot!);
-                    foreach (Link definition in template.LinksTo.Where(link => link.LinkType == means))
-                        foreach (Thought meaning in BindPattern(definition.To, pattern, start, last, match)
-                            .SelectMany(value => FillOpenRoles(value, pattern, start, last, match)))
-                        {
-                            // A sentence means no relationship with a hole in it ("Fido chases.").
-                            if (isSentence && HasOpenRole(meaning)) continue;
-                            Thought? resolved = meaning;
-                            // What the words add (a tense lent, "not", "should") modifies the relationship. A
-                            // timeless one takes no tense: "Phil was a painter" can't say what Phil is (is-a),
-                            // so it is not read as is-a at all ("The land was big" is then an attribute).
-                            if (resolved is Link timeless && lent.Any(addition => addition.HasProperty("isHistorical")) && IsTimeless(timeless.LinkType))
-                                continue;
-                            // A frame asking where an event was (lendsToEvent) lends to the event: "Where did Fido chase the cat?".
-                            if (resolved is Link placed && lent.Count > 0 && template.HasProperty("lendsToEvent") && placed.From is Link happened &&
-                                Modified(happened.LinkType, lent) is Thought eventType)
-                                resolved = new Link(new Link(happened.From, eventType, happened.To), placed.LinkType, placed.To);
-                            else if (resolved is Link modified && lent.Count > 0 && !IsReferentDescriptor(modified) && Modified(modified.LinkType, lent) is Thought type)
-                                resolved = new Link(modified.From, type, modified.To);
-                            // A question asks about the relationship its words supply (the outer one). So does a template
-                            // whose source is a question ("Was Fido in the yard yesterday?": a question placed at a time;
-                            // "Is Fido green if Fido is outside?": a question's result on a condition).
-                            if (resolved is Link relationship && (template.HasProperty(asksQuestion) ||
-                                relationship.From is Link asked && IsQuery(asked) && !IsQuery(relationship)))
-                                resolved = AsQuery(relationship.LinkType) is Thought query ? new Link(relationship.From, query, relationship.To) : null;
-                            if (resolved is not null) bound.Add(resolved);
-                        }
-                    // A phrase describing its referent means that referent, not facts about its class.
-                    if (template.HasProperty("describesReferent")) bound = DescribedReferent(bound, match, pattern, start, last);
-                    // What an earlier round bound from an inner reading this one no longer takes is replaced, not
-                    // kept beside it: a better inner reading may get its meaning a round later ("chased the cat
-                    // to the yard": the recipient reading first, then the destination, which fits better).
-                    if (bound.Count > 0)
-                        foreach (Link stale in match.LinksTo.Where(link => link.LinkType == means && link.To is Thought old &&
-                            !bound.Any(meaning => SameMeaning(meaning, old))).ToList())
-                        {
-                            match.RemoveLink(stale);
-                            meanings.RemoveAll(meaning => ReferenceEquals(meaning, stale.To));
-                            added = true;
-                        }
-                    foreach (Thought resolved in bound)
+                    if (BindMatch(match, walk, meanings))
                     {
-                        int count = match.LinksTo.Count;
-                        Link? result = match.AddLink(means, resolved);
-                        if (match.LinksTo.Count > count) added = true;
-                        if (result?.To is Thought meaning && !meanings.Any(existing => existing == meaning))
-                            meanings.Add(meaning);
+                        added = true;
+                        LateMeaningChanges++;
+                        var words = new List<string>();
+                        for (SeqElement? word = first; word is not null; word = word.NXT) words.Add(word.VLU.Label);
+                        LateMeaningDetails.Add($"{template.Label} {start.VLU.Label}..{last.VLU.Label} | {string.Join(" ", words)}");
                     }
                 }
         } while (added);
 
         return meanings;
+    }
+
+    /// <summary>
+    /// A diagnostic (design review phase 4): how often GetMeanings still changed a match's meanings after
+    /// recognition bound them (BindAtRecord). Zero means binding at recognition is enough.
+    /// </summary>
+    public static int LateMeaningChanges;
+    public static List<string> LateMeaningDetails = [];
+
+    /// <summary>
+    /// Binds a match's meaning when recognition records it (the engine's WalkRules.Bind), from the walk the
+    /// recognition walk would take first among those the search found whose inner matches have meanings.
+    /// </summary>
+    private void BindAtRecord(Thought match, IReadOnlyList<IReadOnlyList<RecognitionAgents.WalkStep>> walks)
+    {
+        Thought template = TemplateOf(match);
+        SeqElement last = EndOf(match);
+        List<Step>? best = null, first = null;
+        foreach (var walk in walks)
+        {
+            var steps = new List<Step>();
+            bool usable = true, own = false;
+            foreach (RecognitionAgents.WalkStep step in walk)
+            {
+                if (step.Match is Thought child && ReferenceEquals(child, match)) own = true;
+                else if (step.Match is Thought inner && !HasUsableMeaning(inner)) usable = false;
+                steps.Add(new Step(step.Element, step.First, step.Last, step.Match, template));
+            }
+            if (own) continue;
+            if (first is null || ComesFirst(steps, first, match, last, usableOnly: false)) first = steps;
+            if (usable && (best is null || ComesFirst(steps, best, match, last, usableOnly: true))) best = steps;
+        }
+        // Its head: what fills its head element (headRole) in the first walk, whatever has meanings (the engine's Head).
+        if (first is not null) RecordHead(match, first);
+        if (best is null) return;
+        // Found again with the walk it was bound with: nothing to do.
+        if (RecordedWalk(match) is List<Step> recorded && SameWalk(recorded, best) && match.LinksTo.Any(link => link.LinkType == means)) return;
+        BindMatch(match, best, []);
+    }
+
+    // The walk a match was bound with, from its recorded fillers (RecognitionAgents.FillersOf), if any.
+    private List<Step>? RecordedWalk(Thought match)
+    {
+        var fillers = RecognitionAgents.FillersOf(match);
+        if (fillers.Count == 0) return null;
+        Thought template = TemplateOf(match);
+        var walk = new List<Step>();
+        foreach (var (element, filler) in fillers)
+        {
+            if (filler is SeqElement word) walk.Add(new Step(element, word, word, null, template));
+            else if (MatchStart(filler) is SeqElement first) walk.Add(new Step(element, first, EndOf(filler), filler, template));
+        }
+        return walk;
+    }
+
+    private static bool SameWalk(List<Step> one, List<Step> other)
+    {
+        if (one.Count != other.Count) return false;
+        foreach (var (a, b) in one.Zip(other))
+            if (!ReferenceEquals(a.Element, b.Element) || !ReferenceEquals(a.Child, b.Child) || !ReferenceEquals(a.First, b.First)) return false;
+        return true;
+    }
+
+    // A match's head (hasHead): what fills its head element in a walk, if its template has one.
+    private void RecordHead(Thought match, List<Step> walk)
+    {
+        if (theUKS.Labeled("headRole") is not Thought headRole) return;
+        foreach (Step step in walk)
+        {
+            if (!step.Element.VLU.HasAncestor(headRole)) continue;
+            Thought filler = step.Child ?? step.First;
+            Thought hasHead = theUKS.GetOrAddThought("hasHead")!;
+            foreach (Link old in match.LinksTo.Where(link => link.LinkType == hasHead && link.To != filler).ToList()) match.RemoveLink(old);
+            match.AddLink(hasHead, filler);
+            return;
+        }
+    }
+
+    // Whether one walk comes before another in the recognition walk's order: at the first step where they differ,
+    // the word itself before a match, then the matches in the order the walk tries them (WalkOrder); usableOnly:
+    // among matches that have meanings.
+    private bool ComesFirst(List<Step> one, List<Step> other, Thought match, SeqElement last, bool usableOnly)
+    {
+        foreach (var (a, b) in one.Zip(other))
+        {
+            if (ReferenceEquals(a.Child, b.Child) && ReferenceEquals(a.First, b.First) && ReferenceEquals(a.Last, b.Last)) continue;
+            if (a.Child is null) return true;
+            if (b.Child is null) return false;
+            foreach (Thought rival in WalkOrder(a, match, last, usableOnly))
+            {
+                if (ReferenceEquals(rival, a.Child)) return true;
+                if (ReferenceEquals(rival, b.Child)) return false;
+            }
+            return false;
+        }
+        return false;
+    }
+
+    // The matches the recognition walk tries for a step's element at its first word, in order: those with a meaning
+    // that fill the element's class, not past the match's end, longest first, then Preferred.
+    private IEnumerable<Thought> WalkOrder(Step step, Thought match, SeqElement last, bool usableOnly)
+    {
+        var classes = ElementClasses(step.Element.VLU).ToList();
+        var candidates = new List<Thought>();
+        foreach (Thought rival in MatchesAt(step.First))
+        {
+            if (ReferenceEquals(rival, match) || usableOnly && !HasUsableMeaning(rival)) continue;
+            SeqElement end = EndOf(rival);
+            if (!ReferenceEquals(end, last) && !Follows(last, end)) continue;
+            if (sentenceStage is not null && !SameLanguage(rival, TemplateOf(match))) continue;
+            bool fits = false;
+            foreach (Thought wordClass in classes)
+                if (FitsClass(rival, wordClass)) fits = true;
+            if (fits) candidates.Add(rival);
+        }
+        var longestFirst = candidates.OrderBy(rival => EndOf(rival), Comparer<SeqElement>.Create((x, y) =>
+            ReferenceEquals(x, y) ? 0 : Follows(x, y) ? -1 : 1));
+        return Preferred(longestFirst);
+    }
+
+    // Whether an inner match may be read in a template: neither in a language, or both in the same one.
+    private bool SameLanguage(Thought inner, Thought template)
+    {
+        Thought? innerLanguage = theUKS.ContextOf(sentenceStage!, TemplateOf(inner));
+        Thought? templateLanguage = theUKS.ContextOf(sentenceStage!, template);
+        return innerLanguage is null || templateLanguage is null || ReferenceEquals(innerLanguage, templateLanguage);
+    }
+
+    /// <summary>
+    /// Binds a match's meanings from a walk of its template: records the walk (each word, or inner match, fills a
+    /// template element, tagged inMatch the match: its inner matches are its part of the match tree credit flows
+    /// down), substitutes what fills each role or class wildcard in each MEANS pattern, and replaces meanings an
+    /// earlier binding made from an inner reading the walk no longer takes. Meanings added are added to meanings;
+    /// returns whether the match's meanings changed.
+    /// </summary>
+    private bool BindMatch(Thought match, List<Step> walk, List<Thought> meanings)
+    {
+        bool added = false;
+        Thought template = TemplateOf(match);
+        SeqElement start = MatchStart(match)!;
+        SeqElement last = EndOf(match);
+        if (template.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement pattern) return false;
+        RecognitionAgents.RecordWalk(match, walk.Select(step => new RecognitionAgents.WalkStep(step.Element, step.First, step.Last, step.Child)));
+
+        // Substitute the meaning bound to each role or class wildcard in each MEANS pattern.
+        var bound = new List<Thought>();
+        List<Thought> lent = Lent(walk);
+        bool isSentence = template.Parents.Contains(templateRoot!);
+        foreach (Link definition in template.LinksTo.Where(link => link.LinkType == means))
+            foreach (Thought meaning in BindPattern(definition.To, pattern, start, last, match)
+                .SelectMany(value => FillOpenRoles(value, pattern, start, last, match)))
+            {
+                // A sentence means no relationship with a hole in it ("Fido chases.").
+                if (isSentence && HasOpenRole(meaning)) continue;
+                Thought? resolved = meaning;
+                // What the words add (a tense lent, "not", "should") modifies the relationship. A
+                // timeless one takes no tense: "Phil was a painter" can't say what Phil is (is-a),
+                // so it is not read as is-a at all ("The land was big" is then an attribute).
+                if (resolved is Link timeless && lent.Any(addition => addition.HasProperty("isHistorical")) && IsTimeless(timeless.LinkType))
+                    continue;
+                // A frame asking where an event was (lendsToEvent) lends to the event: "Where did Fido chase the cat?".
+                if (resolved is Link placed && lent.Count > 0 && template.HasProperty("lendsToEvent") && placed.From is Link happened &&
+                    Modified(happened.LinkType, lent) is Thought eventType)
+                    resolved = new Link(new Link(happened.From, eventType, happened.To), placed.LinkType, placed.To);
+                else if (resolved is Link modified && lent.Count > 0 && !IsReferentDescriptor(modified) && Modified(modified.LinkType, lent) is Thought type)
+                    resolved = new Link(modified.From, type, modified.To);
+                // A question asks about the relationship its words supply (the outer one). So does a template
+                // whose source is a question ("Was Fido in the yard yesterday?": a question placed at a time;
+                // "Is Fido green if Fido is outside?": a question's result on a condition).
+                if (resolved is Link relationship && (template.HasProperty(asksQuestion) ||
+                    relationship.From is Link asked && IsQuery(asked) && !IsQuery(relationship)))
+                    resolved = AsQuery(relationship.LinkType) is Thought query ? new Link(relationship.From, query, relationship.To) : null;
+                if (resolved is not null) bound.Add(resolved);
+            }
+        // A phrase describing its referent means that referent, not facts about its class.
+        if (template.HasProperty("describesReferent")) bound = DescribedReferent(bound, match, pattern, start, last);
+        // What an earlier round bound from an inner reading this one no longer takes is replaced, not
+        // kept beside it: a better inner reading may get its meaning a round later ("chased the cat
+        // to the yard": the recipient reading first, then the destination, which fits better).
+        if (bound.Count > 0)
+            foreach (Link stale in match.LinksTo.Where(link => link.LinkType == means && link.To is Thought old &&
+                !bound.Any(meaning => SameMeaning(meaning, old))).ToList())
+            {
+                match.RemoveLink(stale);
+                meanings.RemoveAll(meaning => ReferenceEquals(meaning, stale.To));
+                added = true;
+            }
+        foreach (Thought resolved in bound)
+        {
+            int count = match.LinksTo.Count;
+            Link? result = match.AddLink(means, resolved);
+            if (match.LinksTo.Count > count) added = true;
+            if (result?.To is Thought meaning && !meanings.Any(existing => existing == meaning))
+                meanings.Add(meaning);
+        }
+        return added;
     }
 
     // Whether two meanings are the same: the same Thought, or relationships of the same parts.
@@ -651,9 +801,9 @@ public sealed partial class ModuleInterpret
             {
                 if (step.Child is Thought child)
                 {
-                    if (UsableMeaning(child) is Link || MatchStart(child) is not SeqElement childStart) continue;
-                    if (Walks(TemplateOf(child), childStart, EndOf(child), inner => !ReferenceEquals(inner, child) && HasUsableMeaning(inner))
-                        .FirstOrDefault(inner => ReferenceEquals(inner[^1].Last, EndOf(child))) is List<Step> innerWalk)
+                    if (UsableMeaning(child) is Link) continue;
+                    // The walk the inner match was bound with (recorded when it was recognized).
+                    if (RecordedWalk(child) is List<Step> innerWalk)
                     {
                         Collect(innerWalk);
                     }
@@ -812,9 +962,14 @@ public sealed partial class ModuleInterpret
         RecognitionAgents.FillersOf(match).Any(entry => IsOrCovers(entry.Filler, word));
 
     // A filler is the word, or a match from a word at or before it to one at or after it.
-    private static bool IsOrCovers(Thought filler, SeqElement word) =>
-        ReferenceEquals(filler, word) || RecognitionAgents.IsMatch(filler) && MatchStart(filler) is SeqElement start && EndOf(filler) is SeqElement end &&
-            (ReferenceEquals(start, word) || Follows(word, start)) && (ReferenceEquals(end, word) || Follows(end, word));
+    private static bool IsOrCovers(Thought filler, SeqElement word)
+    {
+        if (ReferenceEquals(filler, word)) return true;
+        if (!RecognitionAgents.IsMatch(filler) || MatchStart(filler) is not SeqElement start || EndOf(filler) is not SeqElement end) return false;
+        bool startsBefore = ReferenceEquals(start, word) || Follows(word, start);
+        bool endsAfter = ReferenceEquals(end, word) || Follows(end, word);
+        return startsBefore && endsAfter;
+    }
 
     #endregion
 }

@@ -194,8 +194,68 @@ place, recipient, condition; front or end): D9 replaces them.
    networks on load; `TemplatesCovering` works out a word's templates for the report). Removing a match
    removes what hangs on it first (`RemoveMatch`): deleting a link that points to a sequence's first
    element deletes the sequence (Thought.Delete), which the old `templateMatch*` deletion could trigger.
-3. D5: one matcher by activation (the choice above).
-4. D6: recognition and meaning in one pass.
+3. D5: one matcher by activation (the choice above). Steps, each with a test in
+   `UKS.Tests/SequenceWildcardSearchTests.cs` (wildcards in the templates, words in the input):
+   a. complete matches and where they end. **Done** 2026-12-23: `mustMatchLast` already requires the template's
+      last element; the caller loops over start words with `mustMatchFirst` (as GetTemplates once did) and the
+      engine's `TemplatesAt` finds each template's end by stepping the input beside its elements. No core change.
+   b. a wildcard's classes all hold (`WildcardMatchesValue`: All, not Any). **Done** 2026-12-23; the first
+      element's candidates are now the wildcards (holders of a wildcard property and their descendants) checked
+      against the value's ancestry, not every child of every class the value has. MRS readings unchanged.
+   c. the guessed-word class from the search options. **Done** 2026-12-23: options (or what they inherit from)
+      link `guessedValue` → the class of guesses and `guessableAs` → what a guess may fill (the engine stage's
+      names); ModuleInterpret gives them to InterpretTemplateSearch. The core names no word class. MRS unchanged.
+   d. recorded matches fill elements. **Done** 2026-12-23: `FindPatternSpansByActivation` (internal, core): the
+      same states and matching (`AdvanceStates`, split out of `ActivateNextSequenceElements`), but each state
+      waits at its own input element and keeps what it took; an input element offers its value and each span
+      recorded there, by the link types the options name (`spanLink` → startsMatch, `spanEndLink` → endsAt; the
+      span's target, a template, is its value). The engine's `TemplatesAt` returns template, end and walk.
+      Not yet: a phrase standing for its head's class (`FitsClass`), the walk rules (`Accepts`), and keeping
+      only the longest of nested readings: step e.
+   e. the engine's walk replaced by the search; MRS readings identical. e1 **done** 2026-12-23: the engine's
+      `SearchComparison` hook (corpus harness: `INTERPRET_COMPARE_SEARCH`) compares, per template and start, the
+      ends the walk reaches with the search's (recorded matches as fillers, outer passes left out). It caught a
+      step-b error first (a role's category counted as a class; a wildcard's classes are now its direct
+      non-wildcard parents, as the walk's `ClassesOf`). On MRS, 4,375 differences of four kinds: French templates
+      on English words (search only, ~2,900: the language context); a bare singular count noun (search only,
+      `nounPhrase3`, ~970: the determiner rule); a word's inflection on the sentence element (walk only, ~500:
+      "is barking", "will bark", "has barked" are w:barks + an inflection recorded on the element); a few guesses
+      and closed classes.
+      e2 **done** 2026-12-23: **0 differences** on MRS. As option data the core reads (the engine fills it from its
+      stage): `valueLink` (an input's other readings), `modifierLink`/`modifierClass` (the inflection a reading
+      carries; a wildcard's inflection classes are checked against it, not the word), `headLink` (a match also
+      offers what its head is, down to the word), `closedProperty` and `restrictedBy` (guesses); a match filling
+      an element is checked by its classes alone, as in the walk. What needs the template is checked by the
+      engine on each step of a found walk (`TemplatesAt`'s `accepts`): the language (`SameContext`) and the host's
+      `Accepts` (the determiner rule and the rest). Heads are worked out before searching (in e3 they are
+      recorded with the match, from the search's walk).
+      e3 **done** 2026-12-23: the engine records the search's matches (`RecognizeByTemplates`: outer passes kept);
+      MRS readings identical, 0 differences, smoke and WPF interpreter tests pass. First 3.4 s a sentence (walk
+      1.5 s), then 1.4 s: options read once per search, seeding only from wildcards that start a stored sequence,
+      a search session per recognition (wildcards and each value's seeds found once), seeds only in the stage's
+      templates (`patternClass`; a literal word otherwise seeds every kept sentence). A WPF test found one more
+      rule: a match's head that is a guess stands for no class ("the globular cluster").
+      Still walking: `GetMeanings` (binding, D6), `FurthestWalk` (the report), heads (`Head`, found before each
+      start's search).
+4. D6: recognition and meaning in one pass. **Done** 2026-12-23 (decisions: a match with no walk whose inner
+   matches have meanings is recorded without one; the walk binding is the one the walk would take first: the
+   word before a match, longer inner matches first, then `Preferred`; bind at recognition, again once the words
+   are settled; the report keeps walking).
+   a. The engine calls the host's `WalkRules.Bind` with every walk the search found when it records a match, or
+      finds it again (a better inner reading may have been recorded since); the interpreter's `BindAtRecord`
+      picks the walk (`ComesFirst`/`WalkOrder`) and binds it (`BindMatch`, `GetMeanings`' old loop body).
+   b. A match found again with a different best walk is bound again, which replaces the old rounds.
+   c. `GetMeanings` no longer walks: it rebinds each match from its recorded walk (`RecordedWalk`, from `fills`)
+      after the guessed words are classified and the readings resolved, until nothing changes. On MRS it still
+      changes 10 meanings, all of words guessed after recognition ("hundrs", "third"): the second binding of
+      decision 3a. `Lent` reads an inner match's recorded walk too.
+   d. A match's head is recorded when it is bound (`RecordHead`, from the first of its walks), so the engine's
+      `Head` no longer walks for a host that binds.
+   One rule the switch exposed: what a span offers (a matched phrase, or its head) fills only a wildcard, never a
+   literal element ("is not a cat": the phrase "a cat" had filled `w:a` of p:is_a). MRS readings identical,
+   1.29 s a sentence; smoke 188, WPF interpreter and sequence tests 312 pass.
+   Still walking: `WordsRead`/`GuessedWords` (the first walk with any inner matches, used by `Preferred` while
+   recognizing), `FurthestWalk` (the report), the interpreter's `Walks` for the covered-words diagnostics.
 
 Later, as their own design discussions: the flags marked derive/merge/review, D7, D8, D9, the recipient
 over-reach, pruning the test suite.

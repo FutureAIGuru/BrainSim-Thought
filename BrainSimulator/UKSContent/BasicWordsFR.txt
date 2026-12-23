@@ -14,7 +14,6 @@
 [queryMeaning->is-a->languageElement]
 [answerMeaning->is-a->languageElement]
 [replies->is-a->languageElement]
-[workingMemory->is-a->languageElement]
 [phrase->is-a->languageElement] 1.00
 
 [wordType->is-a->word] 1.00

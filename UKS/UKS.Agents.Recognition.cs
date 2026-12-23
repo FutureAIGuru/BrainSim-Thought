@@ -185,9 +185,12 @@ public static class RecognitionAgents
     /// are removed first. In a bounded stage, each run of elements between boundaries is looked up whole by
     /// the UKS activation search, never by walking every template; where templates attach (attachedBy), the
     /// end of a run that such a template spells is looked up too, and the rest of the run before it.
-    /// Otherwise templates are walked from each element: a pattern element takes the input element itself (a
-    /// literal: that value; a wildcard: a value of any of its classes) or a match recorded there whose
-    /// template is of the element's class, until nothing new is found.
+    /// Otherwise the activation search finds the templates matching from each element (TemplatesAt, since
+    /// 2026-12-23; until then templates were walked): a pattern element takes the input element itself (a
+    /// literal: that value; a wildcard: a value of all its classes, an inflection class read with the value) or
+    /// a match recorded there whose template, or its head, is of the element's class, until nothing new is found.
+    /// What the search can't know (the template's language, WalkRules.Accepts) is checked on each step of a walk
+    /// it finds.
     /// </summary>
     /// <param name="rules">For a walked stage: what the host still decides (WalkRules).</param>
     /// <param name="lookForClauses">For a walked stage with clause classes: whether the clause pass may run.</param>
@@ -201,7 +204,11 @@ public static class RecognitionAgents
         Stage data = Read(stage);
         ClearMatches(first, null, data);
         if (data.Boundary is not null) RecognizeRuns(store, first, data);
-        else RecognizeByWalking(store, first, data, rules ?? new WalkRules(), lookForClauses);
+        else
+        {
+            RecognizeByTemplates(store, first, data, rules ?? new WalkRules(), lookForClauses);
+            if (SearchComparison is not null) CompareWalkWithSearch(store, first, data, rules ?? new WalkRules());
+        }
         var matches = new List<Thought>();
         for (SeqElement? element = first; element is not null; element = element.NXT)
             matches.AddRange(MatchesAt(element));
@@ -386,9 +393,17 @@ public static class RecognitionAgents
     /// The matches recorded as starting at an input element, template by template in the order first recorded: each
     /// is the link [[element → startsMatch → template] → endsAt → last element].
     /// </summary>
-    public static IEnumerable<Thought> MatchesAt(SeqElement element) =>
-        element.LinksTo.Where(link => link.LinkType?.Label == "startsMatch" && link.To is not null)
-            .SelectMany(span => span.LinksTo.Where(link => link.LinkType?.Label == "endsAt" && link.To is not null)).ToList();
+    public static IEnumerable<Thought> MatchesAt(SeqElement element)
+    {
+        var matches = new List<Thought>();
+        foreach (Link span in element.LinksTo)
+        {
+            if (span.LinkType?.Label != "startsMatch" || span.To is null) continue;
+            foreach (Link end in span.LinksTo)
+                if (end.LinkType?.Label == "endsAt" && end.To is not null) matches.Add(end);
+        }
+        return matches;
+    }
 
     // The link a match hangs on, [first element → startsMatch → template], if the Thought is a match.
     private static Link? SpanOf(Thought match) =>
@@ -402,6 +417,43 @@ public static class RecognitionAgents
 
     /// <summary>The last input element a match covers.</summary>
     public static SeqElement? EndOf(Thought match) => SpanOf(match) is null ? null : ((Link)match).To as SeqElement;
+
+    /// <summary>
+    /// The templates the activation search finds starting at an input element and matched to their last element, each
+    /// with the input element its match ends at and its walk: for each pattern element, what filled it (an input
+    /// element, or a match recorded on the input) and the last input element that covers. The caller loops over the
+    /// start elements. The search options should hold allowWildcards; for matches to fill elements, they link spanLink
+    /// to startsMatch and spanEndLink to endsAt (a match's template stands for it, so ??.nounPhrase takes a match of a
+    /// nounPhrase template). Only templates under templateClass count, if given (the search also finds other
+    /// sequences, the input's own among them), and only walks each of whose steps accepts allows, if given (the
+    /// template, the pattern element, its filler and the value taken: what the search doesn't know, such as the
+    /// template's language). Each step of a walk gives the value taken too.
+    /// </summary>
+    public static List<(Thought Template, SeqElement End, IReadOnlyList<(SeqElement Element, Thought Value, Thought Filler, SeqElement Last)> Walk)> TemplatesAt(
+        this UKS store, SeqElement start, Thought searchOptions, Thought? templateClass = null,
+        Func<Thought, SeqElement, Thought, Thought, bool>? accepts = null)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(start);
+        ArgumentNullException.ThrowIfNull(searchOptions);
+        var found = new List<(Thought, SeqElement, IReadOnlyList<(SeqElement, Thought, Thought, SeqElement)>)>();
+        var results = store.FindPatternSpansByActivation(start, searchOptions);
+        foreach (var (pattern, end, steps) in results)
+        {
+            SeqElement head = pattern.FRST ?? pattern;
+            foreach (Link link in head.LinksFrom)
+            {
+                if (link.LinkType?.Label != "hasWords" || link.From is not Thought template) continue;
+                if (templateClass is not null && !template.HasAncestor(templateClass)) continue;
+                bool allowed = true;
+                if (accepts is not null)
+                    foreach (var (element, value, filler, _) in steps)
+                        if (!accepts(template, element, filler, value)) allowed = false;
+                if (allowed) found.Add((template, end, steps));
+            }
+        }
+        return found;
+    }
 
     /// <summary>Whether a Thought is a recorded match.</summary>
     public static bool IsMatch(Thought thought) => SpanOf(thought) is not null;
@@ -558,12 +610,24 @@ public static class RecognitionAgents
     // is not read alone until nothing else is found: a longer match may cover it (and then it is not read
     // alone at all); one right after a joining element (a clause's start) before the clause pass, the rest
     // after it.
-    private static void RecognizeByWalking(UKS store, SeqElement first, Stage stage, WalkRules rules, bool lookForClauses)
+    private static void RecognizeByTemplates(UKS store, SeqElement first, Stage stage, WalkRules rules, bool lookForClauses)
     {
         List<(Thought template, SeqElement pattern)> templates = stage.Templates.Descendants.Distinct()
             .Select(template => (template, pattern: template.GetTargetOfFirstLinkOfType(stage.PatternLink) as SeqElement))
             .Where(entry => entry.pattern is not null && rules.Reads?.Invoke(entry.template) != false).Select(entry => (entry.template, entry.pattern!))
             .OrderByDescending(entry => entry.template.Weight).ToList();
+        var reads = new HashSet<Thought>(ReferenceEqualityComparer.Instance);
+        foreach (var (template, _) in templates) reads.Add(template);
+        Thought options = SearchOptionsOf(store, stage);
+        // No template changes while an input is recognized: the search reads its options, wildcards and seeds once.
+        store.BeginSearchSession(options);
+        try { RecognizeBySearching(store, first, stage, rules, lookForClauses, templates, reads, options); }
+        finally { store.EndSearchSession(); }
+    }
+
+    private static void RecognizeBySearching(UKS store, SeqElement first, Stage stage, WalkRules rules, bool lookForClauses,
+        List<(Thought template, SeqElement pattern)> templates, HashSet<Thought> reads, Thought options)
+    {
         HashSet<SeqElement> clauseStarts = ClauseStarts(first, stage);
         bool allowLoneGuesses = false, allowLoneGuessesAtClauseStarts = false, allowClauses = false;
         bool added;
@@ -573,20 +637,23 @@ public static class RecognitionAgents
             bool deferred = false, deferredAtClauseStart = false;
             for (SeqElement? start = first; start is not null; start = start.NXT)
             {
-                // Every template that can be walked from here: each distinct end, with its first walk.
+                // Every template the search finds from here: each distinct end, with a walk.
+                // Every template the search finds from here: each distinct end, with every walk found for it.
                 var found = new List<(Thought template, List<WalkStep> walk)>();
-                foreach (var (template, pattern) in templates)
+                var walksOf = new Dictionary<(Thought, SeqElement), List<IReadOnlyList<WalkStep>>>();
+                foreach (var (template, walk) in SearchFrom(store, start, options, stage, rules, reads))
                 {
                     bool spans = Spans(template, stage);
                     if (spans && !ReferenceEquals(start, first) && !(allowClauses && clauseStarts.Contains(start) && IsClause(template, stage)))
                         continue;
-                    foreach (List<WalkStep> walk in WalksFrom(template, pattern, start, null, null, stage, rules))
+                    SeqElement end = walk[^1].Last;
+                    if (spans && end.NXT is SeqElement after && !(allowClauses && Joins(after, stage) && IsClause(template, stage)))
+                        continue;
+                    if (walksOf.TryGetValue((template, end), out var walks)) walks.Add(walk);
+                    else
                     {
-                        SeqElement end = walk[^1].Last;
-                        if (spans && end.NXT is SeqElement after && !(allowClauses && Joins(after, stage) && IsClause(template, stage)))
-                            continue;
-                        if (!found.Any(entry => ReferenceEquals(entry.template, template) && ReferenceEquals(entry.walk[^1].Last, end)))
-                            found.Add((template, walk));
+                        walksOf[(template, end)] = [walk];
+                        found.Add((template, walk));
                     }
                 }
                 if (found.Count > 0 && !ReferenceEquals(start, first) && IsLoneGuess(start, found, stage))
@@ -601,7 +668,14 @@ public static class RecognitionAgents
                     }
                 }
                 foreach (var (template, walk) in found)
-                    added |= RecordMatch(store, start, template, walk[^1].Last, stage);
+                {
+                    SeqElement end = walk[^1].Last;
+                    added |= RecordMatch(store, start, template, end, stage);
+                    // The host binds the match's meaning at once, from one of its walks (its inner matches were
+                    // recorded, and bound, before it); a match found again may have a better walk now (an inner
+                    // reading recorded since).
+                    if (rules.Bind is not null && MatchOf(start, template, end) is Thought match) rules.Bind(match, walksOf[(template, end)]);
+                }
             }
             if (added) allowLoneGuesses = false;
             else if (deferredAtClauseStart && !allowLoneGuessesAtClauseStarts) allowLoneGuessesAtClauseStarts = added = true;
@@ -613,6 +687,129 @@ public static class RecognitionAgents
             }
             else if (deferred && !allowLoneGuesses) allowLoneGuesses = added = true;
         } while (added);
+    }
+
+    // The match of a template from an input element to another, if recorded.
+    private static Thought? MatchOf(SeqElement start, Thought template, SeqElement end)
+    {
+        foreach (Thought match in MatchesAt(start))
+            if (ReferenceEquals(TemplateOf(match), template) && ReferenceEquals(EndOf(match), end)) return match;
+        return null;
+    }
+
+    // The templates the activation search finds from an input element (TemplatesAt), each with its walk as walk
+    // steps; what the search doesn't know is checked on each step (StepAccepted). The heads of the matches recorded
+    // so far are found first: the search reads them (hasHead).
+    private static List<(Thought Template, List<WalkStep> Walk)> SearchFrom(UKS store, SeqElement start, Thought options, Stage stage,
+        WalkRules rules, HashSet<Thought> reads)
+    {
+        for (SeqElement? element = start; element is not null; element = element.NXT)
+            foreach (Thought match in MatchesAt(element)) Head(match, stage, rules);
+        var walks = new List<(Thought, List<WalkStep>)>();
+        var found = store.TemplatesAt(start, options, stage.Templates,
+            (template, element, filler, value) => StepAccepted(template, element, filler, value, stage, rules));
+        foreach (var (template, _, steps) in found)
+        {
+            if (!reads.Contains(template)) continue;
+            var walk = new List<WalkStep>();
+            foreach (var (element, _, filler, last) in steps)
+            {
+                if (filler is SeqElement word) walk.Add(new WalkStep(element, word, last, null));
+                else if (StartOf(filler) is SeqElement first) walk.Add(new WalkStep(element, first, last, filler));
+            }
+            if (walk.Count == steps.Count) walks.Add((template, walk));
+        }
+        return walks;
+    }
+
+    // What the search doesn't know: a value in the template's language (or none), and the host's own rules for a word
+    // it takes (WalkRules.Accepts; not for a match, as in the walk).
+    private static bool StepAccepted(Thought template, SeqElement element, Thought filler, Thought value, Stage stage, WalkRules rules)
+    {
+        if (!SameContext(value, template, stage)) return false;
+        if (filler is SeqElement word && rules.Accepts?.Invoke(template, element, word, value) == false) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// A diagnostic (design review phase 3, step e): when set, after a walked stage has recognized an input, the
+    /// activation search (TemplatesAt) is run from each input element with the recorded matches as fillers, and each
+    /// template whose ends differ from the walk's is reported: one line per template and start.
+    /// </summary>
+    public static Action<string>? SearchComparison { get; set; }
+
+    private static void CompareWalkWithSearch(UKS store, SeqElement first, Stage stage, WalkRules rules)
+    {
+        bool Accepts(Thought template, SeqElement element, Thought filler, Thought value) =>
+            StepAccepted(template, element, filler, value, stage, rules);
+        Thought options = SearchOptionsOf(store, stage);
+        var templates = new List<(Thought Template, SeqElement Pattern)>();
+        foreach (Thought template in stage.Templates.Descendants.Distinct())
+        {
+            if (template.GetTargetOfFirstLinkOfType(stage.PatternLink) is not SeqElement pattern) continue;
+            if (rules.Reads?.Invoke(template) == false) continue;
+            templates.Add((template, pattern));
+        }
+        var words = new List<string>();
+        for (SeqElement? element = first; element is not null; element = element.NXT) words.Add(element.VLU?.Label ?? "?");
+        string input = string.Join(" ", words);
+        // The walk finds a match's head when asked; the search reads it (hasHead), so every head is found first.
+        for (SeqElement? start = first; start is not null; start = start.NXT)
+            foreach (Thought match in MatchesAt(start)) Head(match, stage, rules);
+        for (SeqElement? start = first; start is not null; start = start.NXT)
+        {
+            var searched = store.TemplatesAt(start, options, stage.Templates, Accepts);
+            foreach (var (template, pattern) in templates)
+            {
+                var walkEnds = new List<SeqElement>();
+                foreach (List<WalkStep> walk in WalksFrom(template, pattern, start, null, null, stage, rules))
+                    if (!walkEnds.Contains(walk[^1].Last)) walkEnds.Add(walk[^1].Last);
+                var searchEnds = new List<SeqElement>();
+                foreach (var (found, end, _) in searched)
+                    if (ReferenceEquals(found, template) && !searchEnds.Contains(end)) searchEnds.Add(end);
+                var walkOnly = walkEnds.FindAll(end => !searchEnds.Contains(end));
+                var searchOnly = searchEnds.FindAll(end => !walkEnds.Contains(end));
+                if (walkOnly.Count == 0 && searchOnly.Count == 0) continue;
+                SearchComparison?.Invoke($"{template.Label} at {start.VLU?.Label}: walk only [{Ends(walkOnly)}], search only [{Ends(searchOnly)}] | {input}");
+            }
+        }
+    }
+
+    private static string Ends(List<SeqElement> ends)
+    {
+        var labels = new List<string>();
+        foreach (SeqElement end in ends) labels.Add(end.VLU?.Label ?? "?");
+        return string.Join(", ", labels);
+    }
+
+    // The search options a walked stage recognizes with, made once per store (outside the undo history): complete
+    // matches from the start, wildcards, recorded matches as fillers (and their heads), and the stage's values:
+    // other readings, modifiers, guesses.
+    private static Thought SearchOptionsOf(UKS store, Stage stage)
+    {
+        if (store.Labeled("recognitionSearchOptions") is Thought made) return made;
+        Thought options = null!;
+        store.ChangeOutsideUndo(() => options = MakeSearchOptions(store, stage));
+        return options;
+    }
+
+    private static Thought MakeSearchOptions(UKS store, Stage stage)
+    {
+        Thought options = store.GetOrAddThought("recognitionSearchOptions", "SearchOption")!;
+        foreach (string property in new[] { "mustMatchFirst", "mustMatchLast", "allowWildcards", "allowTrailingInput" })
+            options.AddLink("hasProperty", store.GetOrAddThought(property));
+        options.AddLink("patternClass", stage.Templates);
+        options.AddLink("spanLink", store.GetOrAddThought("startsMatch"));
+        options.AddLink("spanEndLink", store.GetOrAddThought("endsAt"));
+        if (stage.Values.GuessedValue is Thought guessed) options.AddLink("guessedValue", guessed);
+        if (stage.Values.ValueLink is Thought valueLink) options.AddLink("valueLink", valueLink);
+        if (stage.Values.ModifierLink is Thought modifierLink) options.AddLink("modifierLink", modifierLink);
+        if (stage.ModifierClass is Thought modifierClass) options.AddLink("modifierClass", modifierClass);
+        if (stage.HeadRole is not null) options.AddLink("headLink", store.GetOrAddThought("hasHead"));
+        if (stage.Values.GuessableAs is Thought guessable) options.AddLink("guessableAs", guessable);
+        if (stage.Values.ClosedProperty is Thought closed) options.AddLink("closedProperty", closed);
+        if (stage.Values.RestrictedBy is Thought restrictedBy) options.AddLink("restrictedBy", restrictedBy);
+        return options;
     }
 
     // A spanning template: directly under the stage's spanning class.
@@ -699,6 +896,9 @@ public static class RecognitionAgents
         public Func<IOrderedEnumerable<Thought>, IEnumerable<Thought>>? Prefer { get; init; }
         // Whether recognition walks a template at all (a host may keep some templates for saying only).
         public Func<Thought, bool>? Reads { get; init; }
+        // Called when a match is recorded or found again, with every walk the search found for it (a host binds its
+        // meaning then).
+        public Action<Thought, IReadOnlyList<IReadOnlyList<WalkStep>>>? Bind { get; init; }
     }
 
     /// <summary>
@@ -819,6 +1019,8 @@ public static class RecognitionAgents
         if (stage.HeadRole is not Thought headRole || TemplateOf(match) is not Thought template ||
             template.GetTargetOfFirstLinkOfType(stage.PatternLink) is not SeqElement pattern) return null;
         if (match.GetTargetOfFirstLinkOfType("hasHead") is Thought known) return known;
+        // A host that binds matches when they are recorded records their heads then (from the search's walks).
+        if (rules.Bind is not null) return null;
         bool headed = false;
         for (SeqElement? element = pattern; element is not null && !headed; element = element.NXT)
             headed = element.VLU?.HasAncestor(headRole) == true;
@@ -1042,9 +1244,11 @@ public static class RecognitionAgents
     private static void ClearMatches(SeqElement first, SeqElement? last, Stage stage)
     {
         for (SeqElement? element = first; element is not null; element = last is null ? element.NXT : null)
-            foreach (Thought match in MatchesAt(element).Where(match => TemplateOf(match)?.HasAncestor(stage.Templates) == true &&
-                (last is null || ReferenceEquals(EndOf(match), last))).ToList())
-                RemoveMatch((Link)match);
+            foreach (Thought match in MatchesAt(element))
+            {
+                bool ofTheStage = TemplateOf(match)?.HasAncestor(stage.Templates) == true;
+                if (ofTheStage && (last is null || ReferenceEquals(EndOf(match), last))) RemoveMatch((Link)match);
+            }
     }
 
     // Removes a match: what hangs on it (its results, meanings, head, the fills links of the walks it is a part of),
@@ -1054,7 +1258,7 @@ public static class RecognitionAgents
     private static void RemoveMatch(Link match)
     {
         foreach (Link own in match.LinksTo.ToList()) match.RemoveLink(own);
-        foreach (Link tag in match.LinksFrom.Where(link => link.LinkType?.Label == "inMatch").ToList()) Untag(tag);
+        foreach (Link tag in Tags(match)) Untag(tag);
         foreach (Link pointing in match.LinksFrom.ToList()) pointing.From?.RemoveLink(pointing);
         if (match.From is not Link span) return;
         span.RemoveLink(match);
@@ -1143,10 +1347,16 @@ public static class RecognitionAgents
         var wanted = new List<(Thought Filler, SeqElement Element)>();
         foreach (WalkStep step in walk)
             if (!ReferenceEquals(step.Match, match)) wanted.Add((step.Match ?? step.First, step.Element));
-        foreach (Link tag in match.LinksFrom.Where(link => link.LinkType?.Label == "inMatch").ToList())
-            if (tag.From is not Link { From: Thought filler, To: SeqElement element } ||
-                !wanted.Remove(wanted.FirstOrDefault(entry => ReferenceEquals(entry.Filler, filler) && ReferenceEquals(entry.Element, element))))
-                Untag(tag);
+        // The walk recorded before: a step this walk also takes stays, any other is untagged.
+        List<Link> recorded = Tags(match);
+        foreach (Link tag in recorded)
+        {
+            int kept = -1;
+            if (tag.From is Link { From: Thought filler, To: SeqElement element })
+                kept = wanted.FindIndex(entry => ReferenceEquals(entry.Filler, filler) && ReferenceEquals(entry.Element, element));
+            if (kept >= 0) wanted.RemoveAt(kept);
+            else Untag(tag);
+        }
         foreach (var (filler, element) in wanted)
             filler.AddLink("fills", element)?.AddLink("inMatch", match);
     }
@@ -1158,21 +1368,39 @@ public static class RecognitionAgents
     public static IReadOnlyList<(SeqElement Element, Thought Filler)> FillersOf(Thought match)
     {
         ArgumentNullException.ThrowIfNull(match);
-        var fillers = match.LinksFrom.Where(link => link.LinkType?.Label == "inMatch")
-            .Select(tag => tag.From).OfType<Link>()
-            .Where(fills => fills.To is SeqElement && fills.From is not null)
-            .Select(fills => ((SeqElement)fills.To!, fills.From!)).ToList();
-        if (TemplateOf(match) is not Thought template) return fillers;
+        var fillers = new List<(SeqElement Element, Thought Filler)>();
+        SeqElement? first = null;
+        foreach (Link tag in Tags(match))
+        {
+            if (tag.From is not Link { From: Thought filler, To: SeqElement element }) continue;
+            fillers.Add((element, filler));
+            first ??= element.FRST;
+        }
         // In pattern order: the pattern elements follow one another from the first.
-        SeqElement? first = fillers.Select(entry => entry.Item1.FRST).FirstOrDefault(head => head is not null);
-        var order = new List<SeqElement>();
-        for (SeqElement? element = first; element is not null; element = element.NXT) order.Add(element);
-        return fillers.OrderBy(entry => order.IndexOf(entry.Item1)).ToList();
+        var ordered = new List<(SeqElement Element, Thought Filler)>();
+        for (SeqElement? element = first; element is not null; element = element.NXT)
+            foreach (var entry in fillers)
+                if (ReferenceEquals(entry.Element, element)) ordered.Add(entry);
+        return ordered;
+    }
+
+    // The tags (inMatch) on the fills links of a match's recorded walk.
+    private static List<Link> Tags(Thought match)
+    {
+        var tags = new List<Link>();
+        foreach (Link link in match.LinksFrom)
+            if (link.LinkType?.Label == "inMatch") tags.Add(link);
+        return tags;
     }
 
     /// <summary>The inner matches a match was read with (its recorded walk's fillers that are matches).</summary>
-    public static IReadOnlyList<Thought> Parts(Thought match) =>
-        FillersOf(match).Select(entry => entry.Filler).Where(IsMatch).ToList();
+    public static IReadOnlyList<Thought> Parts(Thought match)
+    {
+        var parts = new List<Thought>();
+        foreach (var (_, filler) in FillersOf(match))
+            if (IsMatch(filler)) parts.Add(filler);
+        return parts;
+    }
 
     /// <summary>A match and every match under it (Parts, at any depth), the match first.</summary>
     public static IReadOnlyList<Thought> MatchTree(Thought match)

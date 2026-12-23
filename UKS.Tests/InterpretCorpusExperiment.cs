@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using BrainSimulator.Modules;
+using UKS.Agents;
 using UKS.Helpers;
 using Xunit;
 using Xunit.Abstractions;
@@ -20,7 +21,8 @@ namespace UKS.Tests;
 /// the whole file: what it learns carries over), or both (default). INTERPRET_CORPUS_VOCABULARY: extra
 /// vocabulary files (';'-separated), imported after BasicWords; "kernel" is UKSContent/KernelWords.txt. INTERPRET_CORPUS_DETAILS: a file for every
 /// sentence's reading; INTERPRET_CORPUS_PROGRESS: a file each sentence is appended to before it is read (to
-/// find one that hangs). Corpus/prepare_corpus.py makes a sentence file from TinyStories, Corpus/kernel_words.py
+/// find one that hangs); INTERPRET_COMPARE_SEARCH: a file listing where the activation search's matches differ from
+/// the recognition walk's (design review phase 3, step e), with a count per template. Corpus/prepare_corpus.py makes a sentence file from TinyStories, Corpus/kernel_words.py
 /// a kernel word list for make_wordnet_words.py --words. A "Did you mean" question is answered no (corpus words are spelled right); a request
 /// to say a sentence another way is dropped with a blank line.
 /// </summary>
@@ -56,6 +58,14 @@ public class InterpretCorpusExperiment
 
         ModuleInterpret.ExtraVocabularyFiles.Clear();
         ModuleInterpret.ExtraVocabularyFiles.AddRange(vocabulary);
+        ModuleInterpret.LateMeaningChanges = 0;
+        ModuleInterpret.LateMeaningDetails.Clear();
+        string? comparisonPath = Environment.GetEnvironmentVariable("INTERPRET_COMPARE_SEARCH");
+        // Each difference once (a sentence is recognized several times: soft failure, teaching).
+        var differences = new List<string>();
+        var seen = new HashSet<string>();
+        if (!string.IsNullOrEmpty(comparisonPath))
+            RecognitionAgents.SearchComparison = line => { if (seen.Add(line)) differences.Add(line); };
         try
         {
             var (pristine, _) = Fresh();
@@ -70,11 +80,39 @@ public class InterpretCorpusExperiment
                 Tally tally = Run(sentences, pristine, continuous: true, details, out UKS learned);
                 report.AppendLine(Summary("continuous (one interpreter, learning carries over)", tally, pristine, learned));
             }
+            // Design review phase 4: meanings GetMeanings still changed after recognition bound them.
+            report.AppendLine($"Meanings changed after recognition: {ModuleInterpret.LateMeaningChanges}");
+            foreach (string late in ModuleInterpret.LateMeaningDetails) report.AppendLine("  " + late);
             output.WriteLine(report.ToString());
             if (Environment.GetEnvironmentVariable("INTERPRET_CORPUS_DETAILS") is string detailsPath && detailsPath.Length > 0)
                 File.WriteAllText(detailsPath, report + "\n\n" + details);
         }
-        finally { ModuleInterpret.ExtraVocabularyFiles.Clear(); }
+        finally
+        {
+            ModuleInterpret.ExtraVocabularyFiles.Clear();
+            RecognitionAgents.SearchComparison = null;
+            if (!string.IsNullOrEmpty(comparisonPath)) File.WriteAllText(comparisonPath, ComparisonReport(differences));
+        }
+    }
+
+    // The differences, with a count per template and kind (the walk found an end the search didn't, or the reverse).
+    private static string ComparisonReport(List<string> differences)
+    {
+        var counts = new Dictionary<string, int>();
+        foreach (string line in differences)
+        {
+            string template = line.Substring(0, line.IndexOf(" at ", StringComparison.Ordinal));
+            if (!line.Contains("walk only []")) Tally.Add(counts, template + ": walk only");
+            if (!line.Contains("search only []")) Tally.Add(counts, template + ": search only");
+        }
+        var report = new StringBuilder();
+        report.AppendLine($"# {differences.Count} differences");
+        var ranked = new List<KeyValuePair<string, int>>(counts);
+        ranked.Sort((a, b) => b.Value.CompareTo(a.Value));
+        foreach (var (key, count) in ranked) report.AppendLine($"{count,5}  {key}");
+        report.AppendLine();
+        foreach (string line in differences) report.AppendLine(line);
+        return report.ToString();
     }
 
     private static string RepositoryRoot()

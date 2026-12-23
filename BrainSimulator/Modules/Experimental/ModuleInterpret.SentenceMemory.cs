@@ -92,7 +92,7 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private string Remember(Thought record, string text, ReadOutcome outcome, bool asked, Thought? winner, bool kept)
     {
-        Thought outcomes = theUKS.GetOrAddThought("readingOutcome", "workingMemory")!;
+        Thought outcomes = theUKS.GetOrAddThought("readingOutcome", "languageElement")!;
         string name = outcome switch
         {
             ReadOutcome.NotRead => "notRead",

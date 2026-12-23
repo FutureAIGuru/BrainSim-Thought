@@ -122,6 +122,18 @@ public sealed partial class ModuleInterpret
                     if (type.Parents.Count > 1 && type.Parents.Contains(linkType)) type.RemoveParent(linkType);
         if (theUKS.Labeled("recognitionLink") is Thought recognition && recognition.Parents.Count > 1 && theUKS.Labeled("LinkType") is Thought root)
             recognition.RemoveParent(root);
+        // 2026-12-23: no working memory (its matches are on the sentence, the sentences and the outcomes of reading them
+        // are directly under languageElement).
+        if (theUKS.Labeled("workingMemory") is Thought workingMemory)
+        {
+            List<Thought> held = workingMemory.Children.ToList();
+            foreach (Thought child in held)
+            {
+                if (child.Parents.Count == 1) child.AddParent(theUKS.Labeled("languageElement"));
+                child.RemoveParent(workingMemory);
+            }
+            workingMemory.Delete();
+        }
         // 2026-12-23: no idiom flag (a reading with more literal words is preferred); its classes are plain phrases.
         if (theUKS.Labeled("isIdiom") is Thought idiom)
             foreach (Link flagged in idiom.LinksFrom.ToList()) flagged.From?.RemoveLink(flagged);
@@ -175,6 +187,12 @@ public sealed partial class ModuleInterpret
         isWildcard = theUKS.Labeled("isWildcard");
         wordType = theUKS.Labeled("wordType");
         unknownWordType = theUKS.Labeled("unknownWordType");
+        // A word not read yet may fill any word class's wildcard (the core search knows no language).
+        if (unknownWordType is not null && wordType is not null)
+        {
+            templateSequenceSearch.AddLink("guessedValue", unknownWordType);
+            templateSequenceSearch.AddLink("guessableAs", wordType);
+        }
         wordRoot = theUKS.Labeled("word");
         // A sentence word fills a template element: the binding a MEANS role is resolved through.
         // GetMeanings records it while confirming that a template covers its run of words.

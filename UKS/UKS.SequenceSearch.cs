@@ -166,6 +166,238 @@ public partial class UKS
     }
 
     /// <summary>
+    /// Finds the stored patterns that match the input from a start element to their last element, each with the input
+    /// element it ends at and what it took for each pattern element. At an input element the search offers the
+    /// element's value, and, if the search options link spanLink to a link type and spanEndLink to another, each span
+    /// recorded there: a link of the first type from the input element (its target is the span's value) on which a
+    /// link of the second type points to the span's last input element. A state that takes a span continues after its
+    /// last element, so states move through the input apart. The caller loops over the start elements.
+    /// </summary>
+    internal List<(SeqElement Pattern, SeqElement End, List<(SeqElement PatternElement, Thought Value, Thought Taken, SeqElement End)> Steps)>
+        FindPatternSpansByActivation(SeqElement start, Thought searchOptions)
+    {
+        // Within one search (or a session: BeginSearchSession) neither the options nor the wildcards change: they are
+        // read once.
+        if (inSession) return SearchPatternSpans(start, searchOptions);
+        BeginSearchSession(searchOptions);
+        try { return SearchPatternSpans(start, searchOptions); }
+        finally { EndSearchSession(); }
+    }
+
+    /// <summary>
+    /// Opens a session of pattern span searches with one set of options, during which no stored pattern changes (a
+    /// recognition stage reading one input): the options, the wildcards and the states a value seeds are found once.
+    /// </summary>
+    internal void BeginSearchSession(Thought searchOptions)
+    {
+        optionCache = new Dictionary<string, Thought?>();
+        optionCacheFor = searchOptions;
+        wildcardCache = null;
+        firstWildcardCache = null;
+        seedCache = new Dictionary<(Thought, string), List<SequenceSearchState>>();
+        inSession = true;
+    }
+
+    internal void EndSearchSession()
+    {
+        inSession = false;
+        optionCache = null;
+        optionCacheFor = null;
+        wildcardCache = null;
+        firstWildcardCache = null;
+        seedCache = null;
+    }
+
+    private bool inSession;
+    private Dictionary<(Thought, string), List<SequenceSearchState>>? seedCache;
+
+    // The states a value seeds (read with its modifiers), remembered for the session; each caller gets copies.
+    private List<SequenceSearchState> Seeds(Thought value, IReadOnlyList<Thought>? modifiers, Thought searchOptions)
+    {
+        if (seedCache is null) return OfPatternClass(InitializeSequenceSearchByActivation(value, 0, searchOptions, null, modifiers), searchOptions);
+        var key = (value, ModifiersKey(modifiers));
+        if (!seedCache.TryGetValue(key, out var seeds))
+            seedCache[key] = seeds = OfPatternClass(InitializeSequenceSearchByActivation(value, 0, searchOptions, null, modifiers), searchOptions);
+        var copies = new List<SequenceSearchState>();
+        foreach (SequenceSearchState seed in seeds) copies.Add(Copy(seed));
+        return copies;
+    }
+
+    // With a pattern class (the search options' patternClass), only the states in a sequence that is a pattern of a
+    // Thought of that class: not every stored sequence holding the value (the inputs kept, the input itself).
+    private List<SequenceSearchState> OfPatternClass(List<SequenceSearchState> states, Thought searchOptions)
+    {
+        if (OptionTarget(searchOptions, "patternClass") is not Thought patternClass) return states;
+        var kept = new List<SequenceSearchState>();
+        foreach (SequenceSearchState state in states)
+        {
+            SeqElement head = state.FirstMatchElement.FRST ?? state.FirstMatchElement;
+            foreach (Link link in head.LinksFrom)
+                if (link.From is not null && link.From is not Link && link.From.HasAncestor(patternClass))
+                {
+                    kept.Add(state);
+                    break;
+                }
+        }
+        return kept;
+    }
+
+    // Modifiers as a key: none checked (null) differs from none present (empty).
+    private static string ModifiersKey(IReadOnlyList<Thought>? modifiers)
+    {
+        if (ReferenceEquals(modifiers, SpanOffer)) return "span";
+        if (modifiers is null) return "-";
+        var parts = new List<string>();
+        foreach (Thought modifier in modifiers) parts.Add(modifier.GetHashCode().ToString());
+        return string.Join(",", parts);
+    }
+
+    private Dictionary<string, Thought?>? optionCache;
+    private Thought? optionCacheFor;
+    private HashSet<Thought>? wildcardCache;
+
+    private List<(SeqElement Pattern, SeqElement End, List<(SeqElement PatternElement, Thought Value, Thought Taken, SeqElement End)> Steps)>
+        SearchPatternSpans(SeqElement start, Thought searchOptions)
+    {
+        var results = new List<(SeqElement, SeqElement, List<(SeqElement, Thought, Thought, SeqElement)>)>();
+        // The states waiting at each input element, in input order.
+        var waiting = new Dictionary<SeqElement, List<(SequenceSearchState State, List<(SeqElement, Thought, Thought, SeqElement)> Steps)>>();
+        var offersAtStart = InputOffers(start, searchOptions);
+        foreach (var (value, modifiers, taken, end) in offersAtStart)
+        {
+            List<SequenceSearchState> seeded = Seeds(value, modifiers, searchOptions);
+            foreach (SequenceSearchState state in seeded)
+            {
+                // Only states at a pattern's first element: the pattern starts here.
+                if (state.FirstMatchElement.FRST is not null && !ReferenceEquals(state.FirstMatchElement.FRST, state.FirstMatchElement)) continue;
+                if (!ReferenceEquals(state.FirstMatchElement, state.LastMatchElement)) continue;
+                var steps = new List<(SeqElement, Thought, Thought, SeqElement)> { (state.LastMatchElement, value, taken, end) };
+                Settle(state, steps, end, results, waiting);
+            }
+        }
+        for (SeqElement? input = start.NXT; input is not null; input = input.NXT)
+        {
+            if (!waiting.Remove(input, out var states)) continue;
+            var offers = InputOffers(input, searchOptions);
+            foreach (var (value, modifiers, taken, end) in offers)
+                foreach (var (state, steps) in states)
+                {
+                    var moved = AdvanceStates([Copy(state)], value, searchOptions, null, modifiers);
+                    foreach (SequenceSearchState next in moved)
+                    {
+                        var longer = new List<(SeqElement, Thought, Thought, SeqElement)>(steps) { (next.LastMatchElement, value, taken, end) };
+                        Settle(next, longer, end, results, waiting);
+                    }
+                }
+        }
+        return results;
+    }
+
+    // A state that has reached its pattern's last element is a result; one that hasn't waits after the input it took.
+    private static void Settle(SequenceSearchState state, List<(SeqElement, Thought, Thought, SeqElement)> steps, SeqElement end,
+        List<(SeqElement, SeqElement, List<(SeqElement, Thought, Thought, SeqElement)>)> results,
+        Dictionary<SeqElement, List<(SequenceSearchState, List<(SeqElement, Thought, Thought, SeqElement)>)>> waiting)
+    {
+        bool finished = IsSequenceLastElement(state.LastMatchElement) && state.ReturnStack.All(IsSequenceLastElement);
+        if (finished)
+        {
+            results.Add((state.FirstMatchElement, end, steps));
+            return;
+        }
+        if (end.NXT is not SeqElement after) return;
+        if (!waiting.TryGetValue(after, out var states)) waiting[after] = states = new();
+        states.Add((state, steps));
+    }
+
+    private static SequenceSearchState Copy(SequenceSearchState state) => new()
+    {
+        FirstMatchElement = state.FirstMatchElement,
+        LastMatchElement = state.LastMatchElement,
+        CurPos = state.CurPos,
+        ReturnStack = new Stack<SeqElement>(state.ReturnStack.Reverse()),
+        Confidence = state.Confidence,
+    };
+
+    // What an input element offers a pattern element (each taken: the element itself, ending there): its value, and
+    // what else it could be (the search options' valueLink: its other values, strongest first), each with the
+    // modifiers it is read with (modifierLink, on the element for its own value, on the value's link for another);
+    // then each span recorded there (its value, the span, its last element) if the search options name the span links.
+    private List<(Thought Value, IReadOnlyList<Thought>? Modifiers, Thought Taken, SeqElement End)> InputOffers(SeqElement input, Thought searchOptions)
+    {
+        var offers = new List<(Thought, IReadOnlyList<Thought>?, Thought, SeqElement)>();
+        string? valueType = OptionTarget(searchOptions, "valueLink")?.Label;
+        string? modifierType = OptionTarget(searchOptions, "modifierLink")?.Label;
+        var others = new List<Link>();
+        if (valueType is not null)
+            foreach (Link link in input.LinksTo)
+                if (link.LinkType?.Label == valueType && link.To is not null) others.Add(link);
+        others.Sort((a, b) => b.Weight.CompareTo(a.Weight));
+        var values = new List<Thought>();
+        if (input.VLU is Thought own) values.Add(own);
+        foreach (Link other in others)
+            if (!values.Contains(other.To!)) values.Add(other.To!);
+        foreach (Thought value in values)
+        {
+            var modifiers = new List<Thought>();
+            if (modifierType is not null)
+            {
+                if (ReferenceEquals(value, input.VLU) && ModifierOn(input, modifierType) is Thought ownModifier) modifiers.Add(ownModifier);
+                foreach (Link other in others)
+                    if (ReferenceEquals(other.To, value) && ModifierOn(other, modifierType) is Thought modifier) modifiers.Add(modifier);
+            }
+            offers.Add((value, modifiers, input, input));
+        }
+        string? spanType = OptionTarget(searchOptions, "spanLink")?.Label;
+        string? endType = OptionTarget(searchOptions, "spanEndLink")?.Label;
+        if (spanType is null || endType is null) return offers;
+        string? headType = OptionTarget(searchOptions, "headLink")?.Label;
+        foreach (Link span in input.LinksTo)
+        {
+            if (span.LinkType?.Label != spanType || span.To is null) continue;
+            foreach (Link last in span.LinksTo)
+            {
+                if (last.LinkType?.Label != endType || last.To is not SeqElement end) continue;
+                offers.Add((span.To, SpanOffer, last, end));
+                if (headType is not null) AddHeadOffers(offers, last, end, headType, OptionTarget(searchOptions, "guessedValue"));
+            }
+        }
+        return offers;
+    }
+
+    // A span whose value stands for its head (the search options' headLink, from the span to what fills its head)
+    // also offers what its head is: an inner span's value, and on down, to an input element's value ("is going" offers
+    // w:goes; a guess, a value of the guessedValue class, is no head: it stands for no class). Taken is still the span.
+    private static void AddHeadOffers(List<(Thought, IReadOnlyList<Thought>?, Thought, SeqElement)> offers, Link span, SeqElement end,
+        string headType, Thought? guessed)
+    {
+        var visited = new HashSet<Thought>(ReferenceEqualityComparer.Instance) { span };
+        Thought? head = ModifierOn(span, headType);
+        while (head is not null && visited.Add(head))
+        {
+            if (head is SeqElement word)
+            {
+                if (word.VLU is null || guessed is not null && word.VLU.HasAncestor(guessed)) return;
+                // Standing for the span, it fills by its classes alone too (no modifiers checked).
+                offers.Add((word.VLU, SpanOffer, span, end));
+                return;
+            }
+            // An inner span: its value is the target of the link it hangs on.
+            if (head is Link { From: Link inner } && inner.To is not null) offers.Add((inner.To, SpanOffer, span, end));
+            head = ModifierOn(head, headType);
+        }
+    }
+
+    // The modifiers of what a span offers: none checked (its classes alone count), and it fills no literal element.
+    private static readonly IReadOnlyList<Thought> SpanOffer = new List<Thought>().AsReadOnly();
+
+    private static Thought? ModifierOn(Thought holder, string modifierType)
+    {
+        foreach (Link link in holder.LinksTo)
+            if (link.LinkType?.Label == modifierType && link.To is not null) return link.To;
+        return null;
+    }
+
+    /// <summary>
     /// Resolves a search's options and classes in this store: empty options mean ExactSequenceSearch,
     /// an empty class means none. False if any of them names an unknown label (nothing can match).
     /// </summary>
@@ -378,22 +610,38 @@ public partial class UKS
         return activePositions.Contains(sequence.Count);
     }
 
-    private static bool WildcardMatchesValue(Thought? wildcard, Thought? value)
+    // Whether a wildcard takes a value. Every class it names counts: ??.verb.presentParticiple takes a verb that is a
+    // present participle. With a modifier class (search options: modifierClass), the classes under it are not the
+    // value's but one of the modifiers it is read with: "barking" is w:barks read as a present participle.
+    private static bool WildcardMatchesValue(Thought? wildcard, Thought? value, IReadOnlyList<Thought>? modifiers = null,
+        Thought? modifierClass = null)
     {
         if (wildcard is null || value is null ||
             !IsWildcard(wildcard)) return false;
-        List<Thought> constraints = wildcard.Ancestors.Prepend(wildcard)
-            .Where(ancestor => IsWildcard(ancestor))
-            .SelectMany(ancestor => ancestor.Parents)
-            .Where(parent => !IsWildcard(parent) &&
-                !ReferenceEquals(parent, wildcard.Store.Labeled("Property")) &&
-                !ReferenceEquals(parent, wildcard.Store.Labeled("Thought")) &&
-                !ReferenceEquals(parent, wildcard.Store.Labeled("Unknown")))
-            .ToList();
-        return constraints.Count == 0 || constraints.Any(constraint => value.HasAncestor(constraint));
+        List<Thought> constraints = WildcardClasses(wildcard);
+        var required = new List<Thought>();
+        foreach (Thought constraint in constraints)
+        {
+            if (modifierClass is not null && constraint.HasAncestor(modifierClass)) required.Add(constraint);
+            else if (!value.HasAncestor(constraint)) return false;
+        }
+        // A span (SpanOffer) fills an element by its classes alone, as the recognition walk has it: "been barking"
+        // stands where a past participle's phrase does.
+        if (required.Count == 0 || ReferenceEquals(modifiers, SpanOffer)) return true;
+        if (modifiers is null) return false;
+        // One modifier carries them all (one reading of the value).
+        foreach (Thought modifier in modifiers)
+        {
+            bool all = true;
+            foreach (Thought requirement in required)
+                if (!modifier.HasAncestor(requirement)) all = false;
+            if (all) return true;
+        }
+        return false;
     }
 
-    private List<SequenceSearchState> InitializeSequenceSearchByActivation(Thought? firstPatternElement, int patternIndex, Thought searchOptions, Thought? valueClass = null)
+    private List<SequenceSearchState> InitializeSequenceSearchByActivation(Thought? firstPatternElement, int patternIndex, Thought searchOptions,
+        Thought? valueClass = null, IReadOnlyList<Thought>? modifiers = null)
     {
         List<SequenceSearchState> activeElements = new();
         if (firstPatternElement is null || searchOptions is null) return activeElements;
@@ -401,29 +649,13 @@ public partial class UKS
         bool mustMatchFirst = searchOptions.HasProperty("mustMatchFirst");
         bool allowNestedSequences = searchOptions.HasProperty("allowNestedSequences");
 
-        // Class wildcards are children of the input's classes. Property also
-        // contains unrestricted wildcards, which have no class parent to follow.
-        IEnumerable<Link> startingLinks = firstPatternElement.LinksFrom;
+        // The value itself starts the patterns holding it; with wildcards, so does every wildcard it fills (its
+        // classes, at any depth, are the wildcard's: ??.noun starts at w:dog, a countNoun).
+        var startingLinks = new List<Link>(firstPatternElement.LinksFrom);
         if (searchOptions.HasProperty("allowWildcards"))
-        {
-            IEnumerable<Thought> wildcardCandidates = firstPatternElement.Ancestors.Prepend(firstPatternElement)
-                .Append(Labeled("Property")).OfType<Thought>()
-                .SelectMany(parent => parent.Children);
-            // An unclassified word has no noun/adjective/etc. ancestry yet.
-            // Follow declarations of the wildcard properties, wherever those Thoughts
-            // are grouped, rather than relying on Property parentage or scanning all Thoughts.
-            if (Labeled("unknownWordType") is Thought unknownWordType && firstPatternElement.HasAncestor(unknownWordType))
-                wildcardCandidates = wildcardCandidates.Concat(
-                    WildcardProperties
-                        .Select(Labeled).OfType<Thought>().SelectMany(property => property.LinksFrom)
-                        .Where(link => link.LinkType == Labeled("hasProperty") && link.From is not null)
-                        .SelectMany(link => link.From!.Descendants.Prepend(link.From!)));
-            startingLinks = startingLinks.Concat(wildcardCandidates
-                .Where(candidate => IsWildcardPatternElement(candidate, searchOptions) &&
-                    SequenceElementMatches(firstPatternElement, candidate, searchOptions))
-                .Distinct()
-                .SelectMany(candidate => candidate.LinksFrom));
-        }
+            foreach (Thought wildcard in StartingWildcards(mustMatchFirst && patternIndex == 0))
+                if (SequenceElementMatches(firstPatternElement, wildcard, searchOptions, modifiers))
+                    startingLinks.AddRange(wildcard.LinksFrom);
 
         foreach (Link link in startingLinks)
         {
@@ -431,7 +663,7 @@ public partial class UKS
             if (link.From is not SeqElement seqElement) continue;
             Thought? selectedValue = GetElementValue(seqElement, valueClass);
             if (selectedValue is null && IsWildcardPatternElement(seqElement.VLU, searchOptions)) selectedValue = seqElement.VLU;
-            if (!SequenceElementMatches(firstPatternElement, selectedValue, searchOptions)) continue;
+            if (!SequenceElementMatches(firstPatternElement, selectedValue, searchOptions, modifiers)) continue;
             if (mustMatchFirst && patternIndex == 0 && !IsSequenceFirstElement(seqElement)) continue;
             SeqElement? patternStart = GetPatternStartElement(seqElement, seqElement, patternIndex, searchOptions);
             if (patternStart != null)
@@ -507,7 +739,13 @@ public partial class UKS
 
         if (searchOptions.HasProperty("allowWildcards"))
             AddWildcardPrefixCandidates(activeElements, nextPatternElement, patternIndex, searchOptions);
+        return AdvanceStates(activeElements, nextPatternElement, searchOptions, valueClass);
+    }
 
+    // Moves each state to its pattern's next element, keeping those whose next element matches the value.
+    private List<SequenceSearchState> AdvanceStates(List<SequenceSearchState> activeElements, Thought nextPatternElement,
+        Thought searchOptions, Thought? valueClass, IReadOnlyList<Thought>? modifiers = null)
+    {
         for (int i = 0; i < activeElements.Count; i++)
         {
             SequenceSearchState activeElement = activeElements[i];
@@ -531,7 +769,7 @@ public partial class UKS
 
             Thought? nextValue = GetElementValue(activeElement.CurPos, valueClass);
             if (nextValue is null && IsWildcardPatternElement(activeElement.CurPos?.VLU, searchOptions)) nextValue = activeElement.CurPos!.VLU;
-            if (!SequenceElementMatches(nextPatternElement, nextValue, searchOptions))
+            if (!SequenceElementMatches(nextPatternElement, nextValue, searchOptions, modifiers))
             {
                 activeElements.RemoveAt(i);
                 i--;
@@ -591,25 +829,33 @@ public partial class UKS
         }
     }
 
-    private bool SequenceElementMatches(Thought? patternElement, Thought? sequenceElementValue, Thought searchOptions)
+    // Whether an input value (patternElement, read with modifiers, if any) and a stored element's value match.
+    private bool SequenceElementMatches(Thought? patternElement, Thought? sequenceElementValue, Thought searchOptions,
+        IReadOnlyList<Thought>? modifiers = null)
     {
         if (patternElement is null || sequenceElementValue is null || searchOptions is null) return false;
+        // What a span offers (its value, or its head's) fills only a wildcard, never a literal element.
+        if (ReferenceEquals(modifiers, SpanOffer) && !IsWildcard(sequenceElementValue)) return false;
 
         if (ReferenceEquals(patternElement, sequenceElementValue)) return true;
 
         if (!searchOptions.HasProperty("allowWildcards")) return false;
 
         if (WildcardMatchesValue(patternElement, sequenceElementValue) ||
-            WildcardMatchesValue(sequenceElementValue, patternElement)) return true;
-        // Unknown word types can provisionally fill a word-class wildcard. This
-        // never changes the word's properties or accepts an unrelated class/literal.
-        if (Labeled("unknownWordType") is Thought unknownWordType && Labeled("wordType") is Thought wordType)
+            WildcardMatchesValue(sequenceElementValue, patternElement, modifiers, OptionTarget(searchOptions, "modifierClass"))) return true;
+        // A guessed value (one the search options say is of the guessedValue class: a word not read yet) can
+        // provisionally fill a wildcard whose classes are all guessableAs. This never changes the value or accepts an
+        // unrelated class or literal.
+        Thought? guessed = OptionTarget(searchOptions, "guessedValue");
+        Thought? guessable = OptionTarget(searchOptions, "guessableAs");
+        if (guessed is not null && guessable is not null)
         {
-            Thought? wildcard = patternElement.HasAncestor(unknownWordType) ? sequenceElementValue
-                : sequenceElementValue.HasAncestor(unknownWordType) ? patternElement : null;
-            if (HasClassConstraint(wildcard) && wildcard!.Parents
-                .Where(parent => !IsWildcardPatternElement(parent, searchOptions) && parent != Labeled("Property"))
-                .All(parent => parent.HasAncestor(wordType))) return true;
+            Thought? wildcard = null;
+            if (patternElement.HasAncestor(guessed)) wildcard = sequenceElementValue;
+            else if (sequenceElementValue.HasAncestor(guessed)) wildcard = patternElement;
+            if (HasClassConstraint(wildcard) && AllClassesAre(wildcard!, guessable, searchOptions) &&
+                !AnyClassHas(wildcard!, OptionTarget(searchOptions, "closedProperty"), searchOptions) &&
+                RestrictionAllows(wildcard!, modifiers, OptionTarget(searchOptions, "restrictedBy")?.Label)) return true;
         }
         // Manual template learning may propose a new member for the class
         // referenced by this particular wildcard. The value may already
@@ -621,17 +867,126 @@ public partial class UKS
         return false;
     }
 
+    // The target of a search option's link of a type (on the options or what they inherit from), if any.
+    private Thought? OptionTarget(Thought searchOptions, string linkType)
+    {
+        if (optionCache is not null && ReferenceEquals(optionCacheFor, searchOptions))
+        {
+            if (!optionCache.TryGetValue(linkType, out Thought? cached))
+                optionCache[linkType] = cached = ReadOptionTarget(searchOptions, linkType);
+            return cached;
+        }
+        return ReadOptionTarget(searchOptions, linkType);
+    }
+
+    private static Thought? ReadOptionTarget(Thought searchOptions, string linkType)
+    {
+        foreach (Thought options in searchOptions.Ancestors.Prepend(searchOptions))
+            foreach (Link link in options.LinksTo)
+                if (link.LinkType?.Label == linkType && link.To is not null) return link.To;
+        return null;
+    }
+
+    // Whether each class a wildcard names (its parents that are no wildcards) is of a kind.
+    private bool AllClassesAre(Thought wildcard, Thought kind, Thought searchOptions)
+    {
+        foreach (Thought parent in wildcard.Parents)
+        {
+            if (IsWildcardPatternElement(parent, searchOptions) || parent == Labeled("Property")) continue;
+            if (!parent.HasAncestor(kind)) return false;
+        }
+        return true;
+    }
+
+    // Whether a class a wildcard names has a property (closedProperty: a guess fills no closed class).
+    private bool AnyClassHas(Thought wildcard, Thought? property, Thought searchOptions)
+    {
+        if (property is null) return false;
+        foreach (Thought parent in wildcard.Parents)
+        {
+            if (IsWildcardPatternElement(parent, searchOptions) || parent == Labeled("Property")) continue;
+            if (parent.HasProperty(property)) return true;
+        }
+        return false;
+    }
+
+    // Whether a guess's modifier allows the wildcard: a modifier that restricts its value to a class (the search
+    // options' restrictedBy: a new noun's plural is a noun) allows only a wildcard of a class under it.
+    private static bool RestrictionAllows(Thought wildcard, IReadOnlyList<Thought>? modifiers, string? restrictedBy)
+    {
+        if (restrictedBy is null || modifiers is null) return true;
+        foreach (Thought modifier in modifiers)
+        {
+            Thought? restricted = ModifierOn(modifier, restrictedBy);
+            if (restricted is null) continue;
+            bool allowed = false;
+            foreach (Thought wildcardClass in WildcardClasses(wildcard))
+                if (wildcardClass.HasAncestor(restricted)) allowed = true;
+            if (!allowed) return false;
+        }
+        return true;
+    }
+
     private static bool HasClassConstraint(Thought? wildcard)
     {
-        return wildcard is not null &&
-            IsWildcard(wildcard) &&
-            wildcard.Ancestors.Prepend(wildcard)
-                .Where(ancestor => IsWildcard(ancestor))
-                .SelectMany(ancestor => ancestor.Parents)
-                .Any(parent => !IsWildcard(parent) &&
-                    !ReferenceEquals(parent, wildcard.Store.Labeled("Property")) &&
-                    !ReferenceEquals(parent, wildcard.Store.Labeled("Thought")) &&
-                    !ReferenceEquals(parent, wildcard.Store.Labeled("Unknown")));
+        return wildcard is not null && IsWildcard(wildcard) && WildcardClasses(wildcard).Count > 0;
+    }
+
+    // The classes a wildcard names: its parents that are no wildcards. A dotted wildcard label has flat parents
+    // (??.verb.presentParticiple.headRole: ??, verb, presentParticiple, headRole), and a role (a wildcard) names no
+    // class: where roles are filed (templateRole under grammar) is not one.
+    private static List<Thought> WildcardClasses(Thought wildcard)
+    {
+        var classes = new List<Thought>();
+        foreach (Thought parent in wildcard.Parents)
+        {
+            if (IsWildcard(parent) || classes.Contains(parent)) continue;
+            if (parent.Label is "Property" or "Thought" or "Unknown") continue;
+            classes.Add(parent);
+        }
+        return classes;
+    }
+
+    // The wildcards a pattern can start with: with mustMatchFirst only those that are the first element of a stored
+    // sequence (far fewer than all of them), else every wildcard.
+    private IEnumerable<Thought> StartingWildcards(bool firstOnly)
+    {
+        HashSet<Thought> wildcards = Wildcards();
+        if (!firstOnly) return wildcards;
+        if (optionCache is not null && firstWildcardCache is not null) return firstWildcardCache;
+        var first = new List<Thought>();
+        foreach (Thought wildcard in wildcards)
+            foreach (Link link in wildcard.LinksFrom)
+                if (link.LinkType == VluType && link.From is SeqElement element && IsSequenceFirstElement(element))
+                {
+                    first.Add(wildcard);
+                    break;
+                }
+        if (optionCache is not null) firstWildcardCache = first;
+        return first;
+    }
+
+    private List<Thought>? firstWildcardCache;
+
+    // Every wildcard: what holds a wildcard property, and its descendants (??.noun under ??, ??.noun.subjectRole
+    // under subjectRole too). Far fewer than the children of a word's classes.
+    private HashSet<Thought> Wildcards()
+    {
+        if (wildcardCache is not null) return wildcardCache;
+        var wildcards = new HashSet<Thought>();
+        Thought? hasProperty = Labeled("hasProperty");
+        foreach (string name in WildcardProperties)
+        {
+            if (Labeled(name) is not Thought property) continue;
+            foreach (Link link in property.LinksFrom)
+            {
+                if (link.LinkType != hasProperty || link.From is not Thought holder) continue;
+                if (wildcards.Add(holder))
+                    foreach (Thought descendant in holder.Descendants) wildcards.Add(descendant);
+            }
+        }
+        if (optionCache is not null) wildcardCache = wildcards;
+        return wildcards;
     }
 
     /// <summary>The properties marking a wildcard, one per cardinality.</summary>
