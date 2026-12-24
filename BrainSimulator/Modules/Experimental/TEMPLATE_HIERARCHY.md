@@ -1,6 +1,27 @@
 # Template hierarchy
 
-A design for covering the grammar inventory (`GRAMMAR_INVENTORY.md`) with one composing template per part, organized in levels, built mostly from the templates we have. Design only (2026-12-24); nothing here is built yet.
+A design for covering the grammar inventory (`GRAMMAR_INVENTORY.md`) with one composing template per part, organized in levels, built mostly from the templates we have. Designed 2026-12-24; being built the same day, recognition only (generation later, user decision).
+
+**Tracker** (order of work, §4):
+
+| Step | Status |
+|---|---|
+| 1. Lists, floating quantifiers | done: commaList, longerCommaList, listedNounPhrase (+ serial comma order), floatedQuantifier, quantifiedPredicate; a list needs "and" (user) |
+| 2. Adverbials | done: class `adjunct` ("adverbial" is the -ly inflection's name), placeAdjunct, locativeAdjunct, mannerAdjunct, timeAdjunct, timeNounAdjunct, subordinateClause (meaning from the subordinator), adjunctPredicate, adjunctClause, adjunctFirstClause; 11 templates merged; "if" keeps its rule templates; engine: a clause may end before a joining match; generation: several nested elements in one template (SayNested) |
+| 3. Gaps, wh-questions, relatives | done as data derived at load: `DeriveGappedTemplates` (Knowledge.cs) makes, from each predicate, copula complement, adjunct and prepositional phrase, one variant per noun phrase left out (open `gapRole`), place left out (`placeGapRole`) or part replaced by its gapped class (the gap passes up); gappedPredicate1/gappedMotion1 deleted; objectQuestion, whereMotionQuestion, relatives, topics, pseudo-cleft fill the gap role; new placeCleftTemplate (+ first order); subjectRelativePhrase takes any predicate. Not merged yet: the 11 wh-question templates into whQuestion/whAdverbialQuestion (they work; merging waits for generation) |
+| 4. Reports, quotations | reports done: reportPredicate (+ "that" and "the fact that" orders) replaces 6 templates; questions come from the frames; parentheticalReport. Quotations not yet (quote marks as words) |
+| 5. Passives, comparatives, noun-phrase parts | done, read only: passivePredicate, agentPassivePredicate, superlativePhrase, equativeComplement, adjectivePrepositionComplement, adjectiveInfinitiveComplement, enoughAdjective, quantifiedNounPhrase, predeterminerPhrase, partitivePhrase, numberPartitivePhrase, bothNounPhrase, eitherNounPhrase, thatClauseNounPhrase; also whichSubjectQuestion, mannerQuestion, dislocationTemplate. Dropped after a try: compoundNoun (an unknown adjective read as a noun modifier: "the hungry dog"), gerundNounPhrase (with the gaps, "Rover chasing" read as a guessed verb and its object) |
+| 6. Verb frames | not started (word data; needs a decision on where frames come from) |
+| 7. Commands, ellipsis, minor sentences | waiting for their meanings (the representation work), as planned |
+| 8. Grid pairwise | not started |
+
+**Grid after steps 1-5** (2026-12-24, `INTERPRET_GRID=1`, 28 min): 871 cells, ✓ 801, ✗ 69, s 1, no S or Q: every statement but one is read, and every question. What is left is answering: "Who barks?" (14), recipient past and negated and "what ... to the cat" (42), "who" with a pronoun subject and with "the N that isn't Fido" (raw answer, 6), described subjects in a few questions (6), "In the yard, the dog that chased the cat chased the cat" (s). Examples: "I'm"/"I'll" (I is no referent yet) and "Suzie, Karen, and Mary are girls" ("girl" is not in the vocabulary, so "girls" is guessed an adjective). Tests: `UKS.Tests/ModuleInterpretHierarchyTests.cs` (47 cases).
+
+**Open after the first build** (2026-12-24):
+- Read but stating nothing: "as big as Rover", "eager to play" (the adjective is no relationship type the store takes).
+- Not read: "afraid of the cat" (w:of is no preposition), "some of the dogs" (w:some is an article), "That Fido barked bothered Rover" (a clause can end only before a joining word or match).
+- Answers, not templates: "What does Fido hand to the cat?" (a question about a nested event), "Who barks?" (the store finds no link for an open subject and no target: [??→barks.?]), "Why is Fido hungry?" drops the reason's negation ("Because Fido ate"), "Rover said Fido is brown" then "Is Fido brown?" says yes.
+- Merges not done because generation uses the templates: nounPhrase1/nounPhrase5/stackedAdjectives into modifiedNoun, the wh-question templates, the relative-clause templates, the extrapositions.
 
 **The result in numbers.** About 132 templates cover every row of the inventory: 71 of today's 118 kept (10 of them words-about-words), 47 merged into 18 general ones, and 43 new. Today's 118 cover about a third of the inventory, because many of them are the same construction written for one shape each.
 

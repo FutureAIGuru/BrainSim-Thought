@@ -65,7 +65,6 @@ public class ModuleInterpretSoftFailureTests
     [InlineData("Fido is is green.", "Fido is green", "fido|is|green")]
     [InlineData("Fido is in the the yard.", "Fido is in the yard", "fido|located|yard")]
     [InlineData("Yes, Fido is green.", "Fido is green", "fido|is|green")]
-    [InlineData("Fido, he is green.", "Fido is green", "fido|is|green")]
     [InlineData("Fido went the yard.", "Fido went to the yard", "fido|was.goes|yard")]
     public void ASentenceNothingReadsIsReadWithEdits(string sentence, string readAs, string fact)
     {

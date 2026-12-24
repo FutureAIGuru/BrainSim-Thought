@@ -485,7 +485,7 @@ public sealed partial class ModuleInterpret
                 // whose source is a question ("Was Fido in the yard yesterday?": a question placed at a time;
                 // "Is Fido green if Fido is outside?": a question's result on a condition).
                 if (resolved is Link relationship && (template.HasProperty(asksQuestion) ||
-                    relationship.From is Link asked && IsQuery(asked) && !IsQuery(relationship) && !HoldsPossible(pattern)))
+                    relationship.From is Link asked && IsQuery(asked) && !IsQuery(relationship) && TakesAQuestion(pattern) && !HoldsPossible(pattern)))
                     resolved = AsQuery(relationship.LinkType) is Thought query ? new Link(relationship.From, query, relationship.To) : null;
                 if (resolved is not null) bound.Add(resolved);
             }
@@ -974,6 +974,17 @@ public sealed partial class ModuleInterpret
                 link.LinkType?.HasProperty(setRelationship) == true ? AsQuery(link.LinkType) ?? link.LinkType : link.LinkType,
                 link.To is null ? null : Possible(link.To));
 
+    // Whether a template has an element a question can fill (clauseOrQuestion, questionClause): only then is a relationship
+    // from a question a question ("Was Fido in the yard yesterday?"), not one passed up from a report ("Rover said ...").
+    private bool TakesAQuestion(SeqElement pattern)
+    {
+        Thought? questionClause = theUKS.Labeled("questionClause");
+        for (SeqElement? element = pattern; element is not null; element = element.NXT)
+            foreach (Thought wordClass in ElementClasses(element.VLU))
+                if (questionClause is not null && questionClause.HasAncestor(wordClass) || wordClass.HasAncestor(questionClause)) return true;
+        return false;
+    }
+
     // Whether a template holds what one of its elements says as a possibility (a report: heldPossible), which is no question.
     private static bool HoldsPossible(SeqElement pattern)
     {
@@ -1044,9 +1055,24 @@ public sealed partial class ModuleInterpret
     private Thought? LentInflection(SeqElement start, SeqElement last, Thought match)
     {
         for (SeqElement? word = start; word is not null && word != last.NXT; word = word.NXT)
-            if (LendsInflection(word) && InflectionOf(word) is Thought inflection && Covers(match, word))
+            if (LendsInflection(word) && InflectionOf(word) is Thought inflection && CoversOutsideClauses(match, word))
                 return inflection;
         return null;
+    }
+
+    // Whether a match covers a word other than inside a clause or relationship of its own, which keeps what its words lend:
+    // in "Fido is hungry because Fido didn't eat" the "did" is the inner clause's, not the subordinator's.
+    private bool CoversOutsideClauses(Thought match, SeqElement word)
+    {
+        foreach (var entry in RecognitionAgents.FillersOf(match))
+        {
+            if (ReferenceEquals(entry.Filler, word)) return true;
+            if (!IsOrCovers(entry.Filler, word)) continue;
+            Thought inner = TemplateOf(entry.Filler);
+            if (IsClause(inner) || inner.HasProperty("meansRelationship")) continue;
+            return true;
+        }
+        return false;
     }
 
     #region Matches

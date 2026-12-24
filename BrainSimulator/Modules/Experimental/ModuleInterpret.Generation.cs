@@ -298,27 +298,52 @@ public sealed partial class ModuleInterpret
     {
         if (sentenceStage is null || template.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement pattern) yield break;
         List<SeqElement> elements = theUKS.EnumerateSequenceElements(pattern).ToList();
-        SeqElement? nested = elements.FirstOrDefault(element => bindings.TryGetValue(element.VLU, out Thought? value) && value is Link &&
-            MeansRelationship(element.VLU));
-        IEnumerable<(List<Thought> Words, Dictionary<Thought, Thought> Roles)> inner = nested is null
-            ? [([], new Dictionary<Thought, Thought>(ReferenceEqualityComparer.Instance))]
-            : NestedWays(nested.VLU, (Link)bindings[nested.VLU], allowChoices);
-        foreach (var (innerWords, innerRoles) in inner)
+        var none = new Dictionary<SeqElement, List<Thought>>(ReferenceEqualityComparer.Instance);
+        foreach (var (bound, open, nestedWords) in SayNested(elements, bindings, roles, none, allowChoices))
         {
-            var open = new Dictionary<Thought, Thought>(roles, ReferenceEqualityComparer.Instance);
-            foreach (var (role, value) in innerRoles) open.TryAdd(role, value);
-            var bound = new Dictionary<Thought, Thought>(bindings, ReferenceEqualityComparer.Instance);
-            foreach (SeqElement element in elements)
-                foreach (Thought role in open.Keys.ToList())
-                    if (!bound.ContainsKey(element.VLU) && !ReferenceEquals(element.VLU, role) && element.VLU.HasAncestor(role))
-                    {
-                        bound[element.VLU] = open[role];
-                        open.Remove(role);
-                    }
             Thought? Bound(Thought value) => bound.TryGetValue(value, out Thought? concept) ? concept : null;
             foreach (IReadOnlyList<Thought> words in theUKS.Unfold(sentenceStage, template, element =>
-                ReferenceEquals(element, nested) ? [innerWords] : WaysToSay(element.VLU, template, Bound, allowChoices)))
+                nestedWords.TryGetValue(element, out List<Thought>? innerWords) ? [innerWords] : WaysToSay(element.VLU, template, Bound, allowChoices)))
                 yield return (words.ToList(), open);
+        }
+    }
+
+    /// <summary>
+    /// The nested elements of a template said one at a time (SayTemplate): the open roles fill the elements carrying
+    /// them, then the first element bound to a relationship its class means is said by a template of its class
+    /// (NestedWays), whose open roles may in turn bind another element ("chased the cat in the yard": the adjunct leaves
+    /// its event open, which the event predicate says, leaving its subject open for the clause).
+    /// </summary>
+    private IEnumerable<(Dictionary<Thought, Thought> Bound, Dictionary<Thought, Thought> Open, Dictionary<SeqElement, List<Thought>> NestedWords)>
+        SayNested(List<SeqElement> elements, Dictionary<Thought, Thought> bindings, Dictionary<Thought, Thought> roles,
+        Dictionary<SeqElement, List<Thought>> nestedWords, bool allowChoices)
+    {
+        var open = new Dictionary<Thought, Thought>(roles, ReferenceEqualityComparer.Instance);
+        var bound = new Dictionary<Thought, Thought>(bindings, ReferenceEqualityComparer.Instance);
+        foreach (SeqElement element in elements)
+            foreach (Thought role in open.Keys.ToList())
+                if (!bound.ContainsKey(element.VLU) && !ReferenceEquals(element.VLU, role) && element.VLU.HasAncestor(role))
+                {
+                    bound[element.VLU] = open[role];
+                    open.Remove(role);
+                }
+        SeqElement? nested = null;
+        foreach (SeqElement element in elements)
+            if (nested is null && !nestedWords.ContainsKey(element) && bound.TryGetValue(element.VLU, out Thought? value) && value is Link &&
+                MeansRelationship(element.VLU))
+                nested = element;
+        if (nested is null)
+        {
+            yield return (bound, open, nestedWords);
+            yield break;
+        }
+        foreach (var (innerWords, innerRoles) in NestedWays(nested.VLU, (Link)bound[nested.VLU], allowChoices))
+        {
+            var innerOpen = new Dictionary<Thought, Thought>(open, ReferenceEqualityComparer.Instance);
+            foreach (var (role, value) in innerRoles) innerOpen.TryAdd(role, value);
+            var said = new Dictionary<SeqElement, List<Thought>>(nestedWords, ReferenceEqualityComparer.Instance) { [nested] = innerWords };
+            foreach (var way in SayNested(elements, bound, innerOpen, said, allowChoices))
+                yield return way;
         }
     }
 

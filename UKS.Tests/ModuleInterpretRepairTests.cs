@@ -45,14 +45,15 @@ public class ModuleInterpretRepairTests
     public void AConjoinedPhraseIsExplainedByAStatementAboutEach()
     {
         var (store, module) = FreshInterpreter();
-        Say(module, "Spot and Kenny are both dogs");
+        // "both" is read since the template hierarchy (floatedQuantifier), so "too" stands in for a word nothing reads.
+        Say(module, "Fido and Rover are dogs too.");
         Assert.StartsWith("I don't understand", module.Answer);
-        output.WriteLine(Add(module, "Spot and Kenny are dogs"));
+        output.WriteLine(Add(module, "Fido and Rover are dogs."));
         Assert.StartsWith("Thanks", module.Answer);
-        Assert.True(Stored(store, "spot", "is-a", "dog"));
-        Assert.True(Stored(store, "kenny", "is-a", "dog"));
-        Say(module, "Fido and Rover are both animals.");
-        Assert.True(Stored(store, "rover", "is-a", "animal"));
+        Assert.True(Stored(store, "fido", "is-a", "dog"));
+        Assert.True(Stored(store, "rover", "is-a", "dog"));
+        Say(module, "Fido and Kenny are animals too.");
+        Assert.True(Stored(store, "kenny", "is-a", "animal"));
     }
 
     // Item 1: the Added box says why an explanation doesn't fit.
@@ -60,7 +61,7 @@ public class ModuleInterpretRepairTests
     public void TheAddedBoxSaysWhyAnExplanationIsNotTaken()
     {
         var (_, module) = FreshInterpreter();
-        Say(module, "Fido and Rover are both glorpy");
+        Say(module, "Fido and Rover are glorpy too.");
         Add(module, "Fido and Spot are dogs");
         Assert.DoesNotContain("That doesn't explain", module.Answer);
         Assert.Contains("mentions", module.Answer);

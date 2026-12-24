@@ -318,6 +318,16 @@ public sealed partial class ModuleInterpret
             // Step (f): the inflection's name says the relationship, one template per word order.
             "pluralOfTemplate", "isPluralOfTemplate", "singularOfTemplate", "isSingularOfTemplate" })
             if (theUKS.Labeled(name) is Thought flat && flat.HasAncestor(patternRoot)) flat.Delete();
+        // The template hierarchy (2026-12-24, TEMPLATE_HIERARCHY.md): an adverbial is one part, attached to a predicate or a
+        // clause, so the templates written for one adverbial in one position are gone.
+        foreach (string name in new[] { "placedPredicate", "placedAdverbPredicate", "mannerPredicate", "timedClauseTemplate",
+            "timeFirstTemplate", "becauseTemplate", "becauseFirstTemplate", "whenClauseTemplate", "whenFirstTemplate",
+            "beforeClauseTemplate", "afterClauseTemplate",
+            // Gapped parts are derived from the templates they leave a part out of (DeriveGappedTemplates).
+            "gappedPredicate1", "gappedMotion1", "gappedMotion",
+            // A report is a predicate (reportPredicate), which the clause and the question frames take.
+            "reportTemplate", "reportThatTemplate", "nounComplementReport", "reportQuestion", "reportThatQuestion", "reporterQuestion" })
+            if (theUKS.Labeled(name) is Thought merged && merged.HasAncestor(patternRoot)) merged.Delete();
         if (theUKS.Labeled("readsOnly") is Thought readsOnly) theUKS.Labeled("clauseTemplate")?.RemoveLink("hasProperty", readsOnly);
         // The past was an addition of its own (chases.past) until it became the UKS's history marker
         // (was.chases, as UKS.History archives a displaced value as was.located): the tenses add was,
@@ -359,6 +369,7 @@ public sealed partial class ModuleInterpret
             MarkLanguage([ContentFile("Templates", suffix)], suffix);
         }
         ApplyWordOrders();
+        DeriveGappedTemplates();
         currentLanguage ??= Languages.Count > 0 ? LanguageThought(Languages[0]) : null;
         // Punctuation is spelled here: a text file can't spell it (BasicWords names the words).
         foreach (var (label, text) in new[] { ("w:comma", ","), ("w:period", "."), ("w:questionMark", "?"), ("w:colon", ":"),
@@ -451,6 +462,82 @@ public sealed partial class ModuleInterpret
     /// definition replaces the template's existing words and meanings (each template's MEANS
     /// definitions follow its hasWords definition, and so are added again).
     /// </summary>
+    /// <summary>
+    /// Gaps (TEMPLATE_HIERARCHY.md §1.1): a predicate, copula complement, adjunct or prepositional phrase with one part left
+    /// out, its role open, derived from each such template as data. A noun phrase left out leaves gapRole open, a place
+    /// (a locative adverb) placeGapRole; a part that is itself a predicate, complement, adjunct or prepositional phrase may
+    /// be a gapped one, the gap's role passing up. What contains a gapped part fills the open role by reference, as a
+    /// clause fills a predicate's subject: a question word ("What does Fido hand to the cat?", "Who does Fido hand the ball
+    /// to?"), a relative's head ("the cat that Fido chased"), a topic ("The cat, Fido chased"). Each variant is one gap,
+    /// read only, in its source's language, and derived again whenever the templates are loaded.
+    /// </summary>
+    private void DeriveGappedTemplates()
+    {
+        var gappedClassOf = new Dictionary<Thought, Thought>(ReferenceEqualityComparer.Instance);
+        var roots = new List<(Thought Root, Thought Gapped)>();
+        foreach (var (rootLabel, gappedLabel) in new[] { ("predicate", "gappedPredicate"), ("eventPredicate", "gappedPredicate"),
+            ("copulaComplement", "gappedComplement"), ("adjunct", "gappedAdjunct"), ("prepositionalPhrase", "gappedPrepositional") })
+        {
+            if (theUKS.Labeled(rootLabel) is not Thought root || theUKS.Labeled(gappedLabel) is not Thought gapped) continue;
+            gappedClassOf[root] = gapped;
+            if (rootLabel != "eventPredicate") roots.Add((root, gapped));
+        }
+        if (roots.Count == 0 || theUKS.Labeled("gapRole") is not Thought gapRole || theUKS.Labeled("placeGapRole") is not Thought placeGapRole ||
+            theUKS.Labeled("nounPhrase") is not Thought nounPhrase || theUKS.Labeled("locativeAdverb") is not Thought locativeAdverb) return;
+        Thought variantMark = theUKS.GetOrAddThought("isGapVariant", "Property")!;
+        var sources = new List<(Thought Template, Thought Gapped)>();
+        var seen = new HashSet<Thought>(ReferenceEqualityComparer.Instance);
+        foreach (var (root, gapped) in roots)
+            foreach (Thought template in root.Descendants)
+            {
+                if (!seen.Add(template) || template.HasProperty(variantMark) || template.HasProperty("saysOnly")) continue;
+                if (template.GetTargetOfFirstLinkOfType(hasWords) is SeqElement) sources.Add((template, gapped));
+            }
+        foreach (var (template, gappedClass) in sources)
+        {
+            var elements = theUKS.EnumerateSequenceElements((SeqElement)template.GetTargetOfFirstLinkOfType(hasWords)!).ToList();
+            int count = 0;
+            for (int i = 0; i < elements.Count; i++)
+            {
+                Thought value = elements[i].VLU;
+                if (!value.HasProperty(isWildcard)) continue;
+                var classes = value.Parents.Where(parent => !parent.HasProperty(isWildcard) && !(inflectionRoot is not null && parent.HasAncestor(inflectionRoot))).ToList();
+                // What the element becomes: left out (its operand now the open gap role), or a gapped part of its class.
+                Thought? openRole = null;
+                string? replacedLabel = null;
+                foreach (Thought wordClass in classes)
+                {
+                    if (wordClass.HasAncestor(nounPhrase)) openRole = gapRole;
+                    else if (wordClass.HasAncestor(locativeAdverb)) openRole = placeGapRole;
+                    else if (gappedClassOf.TryGetValue(wordClass, out Thought? gappedPart))
+                        replacedLabel = string.Join(".", value.Label.Split('.').Select(part => part == wordClass.Label ? gappedPart.Label : part));
+                }
+                if (openRole is null && replacedLabel is null) continue;
+                if (openRole is not null && elements.Count == 1) continue;
+                var words = new List<string>();
+                for (int j = 0; j < elements.Count; j++)
+                    if (j != i) words.Add(elements[j].VLU.Label);
+                    else if (openRole is null) words.Add(replacedLabel!);
+                string Operand(Thought? operand) =>
+                    operand is null ? "" :
+                    ReferenceEquals(operand, value) ? (openRole?.Label ?? replacedLabel!) :
+                    operand is Link link ? "[" + Operand(link.From) + "->" + Operand(link.LinkType) + (link.To is null ? "" : "->" + Operand(link.To)) + "]" :
+                    operand.Label;
+                string label = $"gapped_{template.Label}_{++count}";
+                Define($"[{label}->hasWords->^{string.Join(" ", words)}]");
+                Thought variant = theUKS.Labeled(label)!;
+                foreach (Thought parent in variant.Parents.ToList()) variant.RemoveParent(parent);
+                variant.AddParent(gappedClass);
+                foreach (Link meaning in template.LinksTo.Where(link => link.LinkType == means && link.To is not null).ToList())
+                    theUKS.ProcessSingleLine($"[{label}->means->{Operand(meaning.To)}]");
+                variant.AddLink("hasProperty", variantMark);
+                variant.AddLink("hasProperty", theUKS.GetOrAddThought("readsOnly", "Property"));
+                foreach (Link language in template.LinksTo.Where(link => link.LinkType?.Label == "inLanguage" && link.To is not null).ToList())
+                    variant.AddLink(language.LinkType!, language.To);
+            }
+        }
+    }
+
     private void Define(string definition)
     {
         string[] parts = definition.TrimStart('[').Split("->");

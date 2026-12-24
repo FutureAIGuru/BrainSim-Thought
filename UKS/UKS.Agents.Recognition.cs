@@ -647,7 +647,7 @@ public static class RecognitionAgents
                     if (spans && !ReferenceEquals(start, first) && !(allowClauses && clauseStarts.Contains(start) && IsClause(template, stage)))
                         continue;
                     SeqElement end = walk[^1].Last;
-                    if (spans && end.NXT is SeqElement after && !(allowClauses && Joins(after, stage) && IsClause(template, stage)))
+                    if (spans && end.NXT is SeqElement after && !(allowClauses && (Joins(after, stage) || StartsJoiningMatch(after, stage)) && IsClause(template, stage)))
                         continue;
                     if (walksOf.TryGetValue((template, end), out var walks)) walks.Add(walk);
                     else
@@ -843,6 +843,10 @@ public static class RecognitionAgents
                 if (end.NXT is SeqElement next) starts.Add(next);
         return starts;
     }
+
+    // Whether a match of a template that joins clauses starts at an element: a clause may end right before it, as before
+    // a joining element ("Fido is going to the yard | this afternoon").
+    private static bool StartsJoiningMatch(SeqElement element, Stage stage) => JoiningMatchEnds(element, stage).Any();
 
     // The last elements of the matches starting at an element whose template joins clauses.
     private static IEnumerable<SeqElement> JoiningMatchEnds(SeqElement element, Stage stage) =>
