@@ -482,7 +482,7 @@ public sealed partial class ModuleInterpret
                 // whose source is a question ("Was Fido in the yard yesterday?": a question placed at a time;
                 // "Is Fido green if Fido is outside?": a question's result on a condition).
                 if (resolved is Link relationship && (template.HasProperty(asksQuestion) ||
-                    relationship.From is Link asked && IsQuery(asked) && !IsQuery(relationship)))
+                    relationship.From is Link asked && IsQuery(asked) && !IsQuery(relationship) && !HoldsPossible(pattern)))
                     resolved = AsQuery(relationship.LinkType) is Thought query ? new Link(relationship.From, query, relationship.To) : null;
                 if (resolved is not null) bound.Add(resolved);
             }
@@ -802,6 +802,8 @@ public sealed partial class ModuleInterpret
                 if (step.Child is Thought child)
                 {
                     if (UsableMeaning(child) is Link) continue;
+                    // A fixed phrase may modify the relationship itself, as a word does ("is about to": will).
+                    if (TemplateOf(child).GetTargetOfFirstLinkOfType("modifiesRelationship") is Thought phraseModifier) lent.Add(phraseModifier);
                     // The walk the inner match was bound with (recorded when it was recognized).
                     if (RecordedWalk(child) is List<Step> innerWalk)
                     {
@@ -875,9 +877,12 @@ public sealed partial class ModuleInterpret
                     // A verb in its plain form takes the tense an auxiliary lends it: "did ... go" is was.goes.
                     // A word in the asked role names the class of the answer: "What color": ??.color.
                     // A question word (its class asksForValue) is the query variable: "Who is outside?".
-                    return FilledValues(word, element, match).Select(value =>
+                    return FilledValues(word, element, match).Select(value => WithSubjectFrom(value, element, pattern, start, last, match)).Select(value =>
                         element.VLU.HasProperty("introducesReferent") ? Introduced(value, IsPluralIn(element, start, last, match)) :
                         element.VLU.HasProperty("unasserted") ? Unasserted(value) :
+                        element.VLU.HasProperty("heldPossible") ? (ReportAsserts(pattern, start, last, match) ? value : Possible(value)) :
+                        element.VLU.HasProperty("describesAsKind") ? AsKind(value) :
+                        ElementClasses(element.VLU).Any(wordClass => wordClass.HasAncestor("reportingVerb")) ? ReportLink(word, element, match) ?? value :
                         element.VLU.HasAncestor("askedRole") ? theUKS.GetOrAddThought($"??.{value.Label}")! :
                         ElementClasses(element.VLU).Any(wordClass => wordClass.HasProperty("asksForValue")) ? theUKS.Labeled("??")! :
                         value.HasProperty(setRelationship) && AddedMeaning(InflectionOf(word)) is null
@@ -889,6 +894,73 @@ public sealed partial class ModuleInterpret
         if (operand is null || operand.HasProperty(isWildcard) && !ReferenceEquals(operand, theUKS.Labeled("??")))
             return [];
         return [operand];
+    }
+
+    /// <summary>
+    /// An event whose subject is another element's ("I persuaded Rover to sit", "I made Fido sit": Rover sits, Fido
+    /// sits): the element's role takesSubjectFrom another role (Templates.txt), and the open subject of what fills it
+    /// is what fills the element carrying that role. Otherwise the open subject stays open, for the clause's subject
+    /// ("Fido promised Rover to behave": Fido behaves).
+    /// </summary>
+    private Thought WithSubjectFrom(Thought value, SeqElement element, SeqElement pattern, SeqElement start, SeqElement last, Thought match)
+    {
+        if (theUKS.Labeled("subjectRole") is not Thought subjectRole || !HasOpenRole(value)) return value;
+        Thought? source = null;
+        foreach (Thought role in element.VLU.Parents)
+            if (role.GetTargetOfFirstLinkOfType("takesSubjectFrom") is Thought from) source = from;
+        if (source is null) return value;
+        for (SeqElement? other = pattern; other is not null; other = other.NXT)
+            if (!ReferenceEquals(other, element) && other.VLU.HasAncestor(source) && Bind(other.VLU, pattern, start, last, match) is { Count: > 0 } subjects)
+                return Substituted(value, subjectRole, subjects[0]);  // Pronouns.cs
+        return value;
+    }
+
+    // A described referent read as the kind it describes ("Fido, my brown dog, ...": Fido is a brown dog), whatever its words.
+    private Thought AsKind(Thought value)
+    {
+        if (!IsReferentDescriptor(value) || theUKS.Labeled("kindDescribedAs") is not Thought kind) return value;
+        Link layer = (Link)value;
+        return new Link(layer.From is null ? null : AsKind(layer.From), kind, layer.To);
+    }
+
+    /// <summary>
+    /// What is reported ("Jim said that Fido is green"): each write in it becomes a possibility, [fido->is.?->green], so
+    /// it is held, never stated, unless the report link assertsComplement ("knows"), when it is stated as it is.
+    /// </summary>
+    private Thought Possible(Thought value) =>
+        value is not Link link || IsReferentDescriptor(link) ? value :
+            new Link(link.From is null ? null : Possible(link.From),
+                link.LinkType?.HasProperty(setRelationship) == true ? AsQuery(link.LinkType) ?? link.LinkType : link.LinkType,
+                link.To is null ? null : Possible(link.To));
+
+    // Whether a template holds what one of its elements says as a possibility (a report: heldPossible), which is no question.
+    private static bool HoldsPossible(SeqElement pattern)
+    {
+        for (SeqElement? element = pattern; element is not null; element = element.NXT)
+            if (element.VLU.HasProperty("heldPossible")) return true;
+        return false;
+    }
+
+    // Whether a report states what it reports: the report link its verb names assertsComplement ("knows").
+    private bool ReportAsserts(SeqElement pattern, SeqElement start, SeqElement last, Thought match)
+    {
+        for (SeqElement? element = pattern; element is not null; element = element.NXT)
+        {
+            if (!ElementClasses(element.VLU).Any(wordClass => wordClass.HasAncestor("reportingVerb"))) continue;
+            for (SeqElement? word = start; word is not null && word != last.NXT; word = word.NXT)
+                if (Fills(word, element, match) && ReportLink(word, element, match) is Thought report)
+                    return theUKS.GetPlainLinkType(report)?.HasProperty("assertsComplement") == true;
+        }
+        return false;
+    }
+
+    // The report link a reporting verb names (BasicWords: [w:says->reportsAs->statedBy]), as a write: statedBy.!.
+    private Thought? ReportLink(SeqElement word, SeqElement element, Thought match)
+    {
+        Thought value = ValueFor(word, element.VLU, TemplateOf(match));
+        Thought verb = BaseWordOf(value, out _) ?? value;
+        if (verb.GetTargetOfFirstLinkOfType("reportsAs") is not Thought report) return null;
+        return theUKS.GetOrAddThought($"{report.Label}.!");
     }
 
     /// <summary>

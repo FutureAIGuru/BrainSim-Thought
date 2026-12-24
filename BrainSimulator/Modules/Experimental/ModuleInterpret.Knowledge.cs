@@ -358,6 +358,7 @@ public sealed partial class ModuleInterpret
             DefineFile(ContentFile("Templates", suffix));
             MarkLanguage([ContentFile("Templates", suffix)], suffix);
         }
+        ApplyWordOrders();
         currentLanguage ??= Languages.Count > 0 ? LanguageThought(Languages[0]) : null;
         // Punctuation is spelled here: a text file can't spell it (BasicWords names the words).
         foreach (var (label, text) in new[] { ("w:comma", ","), ("w:period", "."), ("w:questionMark", "?"), ("w:colon", ":"),
@@ -411,6 +412,35 @@ public sealed partial class ModuleInterpret
         // The sentences read: the recent history (context, antecedents), each with its words and readings.
         theUKS.GetOrAddThought("Sentence", "languageElement");
         PlaceLanguageCategories();
+    }
+
+    /// <summary>
+    /// Another word order of a template (Templates.txt: [conditionFirstTemplate->wordOrderOf->conditionalTemplate] and its
+    /// own words, using the same elements): one meaning said in several orders ("A if B", "If B, A"). The order takes
+    /// the template's classes, properties and meanings, since a meaning names elements by role, never by position, and
+    /// is only read: generation says the template's own order.
+    /// </summary>
+    private void ApplyWordOrders()
+    {
+        if (theUKS.Labeled("wordOrderOf") is not Thought wordOrderOf) return;
+        Thought readsOnly = theUKS.GetOrAddThought("readsOnly", "Property");
+        var orders = new List<Link>();
+        foreach (Thought template in patternRoot!.Descendants)
+            foreach (Link link in template.LinksFrom)
+                if (ReferenceEquals(link.LinkType, wordOrderOf)) orders.Add(link);
+        foreach (Link order in orders)
+        {
+            if (order.From is not Thought variant || order.To is not Thought main) continue;
+            foreach (Thought parent in variant.Parents.ToList())
+                if (!main.Parents.Contains(parent)) variant.RemoveParent(parent);
+            foreach (Thought parent in main.Parents) variant.AddParent(parent);
+            variant.RemoveLinks(means!);
+            foreach (Link meaning in main.LinksTo.Where(link => link.LinkType == means && link.To is not null).ToList())
+                variant.AddLink(means, meaning.To);
+            foreach (Link property in main.LinksTo.Where(link => link.LinkType?.Label == "hasProperty" && link.To is not null).ToList())
+                variant.AddLink("hasProperty", property.To);
+            variant.AddLink("hasProperty", readsOnly);
+        }
     }
 
     /// <summary>

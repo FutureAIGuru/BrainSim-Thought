@@ -253,8 +253,9 @@ public class ModuleInterpretTests
         Assert.Null(store.Labeled("w:chasing"));
         Assert.Same(store.Labeled("ongoing"), store.Labeled("presentParticiple").GetTargetOfFirstLinkOfType("addsMeaning"));
         // nounPhrase1-3, nounPhrase4 with a prepositional phrase, nounPhrase5 (adjective and noun),
-        // conjoinedNounPhrase, noNounPhrase, possessivePhrase and namedNounPhrase (English's: French has its own).
-        Assert.Equal(9,store.Labeled("nounPhrase").Children.Count(child => !child.HasProperty("isWildcard") &&
+        // conjoinedNounPhrase, noNounPhrase, possessivePhrase and namedNounPhrase (English's: French has its own), and the
+        // relative clauses (constructions batch: subjectRelativePhrase, participlePhrase, objectRelativePhrase, bareObjectRelativePhrase).
+        Assert.Equal(13,store.Labeled("nounPhrase").Children.Count(child => !child.HasProperty("isWildcard") &&
             ReferenceEquals(child.GetTargetOfFirstLinkOfType("inLanguage"), store.Labeled("languageEN"))));
         foreach (string name in new[] { "nounPhrase1", "nounPhrase2", "nounPhrase3",
             "clauseTemplate", "classificationTemplate", "copulaPredicate", "actionPredicate" })
@@ -278,8 +279,10 @@ public class ModuleInterpretTests
     // verb alone, as does intransitivePredicate). The sentence is read by clauseTemplate (nested templates; step e deleted actionTemplate and verbPhrase1).
     // The copula complements (NESTED_TEMPLATES.md) read "black"/"brown" (attributeComplement) and the
     // object noun phrase (classComplement) on their own as well.
-    [InlineData("the black dog is chasing the cat", "nounPhrase2", 9)]
-    [InlineData("the black dog is chasing the brown cat", "nounPhrase1", 8)]
+    // A participle relative reads the whole sentence as a noun phrase too ("the black dog [that] is chasing the cat"), which
+    // loses to the clause.
+    [InlineData("the black dog is chasing the cat", "nounPhrase2", 10)]
+    [InlineData("the black dog is chasing the brown cat", "nounPhrase1", 9)]
     public void GetTemplatesCombinesThePhraseMatchesIntoASentence(string input, string objectPhrase, int templateCount)
     {
         var store = new UKS();
@@ -334,7 +337,7 @@ public class ModuleInterpretTests
             .Select(position => module.TemplatesCovering(position).Count).ToList());
 
         string output = module.Input(input);
-        Assert.Contains("Word attachments\nw:the (article, isDefinite)    nounPhrase1, classComplement, clauseTemplate", output);
+        Assert.Contains("Word attachments\nw:the (article, isDefinite)    nounPhrase1, classComplement, participlePhrase, clauseTemplate", output);
         // "chasing" (read by rule) is also read inside progressiveVerb (and so actionPredicate).
         string verbLine = output.Split('\n').Single(line => line.StartsWith("w:chases (actionVerb, presentParticiple by ingAfterVowelConsonantE)    "));
         Assert.Contains("progressiveVerb", verbLine);

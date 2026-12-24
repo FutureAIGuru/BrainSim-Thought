@@ -119,9 +119,8 @@
 [inflectionOfTemplate->is-a->template]
 [inflectionOfTemplate->hasWords->^w:the ??.inflectionName w:of ??.noun.ofFormRole w:is ??.noun.namedFormRole]
 [inflectionOfTemplate->means->[??.noun.ofFormRole->??.inflectionName->??.noun.namedFormRole]]
-[isInflectionOfTemplate->is-a->template]
+[isInflectionOfTemplate->wordOrderOf->inflectionOfTemplate]
 [isInflectionOfTemplate->hasWords->^??.noun.namedFormRole w:is w:the ??.inflectionName w:of ??.noun.ofFormRole]
-[isInflectionOfTemplate->means->[??.noun.ofFormRole->??.inflectionName->??.noun.namedFormRole]]
 
 # "The black dog is named Rover" / "is called Rover": namedAs expects a word (BasicWords), so the
 # name is the word itself (Mentioned), and Execute makes it mean the thing named (Name).
@@ -231,10 +230,11 @@
 [timedClauseTemplate->is-a->template]
 [timedClauseTemplate->hasWords->^??.clauseOrQuestion.timedStatementRole ??.timeWord]
 [timedClauseTemplate->means->[??.clauseOrQuestion.timedStatementRole->atTime.!->??.timeWord]]
-# "One day, Roxy found a hill." / "Once upon a time, Fido was a puppy.": the time first, then a comma.
-[timeFirstTemplate->is-a->template]
-[timeFirstTemplate->hasWords->^??.timeWord w:comma ??.clause.timedStatementRole]
-[timeFirstTemplate->means->[??.clause.timedStatementRole->atTime.!->??.timeWord]]
+# "One day, Roxy found a hill." / "Once upon a time, Fido was a puppy.": the time first, then a comma (another word order
+# of the same template: its classes, properties and meanings, ModuleInterpret.ApplyWordOrders).
+[wordOrderOf->is-a->grammarLink]
+[timeFirstTemplate->wordOrderOf->timedClauseTemplate]
+[timeFirstTemplate->hasWords->^??.timeWord w:comma ??.clauseOrQuestion.timedStatementRole]
 # Discourse markers (2026-12-22): "Once upon a time, there was a girl", "One day a dog barked": a marker organizes a story
 # and states no fact, so the sentence means its clause. A marker joins clauses (BasicWords), so the clause may follow a
 # comma or start right after it.
@@ -285,9 +285,8 @@
 [conditionalTemplate->hasWords->^??.clauseOrQuestion.resultRole w:if ??.clause.conditionRole]
 [conditionalTemplate->means->[??.clauseOrQuestion.resultRole->conditionalOn.!->??.clause.conditionRole]]
 # "If Fido is outside, Fido is cold." The comma is read as a word that joins clauses.
-[conditionFirstTemplate->is-a->template]
-[conditionFirstTemplate->hasWords->^w:if ??.clause.conditionRole w:comma ??.clause.resultRole]
-[conditionFirstTemplate->means->[??.clause.resultRole->conditionalOn.!->??.clause.conditionRole]]
+[conditionFirstTemplate->wordOrderOf->conditionalTemplate]
+[conditionFirstTemplate->hasWords->^w:if ??.clause.conditionRole w:comma ??.clauseOrQuestion.resultRole]
 # Nested templates (NESTED_TEMPLATES.md): a complement or predicate means a relationship whose subject
 # is still open, a bare role (its status staysOpen). The template that takes it fills the open role by
 # reference, from its element carrying the same role (Recognition: FillOpenRoles), so one clause and a
@@ -463,6 +462,194 @@
 # The clauses. compoundTemplate is one, so "A and B and C" nests, and in "A if B and C" the
 # condition is "B and C". A rule is not a clause: "if" joins most loosely. The conjoined-subject
 # templates mean two relationships, so they are not clauses yet; questions are not either.
+
+# Constructions batch (2026-12-23, CONSTRUCTIONS.md). Reorderings that mean their plain sentence (the focus is not
+# represented): "It was Fido who chased the cat" (a cleft), "What Fido chases is the cat" (a pseudo-cleft: the gapped
+# predicate's open complement is filled by the noun phrase carrying complementRole, as a question word fills it in
+# objectQuestion), "The cat, Fido chases" (a topic first), "Never has Fido chased a cat" (never lends not). Read only.
+[cleftTemplate->is-a->template]
+[cleftTemplate->hasWords->^w:it ??.copula ??.nounPhrase.subjectRole ??.relativePronoun ??.predicate]
+[cleftTemplate->means->??.predicate]
+[cleftTemplate->is-a->clause]
+[cleftTemplate->hasProperty->readsOnly]
+[pseudoCleftTemplate->is-a->template]
+[pseudoCleftTemplate->hasWords->^w:what ??.nounPhrase.subjectRole ??.gappedPredicate ??.copula ??.nounPhrase.complementRole]
+[pseudoCleftTemplate->means->??.gappedPredicate]
+[pseudoCleftTemplate->is-a->clause]
+[pseudoCleftTemplate->hasProperty->readsOnly]
+# A topic is a noun phrase with a determiner or a bare plural ("Cats, Fido dislikes"): "Abrams, Browne and the dog
+# arrived" lists names, it puts none first.
+[topicFirstTemplate->is-a->template]
+[topicFirstTemplate->hasWords->^??.determinedNounPhrase.complementRole w:comma ??.nounPhrase.subjectRole ??.gappedPredicate]
+[topicFirstTemplate->means->??.gappedPredicate]
+[topicFirstTemplate->is-a->clause]
+[topicFirstTemplate->hasProperty->readsOnly]
+[pluralTopicFirstTemplate->is-a->template]
+[pluralTopicFirstTemplate->hasWords->^??.countNoun.plural.complementRole w:comma ??.nounPhrase.subjectRole ??.gappedPredicate]
+[pluralTopicFirstTemplate->means->??.gappedPredicate]
+[pluralTopicFirstTemplate->is-a->clause]
+[pluralTopicFirstTemplate->hasProperty->readsOnly]
+[negativeInversionTemplate->is-a->template]
+[negativeInversionTemplate->hasWords->^w:never ??.auxiliary ??.nounPhrase.subjectRole ??.predicate]
+[negativeInversionTemplate->means->??.predicate]
+[negativeInversionTemplate->is-a->clause]
+[negativeInversionTemplate->hasProperty->readsOnly]
+# "Jim said (that) Fido is green": [[fido->is.?->green]->statedBy->jim]. The reporting verb names the report link
+# (BasicWords: reportsAs); what is reported (heldPossible) is a possibility, not a statement, unless the report link
+# assertsComplement ("Jim knows that Fido is green" states it). "that" is optional: another word order.
+[reportedRole->is-a->templateRole]
+[reportedRole->hasProperty->heldPossible]
+[reportTemplate->is-a->template]
+[reportTemplate->hasWords->^??.nounPhrase.subjectRole ??.reportingVerb ??.clause.reportedRole]
+[reportTemplate->means->[??.clause.reportedRole->??.reportingVerb->??.nounPhrase.subjectRole]]
+[reportTemplate->is-a->clause]
+[reportTemplate->hasProperty->readsOnly]
+[reportThatTemplate->wordOrderOf->reportTemplate]
+[reportThatTemplate->hasWords->^??.nounPhrase.subjectRole ??.reportingVerb w:that ??.clause.reportedRole]
+# Questions in disguise. "Do you know where Fido is?" / "Tell me where Fido is." ask the embedded question: "where Fido
+# is" is another word order of frontedQuestion. "Do you know whether Fido is green?" asks the clause. A tag question,
+# "Fido is brown, isn't he?", asks its statement (the statement is not stored).
+[embeddedQuestion->wordOrderOf->frontedQuestion]
+[embeddedQuestion->hasWords->^??.questionComplement ??.nounPhrase.subjectRole ??.copula]
+[askedQuestionRole->is-a->templateRole]
+[knowQuestionTemplate->is-a->template]
+[knowQuestionTemplate->hasWords->^??.frontingAuxiliary w:you w:knows ??.questionClause.askedQuestionRole]
+[knowQuestionTemplate->means->??.questionClause.askedQuestionRole]
+[knowQuestionTemplate->hasProperty->readsOnly]
+[tellQuestionTemplate->wordOrderOf->knowQuestionTemplate]
+[tellQuestionTemplate->hasWords->^??.questionPreface ??.questionClause.askedQuestionRole]
+[whetherQuestion->is-a->template]
+[whetherQuestion->hasWords->^w:whether ??.clause.askedQuestionRole]
+[whetherQuestion->means->??.clause.askedQuestionRole]
+[whetherQuestion->hasProperty->asksQuestion]
+[whetherQuestion->hasProperty->readsOnly]
+[whetherQuestion->is-a->questionClause]
+[taggedRole->is-a->templateRole]
+[questionTagRole->is-a->templateRole]
+[tagQuestionTemplate->is-a->template]
+[tagQuestionTemplate->hasWords->^??.clause.taggedRole w:comma ??.auxiliary.questionTagRole ??.pronoun]
+[tagQuestionTemplate->means->??.clause.taggedRole]
+[tagQuestionTemplate->hasProperty->asksQuestion]
+[tagQuestionTemplate->hasProperty->readsOnly]
+# Exclamatives: "What a big dog Fido is!" (Fido is a big dog), "How big Fido is!" (Fido is big): the complement first.
+[exclamationTemplate->is-a->template]
+[exclamationTemplate->hasWords->^??.exclamationWord ??.copulaComplement ??.nounPhrase.subjectRole ??.copula]
+[exclamationTemplate->means->??.copulaComplement]
+[exclamationTemplate->is-a->clause]
+[exclamationTemplate->hasProperty->readsOnly]
+# Adverbial clauses as statements: "Fido is hungry because Fido didn't eat" ([A->because.!->B]), "Fido barked when the
+# cat came" ([A->atTime.!->B]), "Fido barked before / after the cat came" ([A->before.!->B], [A->after.!->B]). Both
+# clauses are stated (nested writes), as a compound's are.
+[reasonClauseRole->is-a->templateRole]
+[becauseTemplate->is-a->template]
+[becauseTemplate->hasWords->^??.clause.firstClauseRole w:because ??.clause.reasonClauseRole]
+[becauseTemplate->means->[??.clause.firstClauseRole->because.!->??.clause.reasonClauseRole]]
+[becauseTemplate->is-a->clause]
+[becauseTemplate->hasProperty->readsOnly]
+[becauseFirstTemplate->wordOrderOf->becauseTemplate]
+[becauseFirstTemplate->hasWords->^w:because ??.clause.reasonClauseRole w:comma ??.clause.firstClauseRole]
+[eventTimeRole->is-a->templateRole]
+[whenClauseTemplate->is-a->template]
+[whenClauseTemplate->hasWords->^??.clause.firstClauseRole w:when ??.clause.eventTimeRole]
+[whenClauseTemplate->means->[??.clause.firstClauseRole->atTime.!->??.clause.eventTimeRole]]
+[whenClauseTemplate->is-a->clause]
+[whenClauseTemplate->hasProperty->readsOnly]
+[whenFirstTemplate->wordOrderOf->whenClauseTemplate]
+[whenFirstTemplate->hasWords->^w:when ??.clause.eventTimeRole w:comma ??.clause.firstClauseRole]
+[beforeClauseTemplate->is-a->template]
+[beforeClauseTemplate->hasWords->^??.clause.firstClauseRole w:before ??.clause.eventTimeRole]
+[beforeClauseTemplate->means->[??.clause.firstClauseRole->before.!->??.clause.eventTimeRole]]
+[beforeClauseTemplate->is-a->clause]
+[beforeClauseTemplate->hasProperty->readsOnly]
+[afterClauseTemplate->is-a->template]
+[afterClauseTemplate->hasWords->^??.clause.firstClauseRole w:after ??.clause.eventTimeRole]
+[afterClauseTemplate->means->[??.clause.firstClauseRole->after.!->??.clause.eventTimeRole]]
+[afterClauseTemplate->is-a->clause]
+[afterClauseTemplate->hasProperty->readsOnly]
+# Verbs taking an event. "Fido seems to be hungry": the predicate, as it seems (seems lends itself: is.seems.!).
+# "I made Fido sit": what is made is stated, its subject the object (causedRole takesSubjectFrom controllerRole).
+# "I persuaded Rover to sit": what Rover is persuaded to do is not stated (unasserted). "Fido promised Rover to behave":
+# the promise is Fido's to keep (the infinitive's subject stays open for the clause's subject, as in "wanted to play").
+[raisingPredicate->is-a->predicate]
+[raisingPredicate->hasWords->^??.raisingVerb w:to ??.predicate]
+[raisingPredicate->means->??.predicate]
+[raisingPredicate->hasProperty->readsOnly]
+[controllerRole->is-a->templateRole]
+[causedRole->is-a->templateRole]
+[causedRole->takesSubjectFrom->controllerRole]
+[causativePredicate->is-a->eventPredicate]
+[causativePredicate->hasWords->^??.causativeVerb ??.nounPhrase.controllerRole ??.eventPredicate.causedRole]
+[causativePredicate->means->[subjectRole->??.causativeVerb->??.eventPredicate.causedRole]]
+[causativePredicate->hasProperty->readsOnly]
+[controlledRole->is-a->templateRole]
+[controlledRole->takesSubjectFrom->controllerRole]
+[controlledRole->hasProperty->unasserted]
+[objectControlPredicate->is-a->eventPredicate]
+[objectControlPredicate->hasWords->^??.objectControlVerb ??.nounPhrase.controllerRole w:to ??.eventPredicate.controlledRole]
+[objectControlPredicate->means->[subjectRole->??.objectControlVerb->??.eventPredicate.controlledRole]]
+[objectControlPredicate->hasProperty->readsOnly]
+[subjectControlPredicate->is-a->eventPredicate]
+[subjectControlPredicate->hasWords->^??.subjectControlVerb ??.nounPhrase.recipientRole w:to ??.eventPredicate.infinitiveRole]
+[subjectControlPredicate->means->[[subjectRole->??.subjectControlVerb->??.eventPredicate.infinitiveRole]->recipient.!->??.nounPhrase.recipientRole]]
+[subjectControlPredicate->hasProperty->readsOnly]
+# "It is raining", "It snowed": the weather does it. The literal "it" makes this reading more specific than "it" as a
+# pronoun (specific beats general).
+[weatherTemplate->is-a->template]
+[weatherTemplate->hasWords->^w:it ??.weatherVerb]
+[weatherTemplate->means->[weather->??.weatherVerb]]
+[weatherTemplate->is-a->clause]
+[weatherTemplate->hasProperty->readsOnly]
+# Relative clauses: "the dog chasing the cat" / "the dog that chases the cat" (the head is the event's subject: its open
+# subject is filled by the element carrying subjectRole), "the cat Fido chased" / "the cat that Fido chased" (the head is
+# what the gapped predicate leaves open: complementRole). The phrase describes its referent by the event.
+[determinedNounPhrase->is-a->nounPhrase]
+[nounPhrase1->is-a->determinedNounPhrase]
+[nounPhrase2->is-a->determinedNounPhrase]
+[possessivePhrase->is-a->determinedNounPhrase]
+# With no relative pronoun only a participle makes one ("the dog chasing the cat"): "Rover said Fido is green" is not
+# about a Rover who said Fido.
+[subjectRelativePhrase->is-a->nounPhrase]
+[subjectRelativePhrase->hasWords->^??.determinedNounPhrase.subjectRole ??.relativePronoun ??.eventPredicate]
+[subjectRelativePhrase->means->??.determinedNounPhrase.subjectRole]
+[subjectRelativePhrase->means->??.eventPredicate]
+[subjectRelativePhrase->hasProperty->describesReferent]
+[subjectRelativePhrase->hasProperty->readsOnly]
+[participlePhrase->is-a->nounPhrase]
+[participlePhrase->hasWords->^??.determinedNounPhrase.subjectRole ??.actionVerb.presentParticiple ??.nounPhrase.complementRole]
+[participlePhrase->means->??.determinedNounPhrase.subjectRole]
+[participlePhrase->means->[??.determinedNounPhrase.subjectRole->??.actionVerb.presentParticiple->??.nounPhrase.complementRole]]
+[participlePhrase->hasProperty->describesReferent]
+[participlePhrase->hasProperty->readsOnly]
+# With no relative pronoun the head has a determiner ("the cat Fido chased"; not "Fido the cat chased").
+[objectRelativePhrase->is-a->nounPhrase]
+[objectRelativePhrase->hasWords->^??.determinedNounPhrase.complementRole ??.relativePronoun ??.nounPhrase.subjectRole ??.gappedPredicate]
+[objectRelativePhrase->means->??.determinedNounPhrase.complementRole]
+[objectRelativePhrase->means->??.gappedPredicate]
+[objectRelativePhrase->hasProperty->describesReferent]
+[objectRelativePhrase->hasProperty->readsOnly]
+[bareObjectRelativePhrase->is-a->nounPhrase]
+[bareObjectRelativePhrase->hasWords->^??.determinedNounPhrase.complementRole ??.nounPhrase.subjectRole ??.gappedPredicate]
+[bareObjectRelativePhrase->means->??.determinedNounPhrase.complementRole]
+[bareObjectRelativePhrase->means->??.gappedPredicate]
+[bareObjectRelativePhrase->hasProperty->describesReferent]
+[bareObjectRelativePhrase->hasProperty->readsOnly]
+# An appositive: "Fido, my brown dog, is hungry" says what Fido is (a kind: Fido is a brown dog) and the predicate.
+[appositiveRole->is-a->templateRole]
+[appositiveRole->hasProperty->describesAsKind]
+[appositiveClauseTemplate->is-a->template]
+[appositiveClauseTemplate->hasWords->^??.nounPhrase.subjectRole w:comma ??.nounPhrase.appositiveRole w:comma ??.predicate]
+[appositiveClauseTemplate->means->??.predicate]
+[appositiveClauseTemplate->means->[??.nounPhrase.subjectRole->is-a.!->??.nounPhrase.appositiveRole]]
+[appositiveClauseTemplate->is-a->clause]
+[appositiveClauseTemplate->hasProperty->readsOnly]
+# "Having eaten, Fido went to sleep": the clause happened after the event, whose subject is the clause's (both fill
+# subjectRole); both are stated.
+[priorEventRole->is-a->templateRole]
+[priorEventTemplate->is-a->template]
+[priorEventTemplate->hasWords->^w:having ??.eventPredicate.priorEventRole w:comma ??.nounPhrase.subjectRole ??.predicate]
+[priorEventTemplate->means->[??.predicate->AFTER.!->??.eventPredicate.priorEventRole]]
+[priorEventTemplate->is-a->clause]
+[priorEventTemplate->hasProperty->readsOnly]
 
 [classificationTemplate->is-a->clause]
 [compoundTemplate->is-a->clause]

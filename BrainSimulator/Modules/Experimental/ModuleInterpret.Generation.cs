@@ -230,6 +230,10 @@ public sealed partial class ModuleInterpret
         return null;
     }
 
+    // A phrase generation may say with: in the language being said, not kept for reading only (readsOnly), not a question.
+    private bool SaysAsPhrase(Thought phrase) =>
+        InLanguage(phrase) && !phrase.HasProperty("readsOnly") && !phrase.HasProperty(asksQuestion);
+
     // A sentence template generation may say with: not a question, in the language being said.
     // A template kept for reading only (readsOnly: a story's discourse frame, an existential) is never said.
     private bool Says(Thought template) =>
@@ -416,7 +420,7 @@ public sealed partial class ModuleInterpret
             {
                 if (offered) break;
                 foreach (Thought? articleChoice in articleChoices)
-                    foreach (Thought phrase in wordClass.Children.Where(InLanguage))
+                    foreach (Thought phrase in wordClass.Children.Where(SaysAsPhrase))
                     {
                         if (phrase.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement pattern || ContainsItsClass(pattern, wordClass) || ModifiesRelationship(pattern)) continue;
                         Thought? slot = phrase.LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To;
@@ -444,6 +448,8 @@ public sealed partial class ModuleInterpret
     // the sentence around it is being said with (a lent tense, a modifier) is not lent to it.
     private List<Thought>? WordsSaying(Link fact)
     {
+        // A statement is never said by saying itself (a template meaning only its clause would recurse forever).
+        if (!statementsBeingSaid.Add(fact)) return null;
         var saved = (lentMeaning, lentInflection, wordPhraseFactType, lentModifier);
         (lentMeaning, lentInflection, wordPhraseFactType, lentModifier) = (null, null, null, null);
         try
@@ -452,8 +458,14 @@ public sealed partial class ModuleInterpret
             return (Generate(fact) ?? GenerateWithLentInflection(fact) ?? GenerateWithLentMeaning(fact) ?? GenerateWithWordPhrases(fact)) is null
                 ? null : lastSaidWords;
         }
-        finally { (lentMeaning, lentInflection, wordPhraseFactType, lentModifier) = saved; }
+        finally
+        {
+            (lentMeaning, lentInflection, wordPhraseFactType, lentModifier) = saved;
+            statementsBeingSaid.Remove(fact);
+        }
     }
+
+    private readonly HashSet<Link> statementsBeingSaid = new(ReferenceEqualityComparer.Instance);
 
     // A phrase's word sequences with only base words first, then those with an inflected form, each in the
     // order offered: what the question didn't ask for is said in the unmarked form ("un jardin", not "des
@@ -521,7 +533,7 @@ public sealed partial class ModuleInterpret
             foreach (bool allowChoices in new[] { false, true })
             {
                 if (offered) break;
-                foreach (Thought phrase in wordClass.Children.Where(InLanguage))
+                foreach (Thought phrase in wordClass.Children.Where(SaysAsPhrase))
                     if (phrase.GetTargetOfFirstLinkOfType(hasWords) is SeqElement pattern && !ContainsItsClass(pattern, wordClass) && !ModifiesRelationship(pattern))
                         foreach (List<Thought> words in ExpressTemplate(pattern, phrase, _ => null, allowChoices))
                         {
