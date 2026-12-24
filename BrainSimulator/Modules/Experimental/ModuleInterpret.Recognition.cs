@@ -472,6 +472,9 @@ public sealed partial class ModuleInterpret
                 // so it is not read as is-a at all ("The land was big" is then an attribute).
                 if (resolved is Link timeless && lent.Any(addition => addition.HasProperty("isHistorical")) && IsTimeless(timeless.LinkType))
                     continue;
+                // Nor a relationship to what its type can't reach (excludesTarget: a place receives nothing, so "came to the
+                // yard" is where it came, not to whom).
+                if (resolved is Link reaching && ReachesExcluded(reaching)) continue;
                 // A frame asking where an event was (lendsToEvent) lends to the event: "Where did Fido chase the cat?".
                 if (resolved is Link placed && lent.Count > 0 && template.HasProperty("lendsToEvent") && placed.From is Link happened &&
                     Modified(happened.LinkType, lent) is Thought eventType)
@@ -594,7 +597,8 @@ public sealed partial class ModuleInterpret
 
     private int Fit(Link? relationship, Thought expectsTarget)
     {
-        if (relationship is null || IsReferentDescriptor(relationship)) return 0;
+        if (relationship is null) return 0;
+        if (IsReferentDescriptor(relationship)) return AttachmentFit(relationship);
         int fit = Fit(relationship.From as Link, expectsTarget) + Fit(relationship.To as Link, expectsTarget);
         if (Expected(relationship.LinkType, "expectsSource") is Thought source && relationship.From is Thought from and not Link)
             fit += IsOfClass(from, source) ? 1 : -1;
@@ -605,11 +609,48 @@ public sealed partial class ModuleInterpret
     }
 
     /// <summary>
+    /// A described thing whose description is a prepositional phrase ("the cat with the collar", "the cat in the kitchen")
+    /// rivals a reading in which the phrase is said of the event ("chased the cat with the stick"): +1 for each such
+    /// description the store knows things of its class to have (cats have collars), -1 for each it doesn't, so the event
+    /// reading is taken unless what is known says otherwise. Other descriptions ("the black cat") count 0.
+    /// </summary>
+    private int AttachmentFit(Link descriptor)
+    {
+        Thought? prepositional = theUKS.Labeled("prepositionRelationship"), located = theUKS.Labeled("located");
+        Thought? head = descriptor.From;
+        while (IsReferentDescriptor(head)) head = ((Link)head!).From;
+        int fit = 0;
+        for (Thought? layer = descriptor; IsReferentDescriptor(layer); layer = ((Link)layer!).From)
+        {
+            if (((Link)layer!).To is not Link { LinkType: Thought type } description || head is null) continue;
+            Thought core = CoreType(type);
+            bool phrase = prepositional is not null && core.HasAncestor(prepositional) || located is not null && core.HasAncestor(located) ||
+                theUKS.Labeled("with") is Thought with && ReferenceEquals(with.GetTargetOfFirstLinkOfType("describesAs"), core);
+            if (!phrase) continue;
+            Thought? target = description.To;
+            while (IsReferentDescriptor(target)) target = ((Link)target!).From;
+            fit += KnownFit(head, [new Link(head, core, target)], head) == 2 ? 1 : -1;
+        }
+        return fit;
+    }
+
+    /// <summary>
     /// Whether some relationship of a reading, at any depth, has a source or target its type doesn't expect
     /// ("Fido was to a dog": located at a dog, not a location). Unlike Fit, a part that fits doesn't make up
     /// for one that doesn't, and a described referent counts as its class ("to her mom's favorite").
     /// </summary>
     private bool ContradictsExpectations(Thought reading) => MeaningsOf(reading).OfType<Link>().Any(Contradicts);
+
+    // A relationship, or one nested in it, to a thing of a class its type excludes (excludesTarget).
+    private bool ReachesExcluded(Link relationship)
+    {
+        if (IsReferentDescriptor(relationship)) return false;
+        if (relationship.From is Link from && ReachesExcluded(from)) return true;
+        Thought? target = relationship.To;
+        while (target is Link descriptor && IsReferentDescriptor(descriptor)) target = descriptor.From;
+        if (target is Link nested) return ReachesExcluded(nested);
+        return target is not null && Expected(relationship.LinkType, "excludesTarget") is Thought excluded && IsOfClass(target, excluded);
+    }
 
     private bool Contradicts(Link relationship)
     {

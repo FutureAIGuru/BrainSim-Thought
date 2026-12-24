@@ -279,9 +279,14 @@ public partial class UKS
         else
         {
             result = new Link(source, linkType, target) { Weight = stored.Weight * reached.Weight };
+            // A rule found on a class ([[dog→is.?→green]→IF→[dog→located.?→outside]]) holds of a member with the member
+            // in the class's place in its conditions: asked of fido, [fido→located→outside].
+            bool inherited = stored.From is Thought ruleSource && !ReferenceEquals(ruleSource, source) && stored.From is not Link;
             foreach (Link condition in stored.LinksTo.Where(condition => condition.LinkType != IsAType))
                 if (condition.LinkType is not null)
-                    result.LinksToWriteable.Add(new Link(this) { From = result, LinkType = condition.LinkType, To = condition.To });
+                    result.LinksToWriteable.Add(new Link(this) { From = result, LinkType = condition.LinkType,
+                        To = inherited && IsConditionalLinkType(condition.LinkType) && condition.To is Link clause
+                            ? MemberCondition(clause, stored.From!, source) : condition.To });
         }
         if (result?.LinkType is null) return;
 
@@ -412,6 +417,20 @@ public partial class UKS
         List<Link> copied = result.LinksTo.Where(link => IsConditionalLinkType(link.LinkType)).ToList();
         return conditions.Count == copied.Count && copied.All(copy => conditions.Any(condition =>
             ReferenceEquals(condition.LinkType, copy.LinkType) && ReferenceEquals(condition.To, copy.To)));
+    }
+
+    // A class rule's condition with a member in the class's place, made once per condition and member (so the guard against
+    // re-entering a condition, which compares by identity, still holds).
+    private readonly ConditionalWeakTable<Link, Dictionary<Thought, Link>> memberConditions = new();
+
+    private Link MemberCondition(Link condition, Thought ruleSource, Thought member)
+    {
+        Dictionary<Thought, Link> byMember = memberConditions.GetOrCreateValue(condition);
+        if (byMember.TryGetValue(member, out Link? made)) return made;
+        Thought? Placed(Thought? part) => ReferenceEquals(part, ruleSource) ? member : part is Link nested ? MemberCondition(nested, ruleSource, member) : part;
+        made = new Link(this) { From = Placed(condition.From), LinkType = condition.LinkType, To = Placed(condition.To) };
+        byMember[member] = made;
+        return made;
     }
 
     // True if every IF condition of a rule holds (and it has one).

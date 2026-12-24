@@ -43,3 +43,5 @@ notKnownWhetherState|je ne sais pas si {clausePart}
 refutedState|Non, {clausePart}.
 andState|{firstPart} et {restPart}
 orState|{firstPart} ou {restPart}
+senseTakenState|(J'ai compris {namePart} comme le {kindPart}.)
+reportState|{reporterPart} {verbPart} que {clausePart}.

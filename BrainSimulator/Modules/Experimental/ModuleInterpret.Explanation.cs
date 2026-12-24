@@ -85,10 +85,29 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private string Answered(Link result, Thought question)
     {
+        if (SaidReport(result) is string report) return report;
         string answer = GenerateSentence(result, question) ?? result.ToString();
         return assumption is not null && Asserted(assumption) is Link assumed
             ? Reply("ruleState", ("resultPart", answer.TrimEnd('.')), ("conditionPart", Clause(assumed))) + "."
             : WithReason(answer, result);
+    }
+
+    /// <summary>
+    /// A report said back ("Rover said that Fido is brown."): [[fido→is.?→brown]→statedBy→rover], said with the verb that
+    /// reports so (reportsAs) in the past, and what was reported as a clause. Null if the result is no report.
+    /// </summary>
+    private string? SaidReport(Link result)
+    {
+        if (result.From is not Link reported || result.To is null || result.LinkType is null || theUKS.Labeled("reportsAs") is not Thought reportsAs)
+            return null;
+        Thought type = CoreType(result.LinkType);
+        Thought? verb = null;
+        foreach (Link reporting in type.LinksFrom)
+            if (ReferenceEquals(reporting.LinkType, reportsAs) && reporting.From is Thought word && InLanguage(word)) { verb = word; break; }
+        if (verb is null || theUKS.Labeled("pastTense") is not Thought past || FormsOf(verb, past).FirstOrDefault() is not Thought said) return null;
+        string reporter = NameWordOf(result.To) is Thought name ? Spelling(name) : result.To.Label;
+        if (reporter.Length > 0) reporter = char.ToUpperInvariant(reporter[0]) + reporter[1..];
+        return Reply("reportState", ("reporterPart", reporter), ("verbPart", Spelling(said)), ("clausePart", Clause(Asserted(reported) ?? reported)));
     }
 
     /// <summary>
@@ -104,7 +123,21 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private string ReasonFor(Link result, Thought question) =>
         HeldRule(result) is RuleEvidence rule ? Reply("reasonState", ("conditionPart", Conditions(rule))) :
+        ToldReason(result) is Link reason ? Reply("reasonState", ("conditionPart", Clause(reason))) :
             Reply("noReasonState", ("resultPart", (GenerateSentence(result, question) ?? result.ToString()).TrimEnd('.')));
+
+    /// <summary>
+    /// A reason told for the stored fact an answer is ("Fido is green because Fido is outside": the core's BECAUSE link
+    /// from the fact), if one was told.
+    /// </summary>
+    private Link? ToldReason(Link result)
+    {
+        if (theUKS.GetLink(result.From, result.LinkType, result.To) is not Link stored || theUKS.Labeled("BECAUSE") is not Thought because)
+            return null;
+        foreach (Link reason in stored.LinksTo)
+            if (ReferenceEquals(reason.LinkType, because) && reason.To is Link told) return told;
+        return null;
+    }
 
     // A rule supporting an answer: its result is the answer's, and all its conditions held.
     private RuleEvidence? HeldRule(Link result) =>

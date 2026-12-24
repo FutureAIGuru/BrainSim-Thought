@@ -30,9 +30,9 @@ public class ModuleInterpretStoryTests
     [InlineData("There was a little girl.", "[girl0→is-a→girl]|[girl0→is→little]")]
     [InlineData("Once upon a time, there was a big dog.", "[dog0→is-a→dog]|[dog0→is→big]")]
     [InlineData("There was a cat in the doghouse.", "[cat0→was.located→doghouse]")]
-    [InlineData("One day, Fido chased the cat.", "[fido→was.chases→cat]")]
+    [InlineData("One day, Fido chased the cat.", "[fido→was.chases→cat0]")]
     [InlineData("One day a dog barked.", "[dog→was.barks]")]
-    [InlineData("A boy named Tim chased the cat.", "[tim→was.chases→cat]")]
+    [InlineData("A boy named Tim chased the cat.", "[tim→was.chases→cat0]")]
     [InlineData("Of course, Fido is outside.", "[fido→located→outside]")]
     [InlineData("All of a sudden, Fido barked.", "[fido→was.barks]")]
     public void AStoryOpeningIntroducesWhatFollows(string sentence, string expected)
@@ -65,7 +65,7 @@ public class ModuleInterpretStoryTests
     [InlineData("The ball is on top of the box.", "[ball→located.on→box]")]
     [InlineData("Fido is next to the cat.", "[fido→located.near→cat]")]
     [InlineData("Fido kicked the bucket.", "[fido→was.dies]")]
-    [InlineData("Fido kicks the ball.", "[fido→kicks→ball]")]
+    [InlineData("Fido kicks the ball.", "[fido→kicks→ball0]")]
     public void AnIdiomIsReadAsOneUnit(string sentence, string expected)
     {
         var (_, module) = FreshInterpreter();
@@ -103,13 +103,13 @@ public class ModuleInterpretStoryTests
             var (store, module) = FreshInterpreter();
             string executed = Executed(module.NewInput("Fido wanted the ball.", rememberUnknownWords: true));
             output.WriteLine(executed);
-            Assert.Contains("[fido→was.wants→ball]", executed);
-            Assert.Contains("[fido→wants→ball]", Executed(module.NewInput("Fido wants the ball.", rememberUnknownWords: true)));
+            Assert.Contains("[fido→was.wants→ball0]", executed);
+            Assert.Contains("[fido→wants→ball0]", Executed(module.NewInput("Fido wants the ball.", rememberUnknownWords: true)));
             module.NewInput("Did Fido want the ball?", rememberUnknownWords: true);
             Assert.Equal("Fido wanted the ball.", module.Answer);
             module.NewInput("What does Fido want?", rememberUnknownWords: true);
             output.WriteLine(module.Answer);
-            Assert.Equal("Fido wants a ball.", module.Answer);
+            Assert.Equal("Fido wants the ball.", module.Answer);
             Assert.Contains("[fido→was.wants→[fido→plays]]", Executed(module.NewInput("Fido wanted to play.", rememberUnknownWords: true)));
             Assert.Null(store.Labeled("w:wants"));
         }

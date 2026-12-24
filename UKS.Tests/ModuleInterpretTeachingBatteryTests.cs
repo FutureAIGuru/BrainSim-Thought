@@ -54,9 +54,12 @@ public class ModuleInterpretTeachingBatteryTests
         report = module.Input(next, rememberUnknownWords: true);
         output.WriteLine(report);
         string[] parts = fact.Split('|');
-        Assert.True(store.GetLink(store.Labeled(parts[0]), store.Labeled(parts[1]), store.Labeled(parts[2])) is not null,
+        Assert.True(store.GetLink(Thing(store, parts[0]), store.Labeled(parts[1]), Thing(store, parts[2])) is not null,
             $"Expected [{fact}] from \"{next}\": {module.Answer}\n\n{report}");
     }
+
+    // "The dog" doing or done to is one dog (repairs batch: Instances), dog0, where one was made.
+    private static Thought Thing(UKS store, string label) => store.Labeled(label + "0") ?? store.Labeled(label);
 
     // A new verb in a template's verb place is a verb: understood at once, its relationship its own, and
     // the next sentence uses it (SOFT_FAILURE.md, new verbs).
@@ -72,7 +75,7 @@ public class ModuleInterpretTeachingBatteryTests
         {
             if (expected == nextFact) module.Input(next, rememberUnknownWords: true);
             string[] parts = expected.Split('|');
-            Assert.True(store.GetLink(store.Labeled(parts[0]), store.Labeled(parts[1]), store.Labeled(parts[2])) is not null, $"Expected [{expected}]: {module.Answer}");
+            Assert.True(store.GetLink(Thing(store, parts[0]), store.Labeled(parts[1]), Thing(store, parts[2])) is not null, $"Expected [{expected}]: {module.Answer}");
         }
     }
 

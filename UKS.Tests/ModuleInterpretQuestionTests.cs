@@ -43,7 +43,7 @@ public class ModuleInterpretQuestionTests
 
     [Theory]
     [InlineData("Fido was in the yard yesterday.", "was.located", "yard", "Where was Fido?", "Fido was in a yard.")]
-    [InlineData("Fido chased the cat yesterday.", "was.chases", "cat", "Did Fido chase the cat?", "Fido chased the cat.")]
+    [InlineData("Fido chased the cat yesterday.", "was.chases", "cat0", "Did Fido chase the cat?", "Fido chased the cat.")]
     public void AStatementCanBePlacedAtATime(string statement, string type, string target, string question, string answer)
     {
         var (store, module) = FreshInterpreter();
@@ -81,7 +81,7 @@ public class ModuleInterpretQuestionTests
         // The UKS's entailments (UKS.Entailment.cs), not the interpreter's: chases.ongoing gives chases.can.
         Assert.Equal("OK.", Say(module, "fido is chasing the cat."));
         Assert.Equal("Fido can chase the cat.", Say(module, "can fido chase the cat?"));
-        Assert.Equal("Fido can chase a cat.", Say(module, "What can Fido do?"));
+        Assert.Equal("Fido can chase the cat.", Say(module, "What can Fido do?"));
         Assert.Equal("Fido can chase the cat.", Say(module, "Who can chase the cat?"));
         Assert.Equal("I don't know.", Say(module, "Should Fido chase the cat?"));
         Assert.Equal("OK.", Say(module, "Fido ate dinner."));
@@ -98,7 +98,7 @@ public class ModuleInterpretQuestionTests
     [InlineData("Fido went outside.", "Who went outside?", "Fido went outside.")]
     [InlineData("Fido chases cats.", "What does Fido chase?", "Fido chases a cat.")]
     [InlineData("Rover is chasing the cat.", "Who is chasing the cat?", "Rover is chasing the cat.")]
-    [InlineData("Rover is chasing the cat.", "What is Rover chasing?", "Rover is chasing a cat.")]
+    [InlineData("Rover is chasing the cat.", "What is Rover chasing?", "Rover is chasing the cat.")]
     public void WhoOrWhatAsksForTheSubjectOrObject(string fact, string question, string answer)
     {
         var (_, module) = FreshInterpreter();

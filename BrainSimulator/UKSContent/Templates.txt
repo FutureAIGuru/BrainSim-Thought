@@ -676,3 +676,91 @@
 [frontedQuestion->is-a->questionClause]
 # A comma is read as a word; a text file can't spell it, so its spelling is made here.
 
+# Repairs batch (2026-12-23): "Pursue means chase", "Doggy means dog", "Glad means happy": the first word takes the
+# second's meaning (Synonyms.cs). sameMeaningAs expects words, so the words themselves are bound.
+[synonymVerbTemplate->is-a->template]
+[synonymVerbTemplate->hasWords->^??.verb.namedFormRole ??.definingWord ??.verb.ofFormRole]
+[synonymVerbTemplate->means->[??.verb.namedFormRole->sameMeaningAs.!->??.verb.ofFormRole]]
+[synonymVerbTemplate->hasProperty->readsOnly]
+[synonymNounTemplate->is-a->template]
+[synonymNounTemplate->hasWords->^??.noun.namedFormRole ??.definingWord ??.noun.ofFormRole]
+[synonymNounTemplate->means->[??.noun.namedFormRole->sameMeaningAs.!->??.noun.ofFormRole]]
+[synonymNounTemplate->hasProperty->readsOnly]
+[synonymAdjectiveTemplate->is-a->template]
+[synonymAdjectiveTemplate->hasWords->^??.adjective.namedFormRole ??.definingWord ??.adjective.ofFormRole]
+[synonymAdjectiveTemplate->means->[??.adjective.namedFormRole->sameMeaningAs.!->??.adjective.ofFormRole]]
+[synonymAdjectiveTemplate->hasProperty->readsOnly]
+# "A beagle is a kind of dog."
+[kindOfTemplate->is-a->template]
+[kindOfTemplate->is-a->clause]
+[kindOfTemplate->hasWords->^??.nounPhrase.subjectRole ??.copula ??.article w:kind w:of ??.noun.complementRole]
+[kindOfTemplate->means->[??.nounPhrase.subjectRole->is-a.!->??.noun.complementRole]]
+[kindOfTemplate->hasProperty->readsOnly]
+# "Fido chased the cat and ate dinner", "Fido barked and ran" (repairs batch): two predicates of one subject, each a
+# relationship with the subject open; the clause fills it into both.
+[conjoinedPredicate->is-a->predicate]
+[conjoinedPredicate->hasWords->^??.predicate.headRole w:and ??.predicate.secondConjunctRole]
+[conjoinedPredicate->means->??.predicate.headRole]
+[conjoinedPredicate->means->??.predicate.secondConjunctRole]
+[conjoinedPredicate->hasProperty->readsOnly]
+# Extraposition (repairs batch): "It is true that Fido is green" states the clause; "It is likely that Fido is green"
+# holds it possible, with its likelihood: [[fido->is.?->green]->hasLikelihood.!->likely].
+[assertedRole->is-a->templateRole]
+[likelihoodRole->is-a->templateRole]
+[assertedExtraposition->is-a->template]
+[assertedExtraposition->hasWords->^w:it ??.copula ??.assertingAdjective w:that ??.clause.assertedRole]
+[assertedExtraposition->means->??.clause.assertedRole]
+[assertedExtraposition->is-a->clause]
+[assertedExtraposition->hasProperty->readsOnly]
+[likelihoodExtraposition->is-a->template]
+[likelihoodExtraposition->hasWords->^w:it ??.copula ??.likelihoodAdjective.likelihoodRole w:that ??.clause.reportedRole]
+[likelihoodExtraposition->means->[??.clause.reportedRole->hasLikelihood.!->??.likelihoodAdjective.likelihoodRole]]
+[likelihoodExtraposition->is-a->clause]
+[likelihoodExtraposition->hasProperty->readsOnly]
+# A noun complement clause (repairs batch): "Rover knows the fact that Fido is green" reports as "Rover knows that Fido
+# is green" does.
+[nounComplementReport->wordOrderOf->reportTemplate]
+[nounComplementReport->hasWords->^??.nounPhrase.subjectRole ??.reportingVerb ??.article ??.complementNoun w:that ??.clause.reportedRole]
+# "It bothered Abrams that Browne barked": the clause does it ([[browne->was.barks]->was.bothers->abrams]).
+[extraposedSubjectTemplate->is-a->template]
+[extraposedSubjectTemplate->hasWords->^w:it ??.actionVerb ??.nounPhrase.complementRole w:that ??.clause.assertedRole]
+[extraposedSubjectTemplate->means->[??.clause.assertedRole->??.actionVerb->??.nounPhrase.complementRole]]
+[extraposedSubjectTemplate->is-a->clause]
+[extraposedSubjectTemplate->hasProperty->readsOnly]
+# Saying a negated modal (repairs batch): "Fido can not read" for reads.can.NOT, both modifiers lent (Generation).
+# Reading has its own ways (negatedAuxiliary + auxiliaryVerb), so it is said only.
+[negatedModalPredicate->is-a->predicate]
+[negatedModalPredicate->hasWords->^??.modalAuxiliary ??.negationWord ??.eventPredicate]
+[negatedModalPredicate->means->??.eventPredicate]
+[negatedModalPredicate->hasProperty->saysOnly]
+# Questions about a report (repairs batch): "Did Rover say Fido is brown?", "Who said Fido is brown?".
+[reportQuestion->is-a->template]
+[reportQuestion->hasWords->^??.frontingAuxiliary ??.nounPhrase.subjectRole ??.reportingVerb ??.clause.reportedRole]
+[reportQuestion->means->[??.clause.reportedRole->??.reportingVerb->??.nounPhrase.subjectRole]]
+[reportQuestion->hasProperty->asksQuestion]
+[reportQuestion->hasProperty->readsOnly]
+[reportQuestion->is-a->questionClause]
+[reportThatQuestion->wordOrderOf->reportQuestion]
+[reportThatQuestion->hasWords->^??.frontingAuxiliary ??.nounPhrase.subjectRole ??.reportingVerb w:that ??.clause.reportedRole]
+[reporterQuestion->is-a->template]
+[reporterQuestion->hasWords->^??.thingQuestionWord.subjectRole ??.reportingVerb ??.clause.reportedRole]
+[reporterQuestion->means->[??.clause.reportedRole->??.reportingVerb->??.thingQuestionWord.subjectRole]]
+[reporterQuestion->hasProperty->asksQuestion]
+[reporterQuestion->hasProperty->readsOnly]
+[reporterQuestion->is-a->questionClause]
+# Phrasal verbs (repairs batch): "ate up the dinner", "ran away" (the verb and its particle stand for the verb, the
+# particle lending its meaning), "chased the cat away" (the particle after the object).
+[particleVerb->is-a->wordPhrase]
+[particleVerb->hasWords->^??.actionVerb.headRole ??.particle]
+[particleVerb->means->??.actionVerb.headRole]
+[particleVerb->hasProperty->readsOnly]
+[separatedParticlePredicate->is-a->eventPredicate]
+[separatedParticlePredicate->hasWords->^??.actionVerb ??.nounPhrase.complementRole ??.particle]
+[separatedParticlePredicate->means->[subjectRole->??.actionVerb->??.nounPhrase.complementRole]]
+[separatedParticlePredicate->hasProperty->readsOnly]
+# Manner (repairs batch): "Fido ran happily" ([[fido->was.runs]->manner.!->happy]): an event and how it was done.
+[mannerRole->is-a->templateRole]
+[mannerPredicate->is-a->eventPredicate]
+[mannerPredicate->hasWords->^??.eventPredicate.eventRole ??.mannerAdverb.mannerRole]
+[mannerPredicate->means->[??.eventPredicate.eventRole->manner.!->??.mannerAdverb.mannerRole]]
+[mannerPredicate->hasProperty->readsOnly]

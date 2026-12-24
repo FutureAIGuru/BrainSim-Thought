@@ -108,6 +108,7 @@ public sealed partial class ModuleInterpret
     // (ModifiersFit); lentModifier, if set, is a modifier the sentence must say.
     private Thought? wordPhraseFactType;
     private Thought? lentModifier;
+    private List<Thought>? lentModifiers;
 
     /// <summary>
     /// Reading in reverse what composing phrases do (Recognition: FitsClass, Lent): a wordPhrase stands
@@ -137,7 +138,18 @@ public sealed partial class ModuleInterpret
                 }
                 finally { lentModifier = null; }
             }
-            return null;
+            // Several modifiers lent at once ("can not": chases.can.NOT is chases, said with both).
+            var lent = new List<Thought>();
+            var rest = new List<string>();
+            foreach (string part in parts)
+            {
+                if (theUKS.Labeled(part) is Thought modifier && modifier.LinksFrom.Any(link => link.LinkType?.Label == "modifiesRelationship")) lent.Add(modifier);
+                else rest.Add(part);
+            }
+            if (lent.Count < 2 || theUKS.Labeled(string.Join(".", rest)) is not Thought core) return null;
+            lentModifiers = lent;
+            try { return Generate(new Link(fact.From, core, fact.To)); }
+            finally { lentModifiers = null; }
         }
         finally { wordPhraseFactType = null; }
     }
@@ -150,7 +162,8 @@ public sealed partial class ModuleInterpret
         var modifiers = words.SelectMany(word => WordClasses(word)
             .Select(wordClass => wordClass.GetTargetOfFirstLinkOfType("modifiesRelationship")).OfType<Thought>().Take(1)).ToList();
         return modifiers.All(modifier => wordPhraseFactType.HasAncestor(modifier)) &&
-            (lentModifier is null || modifiers.Any(modifier => ReferenceEquals(modifier, lentModifier)));
+            (lentModifier is null || modifiers.Any(modifier => ReferenceEquals(modifier, lentModifier))) &&
+            (lentModifiers is null || lentModifiers.All(lent => modifiers.Any(modifier => ReferenceEquals(modifier, lent))));
     }
 
     /// <summary>
@@ -450,8 +463,8 @@ public sealed partial class ModuleInterpret
     {
         // A statement is never said by saying itself (a template meaning only its clause would recurse forever).
         if (!statementsBeingSaid.Add(fact)) return null;
-        var saved = (lentMeaning, lentInflection, wordPhraseFactType, lentModifier);
-        (lentMeaning, lentInflection, wordPhraseFactType, lentModifier) = (null, null, null, null);
+        var saved = (lentMeaning, lentInflection, wordPhraseFactType, lentModifier, lentModifiers);
+        (lentMeaning, lentInflection, wordPhraseFactType, lentModifier, lentModifiers) = (null, null, null, null, null);
         try
         {
             lastSaidWords = null;
@@ -460,7 +473,7 @@ public sealed partial class ModuleInterpret
         }
         finally
         {
-            (lentMeaning, lentInflection, wordPhraseFactType, lentModifier) = saved;
+            (lentMeaning, lentInflection, wordPhraseFactType, lentModifier, lentModifiers) = saved;
             statementsBeingSaid.Remove(fact);
         }
     }
@@ -576,6 +589,15 @@ public sealed partial class ModuleInterpret
     /// first noun not followed by a possessive marker, is: "a dog has", "dogs have". A verb with no plural form, or in another form
     /// (a tense), has nothing to agree, unless the form has a number of its own ("was", "were").
     /// </summary>
+    // Whether the word before this one, past a negation ("can not chase"), carries agreement (an auxiliary).
+    private bool AfterAuxiliary(List<Thought> words, int index)
+    {
+        Thought? negation = theUKS.Labeled("negationWord");
+        int before = index - 1;
+        while (before > 0 && negation is not null && words[before].HasAncestor(negation)) before--;
+        return before >= 0 && WordClasses(words[before]).Any(wordClass => wordClass.HasProperty("carriesAgreement"));
+    }
+
     private bool AgreesInNumber(List<Thought> words)
     {
         if (noun is null || plural is null || agreesInNumber is null) return true;
@@ -588,13 +610,13 @@ public sealed partial class ModuleInterpret
         // The verb after an auxiliary is in its plain form or a participle: "can be", "can chase", "is chasing", "has gone",
         // not "can is" or "can are". The plain form is the stored one (be), else the stem (the verb's plural: chase).
         for (int index = 1; index < words.Count; index++)
-            if (WordClasses(words[index - 1]).Any(wordClass => wordClass.HasProperty("carriesAgreement")) &&
+            if (AfterAuxiliary(words, index) &&
                 WordClasses(words[index]).Any(wordClass => wordClass.HasProperty(agreesInNumber)) && OnlyAVerb(words[index]) &&
                 !IsPlainOrParticiple(words[index]))
                 return false;
         // A verb after a word that carriesAgreement (an auxiliary: "can chase") is not the one that agrees.
         foreach (Thought word in words.Where((word, index) => WordClasses(word).Any(wordClass => wordClass.HasProperty(agreesInNumber)) &&
-            (index == 0 || !WordClasses(words[index - 1]).Any(wordClass => wordClass.HasProperty("carriesAgreement")))))
+            (index == 0 || !AfterAuxiliary(words, index))))
         {
             // A tense form with a number of its own (w:were) agrees by it.
             if (word.HasProperty("agreesWithPlural") || word.HasProperty("agreesWithSingular"))

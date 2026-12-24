@@ -43,7 +43,7 @@ Dogs have tails.                      [dog->has->tail]
 Fido has fur.                         [fido->has->fur]
 Fido chases cats.                     [fido->chases->cat]
 Dogs chase animals.                   [dog->chases->animal]
-The dog is chasing the cat.           [dog->chases.ongoing->cat]
+The dog is chasing the cat.           [dog0->chases.ongoing->cat0]
 
 A described noun phrase refers to something; it says nothing about its class. "The black dog"
 is an existing dog that is black, named or not (on a fresh UKS none is, so dog0 is introduced;
@@ -187,13 +187,13 @@ the base word marked with the form's inflection; Word attachments shows it, e.g.
 participle adds "ongoing" to the verb's meaning. The stored relationship can be said again.
 
 Sentence                              Expected stored relationship / regenerated sentence
-Fido chased the cat.                  [fido->was.chases->cat]       Fido chased a cat.
+Fido chased the cat.                  [fido->was.chases->cat0]      Fido chased the cat.
 Dogs chased cats.                     [dog->was.chases->cat]        A dog chased a cat.
 Fido ate dinner.                      [fido->was.eats->dinner]      Fido ate dinner.
 Fido eats dinner.                     [fido->eats->dinner]           Fido eats dinner.
 Dogs eat dinner.                      [dog->eats->dinner]            A dog eats dinner.
 The dogs are chasing the cats.        [dog->chases.ongoing->cat]     A dog is chasing a cat.
-The dog is eating dinner.             [dog->eats.ongoing->dinner]    A dog is eating dinner.
+The dog is eating dinner.             [dog0->eats.ongoing->dinner]   The dog is eating dinner.
 The dog is chases the cat.            Not understood: "is ___" requires the present participle.
 
 The verb phrase "is chasing" is ??.auxiliary ??.actionVerb.presentParticiple: the element
@@ -215,7 +215,7 @@ Fido is chasing the cat.
 
 Question                              Expected Answer
 What do dogs do?                      Dogs chase a cat. / Dogs eat dinner.
-What does Fido do?                    Fido chases a cat. / Fido eats dinner. / Fido is chasing a cat.
+What does Fido do?                    Fido chases a cat. / Fido eats dinner. / Fido is chasing the cat.
 Do dogs chase cats?                   Dogs chase cats.
 Does Fido chase cats?                 Fido chases cats.
 Where is Fido?                        Fido is in a yard.
@@ -256,9 +256,9 @@ The cat is under the table.           [cat->located.under->table]
 The ball is near the bed.             [ball->located.near->bed]
 Fido is behind the house.             [fido->located.behind->house]
 Fido plays fetch outside.             [[fido->plays->fetch]->located->outside]
-Fido chased the cat in the yard.      [[fido->was.chases->cat]->located->yard]
+Fido chased the cat in the yard.      [[fido->was.chases->cat0]->located->yard]
 The dog in the kitchen is brown.      [dog0->located->kitchen], [dog0->is->brown]
-The cat in the kitchen chased the ball.  [cat0->located->kitchen], [cat0->was.chases->ball]
+The cat in the kitchen chased the ball.  [cat0->located->kitchen], [cat0->was.chases->ball0]
 
 A location is exclusive and records history (BasicWords), so a new location displaces the
 old one, which is kept as was.located at the head of the thing's events sequence, newest first.

@@ -43,3 +43,5 @@ notKnownWhetherState|I don't know whether {clausePart}
 refutedState|No, {clausePart}.
 andState|{firstPart} and {restPart}
 orState|{firstPart} or {restPart}
+senseTakenState|(I took {namePart} to be the {kindPart}.)
+reportState|{reporterPart} {verbPart} that {clausePart}.

@@ -12,9 +12,13 @@ namespace BrainSimulator.Modules;
 // box (Add): "Is Fido in the yard?" "No, Fido is in a kitchen." "Yes, Fido is in the yard." "Is Spot bigger than
 // Fido?" "I don't know." "Yes, because Spot is bigger than Rover and Rover is bigger than Fido." The reason's
 // facts are stated, and the reason with each thing in it a variable is a rule: [x big.more y][y big.more z] ⇒
-// [x big.more z]. Only a rule shape the UKS already acts on is learned yet, transitive, as
-// [big.more->hasProperty->isTransitive], which queries follow (GetAttributes). The answer itself is stored only
-// if the UKS can't recompute it: what follows from what is known is derived each time it is asked, not saved.
+// [x big.more z]. A rule is learned in a shape the UKS acts on (repairs batch, 2026-12-23, LearnRule): transitive
+// ([big.more->hasProperty->isTransitive], which queries follow), symmetric ([x R y] ⇒ [y R x]: isCommutative, the reverse
+// written with each statement), inverse ([y A x] ⇒ [x B y]: [B inverseOf A], stored one way and asked either way),
+// one relationship implying another ([x A y] ⇒ [x B y]: [A entails B]), and otherwise a rule about the thing asked
+// ([[fido is wet] IF [fido located outside]]). "No, because Fido is brown" to "Is Fido black?" learns that the values
+// exclude each other (their class isExclusive). Each weak and plastic: one example is all there is. The answer itself is
+// stored only if the UKS can't recompute it: what follows from what is known is derived each time it is asked, not saved.
 public sealed partial class ModuleInterpret
 {
     // One relationship of an answer or its reason, by its ordinary type.
@@ -28,7 +32,10 @@ public sealed partial class ModuleInterpret
     // Keeps a yes/no question open for its answer or a correction (Interpret, after "I don't know" or "No").
     private void KeepOpen(string sentence, IEnumerable<Thought> asked)
     {
-        if (asked.OfType<Link>().FirstOrDefault() is not Link query || query.From is not Thought from ||
+        // "Is Fido hungry?" asks is-a and is: the class reading is kept only if it is the one asked.
+        List<Link> queries = asked.OfType<Link>().ToList();
+        Link? attribute = queries.FirstOrDefault(query => query.LinkType is Thought type && Unmooded(type) != isA);
+        if ((attribute ?? queries.FirstOrDefault()) is not Link query || query.From is not Thought from ||
             query.LinkType is not Thought type || from is Link || query.To is Link ||
             from.HasProperty("isWildcard") || query.To?.HasProperty("isWildcard") == true) return;
         pendingQuestion = (sentence, from.Label, (theUKS.GetPlainLinkType(type) ?? type).Label, query.To?.Label);
@@ -112,7 +119,7 @@ public sealed partial class ModuleInterpret
             if (premises.Count > 0)
             {
                 rule = RuleText(premises, conclusion);
-                if (!negative) learned = LearnRule(premises, conclusion);
+                learned = negative ? LearnExclusion(premises, conclusion, asked) : LearnRule(premises, conclusion);
             }
             derived = negative ? Refuted(from, asked, to) : Derives(conclusion);
             if (!derived) stated.AddRange(Execute([Statement(conclusion)]));
@@ -130,18 +137,25 @@ public sealed partial class ModuleInterpret
                      : $"\n\nStored as told: [{from.Label}→{type.Label}→{to?.Label}] doesn't follow from what is known.");
         if (rule.Length > 0)
             report += "\n\nThe reason as a rule (each thing a variable)\n" + rule + "\n\n" + (learned is not null
-                ? $"Learned\n{learned} (weight {learned.Weight:0.00}, plastic): {type.Label} now chains in queries."
+                ? $"Learned\n{learned} (weight {learned.Weight:0.00}, plastic)."
                 : derived ? "Nothing to learn: the question is answered from what is known."
-                : "Not learned: of rule shapes, only transitive ones are learned yet.");
+                : "Not learned: the reason has no shape I can use yet.");
         return report;
     }
 
     // A fact as a statement to execute (TYPE.!).
     private Link Statement(Fact fact) => new(fact.From, theUKS.GetOrAddThought(fact.Type.Label + ".!"), fact.To);
 
-    // Whether a query finds the fact without its being stored: inherited, or along a transitive chain.
-    private bool Derives(Fact fact) => theUKS.GetAttributes(fact.From)
-        .Any(link => (fact.To is null || ReferenceEquals(link.To, fact.To)) && link.LinkType?.HasAncestor(fact.Type) == true);
+    // Whether a query finds the fact without its being stored: inherited, along a transitive chain, by a rule, or stored
+    // the other way round by its inverse.
+    private bool Derives(Fact fact)
+    {
+        if (fact.Type.GetTargetOfFirstLinkOfType("inverseOf") is Thought inverse && fact.To is Thought target)
+            return theUKS.GetAttributes(target).Any(link => ReferenceEquals(link.To, fact.From) && link.LinkType?.HasAncestor(inverse) == true);
+        if (theUKS.ApplyTestOrSetAction(new Link(fact.From, theUKS.GetOrAddThought(fact.Type.Label + ".?")!, fact.To)).Any()) return true;
+        return theUKS.GetAttributes(fact.From)
+            .Any(link => (fact.To is null || ReferenceEquals(link.To, fact.To)) && link.LinkType?.HasAncestor(fact.Type) == true);
+    }
 
     // Whether what is known rules the relationship out, as a question's "No" does (Contradiction): an exclusive
     // fact, or its negation, for this target or with none ("can't read" rules out reading books).
@@ -185,17 +199,129 @@ public sealed partial class ModuleInterpret
     // shape is another, or R is already known to be transitive.
     private Link? LearnRule(List<Fact> premises, Fact conclusion)
     {
-        if (premises.Count != 2 || !premises.All(premise => ReferenceEquals(premise.Type, conclusion.Type)) ||
-            !Chains(premises[0], premises[1], conclusion) && !Chains(premises[1], premises[0], conclusion)) return null;
-        if (theUKS.Labeled("isTransitive") is not Thought isTransitive || conclusion.Type.HasProperty(isTransitive)) return null;
-        Link? learned = conclusion.Type.AddLink("hasProperty", isTransitive);
-        if (learned is null) return null;
-        learned.Weight = 0.5f;
-        learned.IsPlastic = true;
-        return learned;
+        if (premises.Count == 1 && conclusion.To is Thought target)
+        {
+            Fact premise = premises[0];
+            // "Is Rover near Fido?" "Yes, because Fido is near Rover.": symmetric.
+            if (ReferenceEquals(premise.Type, conclusion.Type) && ReferenceEquals(premise.From, target) && ReferenceEquals(premise.To, conclusion.From))
+                return Weakly(conclusion.Type.HasProperty("isCommutative") ? null : conclusion.Type.AddLink("hasProperty", theUKS.GetOrAddThought("isCommutative", "Property")!));
+            // "Is Rover smaller than Spot?" "Yes, because Spot is bigger than Rover.": inverse.
+            if (!ReferenceEquals(premise.Type, conclusion.Type) && ReferenceEquals(premise.From, target) && ReferenceEquals(premise.To, conclusion.From))
+                return Weakly(conclusion.Type.GetTargetOfFirstLinkOfType("inverseOf") is not null ? null
+                    : conclusion.Type.AddLink(theUKS.GetOrAddThought("inverseOf", "LinkType")!, premise.Type));
+            // "Did Fido see the cat?" "Yes, because Fido chased the cat.": one relationship implies the other.
+            if (!ReferenceEquals(premise.Type, conclusion.Type) && ReferenceEquals(premise.From, conclusion.From) && ReferenceEquals(premise.To, target) &&
+                CoreType(premise.Type) is Thought from && CoreType(conclusion.Type) is Thought to && !ReferenceEquals(from, to))
+            {
+                if (from.LinksTo.Any(link => link.LinkType?.Label == "entails" && ReferenceEquals(link.To, to))) return null;
+                Thought entails = theUKS.GetOrAddThought("entails", "LinkType")!;
+                // With its tense or modality too: ?? stands for the same parts on both sides (was.chases: was.sees).
+                if (theUKS.GetOrAddThought("??." + from.Label) is Thought fromPattern && theUKS.GetOrAddThought("??." + to.Label) is Thought toPattern)
+                    Weakly(fromPattern.AddLink(entails, toPattern));
+                return Weakly(from.AddLink(entails, to));
+            }
+        }
+        if (premises.Count == 2 && premises.All(premise => ReferenceEquals(premise.Type, conclusion.Type)) &&
+            (Chains(premises[0], premises[1], conclusion) || Chains(premises[1], premises[0], conclusion)))
+        {
+            if (theUKS.Labeled("isTransitive") is not Thought isTransitive || conclusion.Type.HasProperty(isTransitive)) return null;
+            return Weakly(conclusion.Type.AddLink("hasProperty", isTransitive));
+        }
+        // Any other reason about the thing asked: a rule about it ("Is Fido wet?" "Yes, because Fido is outside.").
+        if (premises.Count > 0 && premises.All(premise => ReferenceEquals(premise.From, conclusion.From)))
+        {
+            // The same rule already learned about another thing of a class this one is in: a rule about the class, which
+            // holds of each member (UKS: a class rule's conditions are its member's).
+            if (KindSharingTheRule(premises, conclusion) is Thought kind)
+            {
+                Fact Of(Fact fact) => new(kind, fact.Type, fact.To);
+                return Weakly(WriteRuleAbout(premises.Select(Of).ToList(), Of(conclusion)));
+            }
+            return Weakly(WriteRuleAbout(premises, conclusion));
+        }
+        return null;
+
+        static Link? Weakly(Link? learned)
+        {
+            if (learned is null) return null;
+            learned.Weight = 0.5f;
+            learned.IsPlastic = true;
+            return learned;
+        }
 
         static bool Chains(Fact first, Fact second, Fact result) =>
             ReferenceEquals(first.From, result.From) && ReferenceEquals(first.To, second.From) && ReferenceEquals(second.To, result.To) &&
             !ReferenceEquals(first.To, result.From) && !ReferenceEquals(first.To, result.To);
+    }
+
+    // "Is Fido black?" "No, because Fido is brown.": the reason has the question's source and type with another target,
+    // so the two targets exclude each other: the class they share becomes isExclusive (weakly). Null otherwise.
+    private Link? LearnExclusion(List<Fact> premises, Fact conclusion, Thought asked)
+    {
+        if (conclusion.To is not Thought target || premises.Count != 1) return null;
+        Fact premise = premises[0];
+        if (!ReferenceEquals(premise.From, conclusion.From) || !ReferenceEquals(premise.Type, asked) || premise.To is not Thought other ||
+            ReferenceEquals(other, target)) return null;
+        Thought? shared = other.Parents.FirstOrDefault(parent => target.Parents.Contains(parent));
+        if (shared is null || shared.HasProperty("isExclusive")) return null;
+        Link? learned = shared.AddLink("hasProperty", theUKS.GetOrAddThought("isExclusive", "Property")!);
+        if (learned is null) return null;
+        learned.Weight = 0.5f;
+        learned.IsPlastic = true;
+        return learned;
+    }
+
+    // Writes [[x conclusion] IF [x premise] AND ...] as a rule (Rules: WriteRules), returning the first IF link.
+    private Link? WriteRuleAbout(List<Fact> premises, Fact conclusion)
+    {
+        Thought conjoined = theUKS.GetOrAddThought("conjoinedWith.!")!;
+        Thought condition = Statement(premises[0]);
+        foreach (Fact premise in premises.Skip(1)) condition = new Link(condition, conjoined, Statement(premise));
+        return WriteRules(new Link(Statement(conclusion), theUKS.GetOrAddThought("conditionalOn.!")!, condition)).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// A class the thing a reason is about shares with another thing that already has the same rule (its conclusion's
+    /// type and target, and conditions of the same types and targets, about itself): "Rover is green if Rover is outside"
+    /// after "Fido is green if Fido is outside" gives dog. The nearest class both are in, not the roots. Null if none.
+    /// </summary>
+    private Thought? KindSharingTheRule(List<Fact> premises, Fact conclusion)
+    {
+        if (conclusion.To is not Thought target) return null;
+        string possible = conclusion.Type.Label + ".?";
+        string shape = string.Join("|", premises.Select(premise => $"{premise.Type.Label}>{premise.To?.Label}").OrderBy(text => text));
+        // The nearest class first: another member of it with the same rule.
+        foreach (Thought kind in conclusion.From.Ancestors)
+        {
+            if (kind.Label is "Thought" or "Object") break;
+            foreach (Thought other in kind.Descendants)
+            {
+                if (ReferenceEquals(other, conclusion.From) || other is Link) continue;
+                foreach (Link known in other.LinksTo)
+                {
+                    if (known.LinkType?.Label != possible || !ReferenceEquals(known.To, target)) continue;
+                    var conditions = new List<string>();
+                    bool aboutItself = true;
+                    foreach (Link rule in known.LinksTo)
+                        if (rule.LinkType?.Label == "IF" && rule.To is Link condition) CollectConditions(condition, other, conditions, ref aboutItself);
+                    if (aboutItself && conditions.Count > 0 && string.Join("|", conditions.OrderBy(text => text)) == shape) return kind;
+                }
+            }
+        }
+        return null;
+    }
+
+    // A rule's conditions (through AND) as type>target, each about the given thing.
+    private void CollectConditions(Link condition, Thought about, List<string> conditions, ref bool aboutItself)
+    {
+        if (condition.LinkType?.Label == "AND")
+        {
+            if (condition.From is Link left) CollectConditions(left, about, conditions, ref aboutItself);
+            if (condition.To is Link right) CollectConditions(right, about, conditions, ref aboutItself);
+            return;
+        }
+        if (!ReferenceEquals(condition.From, about)) aboutItself = false;
+        Thought? type = condition.LinkType is null ? null : Unmooded(condition.LinkType);
+        conditions.Add($"{type?.Label}>{condition.To?.Label}");
     }
 }

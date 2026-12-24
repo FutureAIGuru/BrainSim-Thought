@@ -387,6 +387,8 @@ public sealed partial class ModuleInterpret
             "[classifyingAction->is-a->meaningAction]", "[classifyingAction->actsOn->[??->is-a.!->??]]",
             // "The plural of mouse is mice": a statement about words.
             "[wordFormAction->is-a->meaningAction]", "[wordFormAction->actsOn->[??->hasInflection.!->??]]",
+            // "Pursue means chase": a word takes another's meaning (Synonyms.cs).
+            "[synonymAction->is-a->meaningAction]", "[synonymAction->actsOn->[??->sameMeaningAs.!->??]]",
             // Anything else is written (.!) or asked (.?).
             "[applyAction->is-a->meaningAction]",
         })

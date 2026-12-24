@@ -65,11 +65,12 @@ public class ModuleInterpretNamingTests
         module.Input("Fido is a dog.", rememberUnknownWords: true);
         module.Input("The black dog.", rememberUnknownWords: true);
 
-        // Fido is known: the black dog being Fido would make two things one (a merge, not done).
+        // Fido is known, and nothing known keeps the black dog from being Fido (brown doesn't exclude black until that
+        // is learned), so it is Fido (repairs batch: Senses.cs, Merge); a horse would be a second Felix.
         module.Input("The black dog is Fido.", rememberUnknownWords: true);
-        Assert.Equal("I already know Fido; I can't yet make two things one.", module.Answer);
-        Assert.NotNull(store.Labeled("dog0"));
-        Assert.DoesNotContain(store.Labeled("fido"), store.Labeled("dog0").Parents);
+        Assert.Equal("OK.", module.Answer);
+        Assert.Null(store.Labeled("dog0"));
+        Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("is"), store.Labeled("black")));
 
         // Fido has a name already.
         module.Input("Fido is called Spot.", rememberUnknownWords: true);

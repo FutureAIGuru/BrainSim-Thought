@@ -18,8 +18,13 @@ public sealed partial class ModuleInterpret
 {
     private string NotUnderstood => Reply("askToRephraseState");
 
-    // One stretch of a sentence that means one Thought: a recognized phrase ("the cat") or a word.
-    private sealed record Unit(SeqElement First, SeqElement Last, Thought Class, Thought? Meaning, Thought? Word);
+    // One stretch of a sentence that means one Thought: a recognized phrase ("the cat") or a word. A phrase that
+    // distributes ("Spot and Kenny") means each of its conjuncts (Conjuncts), and stands for any of them.
+    private sealed record Unit(SeqElement First, SeqElement Last, Thought Class, Thought? Meaning, Thought? Word,
+        IReadOnlyList<Thought>? Conjuncts = null);
+
+    // Why the last explanation was not taken, for the Added box, which never reads its input as new.
+    private string? explanationProblem;
 
     /// <summary>
     /// Takes an input as the explanation of a sentence that was not understood. It is one only if
@@ -348,7 +353,15 @@ public sealed partial class ModuleInterpret
                 last = EndOf(match);
                 Thought phrase = TemplateOf(match);
                 Thought phraseClass = phrase.Parents.FirstOrDefault(parent => parent != templateRoot && parent.HasAncestor(patternRoot)) ?? phrase;
-                units.Add(new Unit(element, last, phraseClass, MeaningOf(match, means!), null));
+                List<Thought>? conjuncts = null;
+                if (phrase.HasProperty("distributes"))
+                {
+                    conjuncts = new List<Thought>();
+                    foreach (Link meaningLink in match.LinksTo)
+                        if (meaningLink.LinkType == means && meaningLink.To is Thought conjunct && conjunct is not Link)
+                            conjuncts.Add(conjunct);
+                }
+                units.Add(new Unit(element, last, phraseClass, MeaningOf(match, means!), null, conjuncts));
             }
             else
             {
@@ -402,6 +415,7 @@ public sealed partial class ModuleInterpret
             if (Place(statement, false) is string problem)
             {
                 aboutOther = other;
+                explanationProblem = problem;
                 return problem;
             }
         bool typeUnsaid = statements.SelectMany(TypesOf).Any(type => !units.Any(unit => MeansOperand(unit, type)));
@@ -414,7 +428,7 @@ public sealed partial class ModuleInterpret
     // Whether a stretch means an operand of the explanation. A relationship type matches stated or
     // asked: "chased" (was.chases.!) says the type of "Who chased Fido?" (was.chases.?).
     private bool MeansOperand(Unit unit, Thought operand) =>
-        ReferenceEquals(unit.Meaning, operand) || unit.Meaning is Thought meaning && IsMood(meaning) && IsMood(operand) &&
+        ReferenceEquals(unit.Meaning, operand) || unit.Conjuncts is { } conjuncts && conjuncts.Contains(operand) || unit.Meaning is Thought meaning && IsMood(meaning) && IsMood(operand) &&
             theUKS.GetPlainLinkType(meaning) is Thought plain && ReferenceEquals(plain, theUKS.GetPlainLinkType(operand));
 
     private bool IsMood(Thought type) => type.HasProperty(setRelationship) || type.HasProperty("isPossible");
@@ -463,9 +477,18 @@ public sealed partial class ModuleInterpret
         static string Text(Thought? operand) => operand is Link link ? $"[{Text(link.From)}->{Text(link.LinkType)}->{Text(link.To)}]" : operand?.Label ?? "";
 
         List<Thought> words = units.Select(unit => elements.TryGetValue(unit, out string? element) ? theUKS.GetOrAddThought(element)! : unit.Word!).ToList();
-        List<Thought> meanings = statements.Select(statement => (Thought)Pattern(statement)).ToList();
+        // Statements that become the same pattern ("Spot is a dog", "Kenny is a dog", both said by "Spot and Kenny") are
+        // one meaning: the conjoined phrase filling its role distributes it.
+        var patterns = new List<Link>();
+        var patternTexts = new HashSet<string>();
+        foreach (Link statement in statements)
+        {
+            Link pattern = Pattern(statement);
+            if (patternTexts.Add(Text(pattern))) patterns.Add(pattern);
+        }
+        List<Thought> meanings = patterns.Select(pattern => (Thought)pattern).ToList();
         Thought conjoined = theUKS.GetOrAddThought("conjoinedWith.!")!;
-        meanings.AddRange(statements.Zip(statements.Skip(1)).Select(pair => (Thought)new Link(Pattern(pair.First), conjoined, Pattern(pair.Second))));
+        meanings.AddRange(patterns.Zip(patterns.Skip(1)).Select(pair => (Thought)new Link(pair.First, conjoined, pair.Second)));
         theUKS.Induce(sentenceStage!, template, words, meanings, means);
         // A template taught in a language reads that language (the sentence it was taught with).
         if (currentLanguage is not null && inLanguage is not null) template.AddLink(inLanguage, currentLanguage);
@@ -486,6 +509,76 @@ public sealed partial class ModuleInterpret
             RetireLearnedVerb(unit.Word!, statements);
         // A learned question asks (and generation doesn't say it).
         if (statements.Any(IsQuery)) template.AddLink(theUKS.GetOrAddThought("hasProperty", "LinkType"), asksQuestion!);
+        // Another learned template saying the same with one other word of a class this one's shares: one for the class.
+        if (GeneralizedTemplate(template) is string general) definition.Add(general);
         return definition;
     }
+
+    /// <summary>
+    /// A learned template and another that mean the same (their meanings alike, element for element) and differ in one
+    /// literal word only, of a class both words are in ("are both dogs", "are all dogs": quantifier), give a template with
+    /// that class's wildcard in its place, which reads any word of the class there ("are each dogs"). Learned and weak,
+    /// as they are; they stay (specific beats general). Returns its definition, or null.
+    /// </summary>
+    private string? GeneralizedTemplate(Thought learned)
+    {
+        if (learned.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement first) return null;
+        List<Thought> words = ElementValues(first);
+        foreach (Thought other in templateRoot.Children.ToList())
+        {
+            if (ReferenceEquals(other, learned) || !other.HasProperty("isLearned") || other.GetTargetOfFirstLinkOfType(hasWords) is not SeqElement otherFirst) continue;
+            List<Thought> otherWords = ElementValues(otherFirst);
+            if (otherWords.Count != words.Count) continue;
+            int differs = -1;
+            var roles = new Dictionary<Thought, Thought>(ReferenceEqualityComparer.Instance);
+            bool alike = true;
+            for (int i = 0; i < words.Count && alike; i++)
+            {
+                Thought mine = words[i], theirs = otherWords[i];
+                bool mineWild = mine.HasProperty(isWildcard), theirsWild = theirs.HasProperty(isWildcard);
+                if (mineWild && theirsWild && ElementClasses(mine).SequenceEqual(ElementClasses(theirs))) roles[theirs] = mine;
+                else if (!mineWild && !theirsWild && ReferenceEquals(mine, theirs)) { }
+                else if (!mineWild && !theirsWild && differs < 0) differs = i;
+                else alike = false;
+            }
+            if (!alike || differs < 0 || SharedWordClass(words[differs], otherWords[differs]) is not Thought shared) continue;
+            // The same meanings, the other's roles read as this one's.
+            var mineMeanings = new HashSet<string>(learned.LinksTo.Where(link => link.LinkType == means).Select(link => PatternText(link.To, null)));
+            var theirMeanings = new HashSet<string>(other.LinksTo.Where(link => link.LinkType == means).Select(link => PatternText(link.To, roles)));
+            if (!mineMeanings.SetEquals(theirMeanings)) continue;
+            Thought general = theUKS.GetOrAddThought("learnedTemplate*", templateRoot)!;
+            var generalWords = new List<Thought>(words);
+            generalWords[differs] = theUKS.GetOrAddThought("??." + shared.Label)!;
+            List<Thought> meanings = learned.LinksTo.Where(link => link.LinkType == means).Select(link => link.To).OfType<Thought>().ToList();
+            theUKS.Induce(sentenceStage!, general, generalWords, meanings, means);
+            if (learned.GetTargetOfFirstLinkOfType(inLanguage!) is Thought language) general.AddLink(inLanguage!, language);
+            general.AddLink(theUKS.GetOrAddThought("hasProperty", "LinkType"), theUKS.GetOrAddThought("isLearned", "Property"));
+            if (learned.HasProperty(asksQuestion!)) general.AddLink(theUKS.GetOrAddThought("hasProperty", "LinkType"), asksQuestion!);
+            return $"[{general.Label}->hasWords->^" + string.Join(" ", generalWords.Select(word => word.Label)) + $"] (from {other.Label} and {learned.Label})";
+        }
+        return null;
+    }
+
+    private static List<Thought> ElementValues(SeqElement first)
+    {
+        var values = new List<Thought>();
+        for (SeqElement? element = first; element is not null; element = element.NXT) values.Add(element.VLU);
+        return values;
+    }
+
+    // The most specific word class both words are in (not the root word classes).
+    private Thought? SharedWordClass(Thought word, Thought other)
+    {
+        foreach (Thought wordClass in word.Parents)
+        {
+            if (!wordClass.HasAncestor(wordType) || ReferenceEquals(wordClass, wordType) || wordClass.Label is "phraseWord" or "unknownWordType") continue;
+            if (other.HasAncestor(wordClass)) return wordClass;
+        }
+        return null;
+    }
+
+    // A meaning pattern as text, its role elements renamed by a map (another template's roles as this one's).
+    private static string PatternText(Thought? pattern, Dictionary<Thought, Thought>? roles) => pattern is Link link
+        ? $"[{PatternText(link.From, roles)}->{PatternText(link.LinkType, roles)}->{PatternText(link.To, roles)}]"
+        : pattern is null ? "" : roles is not null && roles.TryGetValue(pattern, out Thought? renamed) ? renamed.Label : pattern.Label;
 }

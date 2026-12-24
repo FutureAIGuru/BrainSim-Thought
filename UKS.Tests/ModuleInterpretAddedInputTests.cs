@@ -34,11 +34,11 @@ public class ModuleInterpretAddedInputTests
         output.WriteLine(report);
         Assert.Equal("OK.", module.Answer);
         Assert.False(module.WaitsForExplanation);
-        Assert.True(Stored(store, "fido", "was.chases", "cat"));
+        Assert.True(Stored(store, "fido", "was.chases", "cat0"));
 
         // "pursued" was not taught to mean chased.
         module.NewInput("The dog pursued Rover.", rememberUnknownWords: true);
-        Assert.False(Stored(store, "dog", "was.chases", "rover"));
+        Assert.False(Stored(store, "dog0", "was.chases", "rover"));
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public class ModuleInterpretAddedInputTests
         Assert.StartsWith("Thanks, I understand now.", module.Answer);
 
         module.NewInput("The dog pursued Rover.", rememberUnknownWords: true);
-        Assert.True(Stored(store, "dog", "was.chases", "rover"), module.Answer);
+        Assert.True(Stored(store, "dog0", "was.chases", "rover"), module.Answer);
     }
 
     [Fact]

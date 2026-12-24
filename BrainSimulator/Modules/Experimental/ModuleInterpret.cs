@@ -180,13 +180,16 @@ public sealed partial class ModuleInterpret : ModuleBase
         {
             pendingSentence = null;
             if (WordsOnly(text) == WordsOnly(unexplained)) return Input(text, rememberUnknownWords);
+            explanationProblem = null;
             if (TryToLearnFromExplanation(unexplained, text, rememberUnknownWords, out string report))
             {
                 Answer += CorrectionNote();
                 return report;
             }
             pendingSentence = unexplained;
-            Answer = Reply("notAnExplanationState", ("sentencePart", unexplained));
+            // The Added box never reads its input as new, so a specific reason is said (Align: "mentions kenny").
+            Answer = explanationProblem is string problem ? Reply("rephraseAfterProblemState", ("problemPart", problem))
+                : Reply("notAnExplanationState", ("sentencePart", unexplained));
             return $"Not taken as an explanation of \"{unexplained}\": each of its sentences must be understood, a question " +
                 "exactly when the waiting sentence is one, and it must share a meaning with it.";
         }
@@ -320,6 +323,12 @@ public sealed partial class ModuleInterpret : ModuleBase
             //    is only a noun phrase introduces its referent.
             List<Thought> said = WithAntecedents(MeaningsOf(winner), out Thought? antecedent);
             if (antecedent is not null) report += PronounReport(antecedent);
+            // "Fido chased the cat": one cat (Instances).
+            said = WithInstances(said, winner, out string instancesNote);
+            report += instancesNote;
+            // "Felix" a cat and a horse: the one the sentence means (Senses).
+            said = WithSenses(said, sentenceThought, out string sensesNote, out string senseAnswerNote);
+            report += sensesNote;
             bool isQuery = said.Any(IsQuery);
             lastWasQuery = isQuery;
             evidence.Clear();
@@ -332,6 +341,7 @@ public sealed partial class ModuleInterpret : ModuleBase
                 ? Execute(said.Where(IsQuery).ToList())
                 : [.. Execute(said), .. Introduced(winner)];
             keep = !isQuery && executed.Count > 0;
+            if (!isQuery) RememberStated(executed);
             lastOutcome = isQuery || executed.Count > 0 || alreadyKnown.Count > 0 ? ReadOutcome.Understood : ReadOutcome.StatedNothing;
 
             // 5. Learning: a winning template whose reading succeeded is strengthened.
@@ -352,6 +362,7 @@ public sealed partial class ModuleInterpret : ModuleBase
                 Answer = executed.Count == 0 && refutation is not null ? Reply("refutedState", ("clausePart", Clause(refutation))) :
                     executed.Count == 0 ? (Reply("notKnownState") + " " + WhyNotKnown()).TrimEnd() : string.Join("\n",
                     executed.Select(result => asksReason ? ReasonFor(result, sentenceThought) : Answered(result, sentenceThought)).Distinct());
+                Answer += senseAnswerNote;
                 return report + QueryReport(executed, Answer) + TemplatesSaidReport() + RulesSaidReport();
             }
             // A statement that stated nothing was not understood after all: the next input may explain it. So
@@ -366,6 +377,7 @@ public sealed partial class ModuleInterpret : ModuleBase
             }
             if (executed.Count == 0 || executed.All(IsNewRelationship)) pendingSentence = sentence;
             Answer = executed.Count == 0 ? Reply("notUnderstoodState") : Reply("understoodState") + (stillLearning ? StillLearningNote : "");
+            Answer += senseAnswerNote;
             report += StatementReport(executed);
             return report;
         }
@@ -498,6 +510,16 @@ public sealed partial class ModuleInterpret : ModuleBase
                 foreach (var (baseWord, formInflection, byRule) in RegularFormsOf(piece))
                     readings.Add(new Reading(baseWord, formInflection, readings.Count == 0 ? 1 : 0.9f, byRule,
                         $"the regular {formInflection.Label} of a known word, by the rule {byRule}"));
+            // A derivation of a known word by rule ("happily": happy's adverbial) is a word of the class it derives
+            // (a manner adverb) meaning what its base means: made as a word, like a new word, kept only if the sentence is.
+            if (readings.Count == 0 && DerivedFormOf(piece) is var (derivedFrom, derivedClass, derivedBy))
+            {
+                Thought derived = NewWord(spelling);
+                if (!derived.HasAncestor(derivedClass)) derived.AddParent(derivedClass);
+                if (derived.GetTargetOfFirstLinkOfType(means) is null && derivedFrom.GetTargetOfFirstLinkOfType(means) is Thought baseMeaning)
+                    derived.AddLink(means!, baseMeaning);
+                readings.Add(new Reading(derived, null, 1, derivedBy, $"derived from {derivedFrom.Label} by the rule {derivedBy}"));
+            }
             // Else what it may be: a misspelling of a known word ("fdio"), the closest first; then, remembering new
             // words, the plural of a noun not known yet either ("horses": horse), then a word of its own ("glorps").
             // Each place in a template takes the first that fits it, and the sentence word becomes the one its
@@ -825,6 +847,23 @@ public sealed partial class ModuleInterpret : ModuleBase
                     }
     }
 
+    // Reading a derivation (repairs batch): the known word an unknown spelling derives from by rule, the class it derives
+    // and the rule ("happily": w:happy, mannerAdverb, lyAfterY), if the rules run forward give the spelling back.
+    private (Thought Base, Thought DerivedClass, string Rule)? DerivedFormOf(Piece piece)
+    {
+        if (inflectionStage is null || piece.Start is null || piece.End is null) return null;
+        foreach (Thought match in theUKS.RecognizeSpan(inflectionStage, piece.Start, piece.End))
+            foreach (var (inflection, _) in RecognitionAgents.ResultsOf(match))
+            {
+                if (inflectionRoot is null || !inflection.HasAncestor(inflectionRoot) || inflection.GetTargetOfFirstLinkOfType("derives") is not Thought derivedClass)
+                    continue;
+                foreach (Thought word in RecognitionAgents.RewrittenAs(match))
+                    if (FormByRule(word, inflection) is var (spelling, rule) && spelling == piece.Spelling)
+                        return (word, derivedClass, rule);
+            }
+        return null;
+    }
+
     /// <summary>
     /// A word's form for an inflection as the rules make it (generation; RECOGNITION.md, phase 6): the
     /// inflection stage run forward on its spelling (RecognitionAgents.Produce: "dog" + plural is "dogs", by
@@ -1069,15 +1108,27 @@ Forget(other);
     /// <summary>
     /// "The black dog is named Rover": the name word becomes a proper noun meaning the thing (dog0),
     /// which is relabeled by it (rover), so answers say "Rover". The concept a new word was given when
-    /// read goes. Only a thing made from a description can be named, and only a name not in use: a
-    /// second name, or a name something else has, would need two things merged (not done).
+    /// read goes. Only a thing made from a description can be named. A name something known has already
+    /// (Senses.cs): the known thing, if it could be this one (Merge), else a second thing of that name (felix1).
     /// </summary>
     private Link Name(Thought thing, Thought word)
     {
-        // "The black dog is Fido" with Fido known: two things that are one, which would need a merge.
-        if (word.LinksTo.Any(link => link.LinkType == means && link.To is Thought known && !ReferenceEquals(known, thing) &&
-            !MadeWhileReading(known)) && word.HasAncestor("properNoun"))
-            throw new FormatException(Reply("nameInUseState", ("namePart", Capitalized(Spelling(word)))));
+        // "The black cat is Felix" with Felix known: one thing, or two of the same name.
+        Thought? known = !word.HasAncestor("properNoun") ? null : word.LinksTo
+            .Where(link => link.LinkType == means && link.To is Thought concept && concept is not Link && !ReferenceEquals(concept, thing) &&
+                !MadeWhileReading(concept)).Select(link => link.To).FirstOrDefault();
+        if (known is not null && HasOwnProperty(thing, theUKS.GetOrAddThought("isInstance", "Property")!) &&
+            !thing.LinksFrom.Any(link => link.LinkType == means))
+        {
+            if (CouldBeTheSame(known, thing))
+            {
+                Merge(thing, known);
+                return word.LinksTo.First(link => link.LinkType == means && ReferenceEquals(link.To, known));
+            }
+            thing.Label = SecondName(word.Label.StartsWith("w:", StringComparison.OrdinalIgnoreCase) ? word.Label[2..] : word.Label);
+            return word.AddLink(means!, thing)!;
+        }
+        if (known is not null) throw new FormatException(Reply("nameInUseState", ("namePart", Capitalized(Spelling(word)))));
         string name = word.Label.StartsWith("w:", StringComparison.OrdinalIgnoreCase) ? word.Label[2..] : word.Label;
         if (!word.HasAncestor(wordRoot!) || word.HasAncestor(wordForm!) || word is SeqElement)
             throw new FormatException($"\"{name}\" can't be a name.");
@@ -1217,7 +1268,8 @@ Forget(other);
             // question finds ([question->atTime.?->??]). The inner question is asked first, then this one
             // of each relationship it found: the answer is the relationship placed at its time.
             // A wildcard query finds copies (FindLinks): what is known about a relationship is on the stored one.
-            if (question && action.From is Link inner && IsQuery(inner))
+            // (Not a report's: what was said is the possibility it stored, asked as it is: "Did Rover say Fido is brown?".)
+            if (question && action.From is Link inner && IsQuery(inner) && !action.LinkType.HasAncestor("provenanceLink"))
             {
                 foreach (Link answer in Execute([inner]))
                 {
@@ -1229,6 +1281,12 @@ Forget(other);
             // A relationship with no target ("Fido can read") has none to resolve.
             Thought? from = Resolved(action.From, question), to = action.To is null ? null : Resolved(action.To, question);
             if (from is null || action.To is not null && to is null) continue;
+            // "Fido saw the cat with the collar" when cats have collars: one cat seen, not cats (Instances).
+            if (!question && IsAction(action))
+            {
+                from = InstanceInAction(action.From, from);
+                to = action.To is null ? null : InstanceInAction(action.To, to);
+            }
             // A statement nested as an operand (a clause of "A and B", an event placed somewhere) was
             // stated by resolving it: it is among what this sentence stored.
             if (!question)
@@ -1242,6 +1300,11 @@ Forget(other);
             // once it is told, and the form is a form only (BecomeForm).
             // "The black dog is named Rover": the word comes to mean the thing (Name). "The black dog is
             // Rover" too: a proper noun names one thing, so an is-a to it is a name, not a class.
+            if (act == "synonymAction")
+            {
+                if (LearnSynonym(from, to!) is Link learnedMeaning) results.Add(learnedMeaning);
+                continue;
+            }
             if (act == "namingAction")
             {
                 results.Add(Name(from, to));
@@ -1282,7 +1345,23 @@ Forget(other);
                 alreadyKnown.Add(known);
                 continue;
             }
-            IEnumerable<Link> applied = theUKS.ApplyTestOrSetAction(executed).ToList();
+            // A relationship stored the other way round by its inverse ("smaller" learned as bigger's inverse) is asked that way.
+            // Where a report came from has no tense of its own ("Did Rover say ...?" asks statedBy).
+            if (question && CoreType(type) is Thought provenance && !ReferenceEquals(provenance, Unmooded(type)) && provenance.HasAncestor("provenanceLink") &&
+                theUKS.GetOrAddThought(provenance.Label + ".?") is Thought untensed)
+            {
+                executed = new Link(executed.From, untensed, executed.To);
+                type = Unmooded(untensed);
+            }
+            // So is what a report stored ("What did Rover say?": [rover→was.says→??] is [??→statedBy→rover]), whatever the tense.
+            if (question && executed.To is Thought askedTarget && !IsOpen(executed.From) &&
+                (Unmooded(type).GetTargetOfFirstLinkOfType("inverseOf") ?? (IsOpen(askedTarget) ? CoreType(type).GetTargetOfFirstLinkOfType("inverseOf") : null))
+                    is Thought askedInverse &&
+                (!IsOpen(askedTarget) || askedInverse.HasAncestor("provenanceLink")) &&
+                theUKS.GetOrAddThought(askedInverse.Label + ".?") is Thought inverseQuery)
+                executed = new Link(askedTarget, inverseQuery, executed.From);
+            IEnumerable<Link> applied = question && executed.From is Link reportedThing && Unmooded(executed.LinkType!).HasAncestor("provenanceLink")
+                ? ReportsOf(reportedThing, Unmooded(executed.LinkType!), executed.To) : theUKS.ApplyTestOrSetAction(executed).ToList();
             if (aboutWords) BecomeForm(to);
             // A yes/no question: keep what the UKS evaluated to answer it, before anything else queries.
             if (question && !IsOpen(executed.From) && !IsOpen(executed.To))
@@ -1391,9 +1470,28 @@ Forget(other);
     /// written with ProcessSingleLineWithNesting, which makes the operands of IF and AND into patterns.
     /// </summary>
     /// <returns>The stored IF relationships.</returns>
-    private List<Link> WriteRules(Link rule) => RuleText(rule.To) is not string condition ? new() :
-        Conjuncts(rule.From).Select(RuleText).OfType<string>()
-            .Select(result => theUKS.ProcessSingleLineWithNesting($"[{result}->IF->{condition}]")).OfType<Link>().ToList();
+    private List<Link> WriteRules(Link rule)
+    {
+        // A counterfactual ("If Fido were outside, Fido would be green": the result would, the condition in the past form)
+        // is the rule as it holds whenever: neither the result's "would" nor the condition's past is kept.
+        counterfactualRule = Conjuncts(rule.From).Any(result => result is Link { LinkType: Thought type } && HasPart(type, "would"));
+        try
+        {
+            if (RuleText(rule.To) is not string condition) return new();
+            var rules = new List<Link>();
+            foreach (Thought? result in Conjuncts(rule.From))
+                if (RuleText(result) is string resultText && theUKS.ProcessSingleLineWithNesting($"[{resultText}->IF->{condition}]") is Link written)
+                    rules.Add(written);
+            return rules;
+        }
+        finally { counterfactualRule = false; }
+    }
+
+    private bool counterfactualRule;
+
+    // Whether a dotted type has a part ("is.would" has would).
+    private static bool HasPart(Thought type, string part) =>
+        type.Label.Split('.').Any(label => label.Equals(part, StringComparison.OrdinalIgnoreCase));
 
     // The statements a conjunction joins ("A and B": A, B), or the statement itself.
     private IEnumerable<Thought?> Conjuncts(Thought? statement) =>
@@ -1408,6 +1506,12 @@ Forget(other);
         if (IsReferentDescriptor(part)) return Referent((Link)part!, question: false)?.Label;
         if (part is not Link relationship) return part?.Label;
         Thought? type = theUKS.GetPlainLinkType(relationship.LinkType) ?? relationship.LinkType;
+        if (counterfactualRule && type is not null && (HasPart(type, "would") || HasPart(type, "was")))
+        {
+            string plain = string.Join(".", type.Label.Split('.').Where(label =>
+                !label.Equals("would", StringComparison.OrdinalIgnoreCase) && !label.Equals("was", StringComparison.OrdinalIgnoreCase)));
+            if (plain.Length > 0) type = theUKS.GetOrAddThought(plain);
+        }
         string? typeText = ReferenceEquals(type, theUKS.Labeled("conditionalOn")) ? "IF"
             : ReferenceEquals(type, theUKS.Labeled("conjoinedWith")) ? "AND" : type?.Label;
         string? from = RuleText(relationship.From), to = RuleText(relationship.To);
@@ -1428,6 +1532,21 @@ Forget(other);
                 link.To is null ? null : Unasserted(link.To));
 
     // A proposition: a nested relationship whose type is neither a write (TYPE.!) nor a question (TYPE.?).
+    // Where something said came from ("Who said Fido is brown?"): the provenance links of the type asked from what was said
+    // (the same relationship: a report's possibility is stored only on its report) to the source asked, or, asked who, to
+    // anything.
+    private List<Link> ReportsOf(Link reported, Thought type, Thought? source)
+    {
+        var reports = new List<Link>();
+        IEnumerable<Thought> sources = source is not null && !IsOpen(source) ? [source] : theUKS.Labeled("Thought")?.Descendants ?? [];
+        foreach (Thought candidate in sources)
+            foreach (Link report in candidate.LinksFrom)
+                if (report.LinkType is Thought reportType && reportType.HasAncestor(type) && report.From is Link said && SameMeaning(said, reported) &&
+                    !reports.Contains(report))
+                    reports.Add(report);
+        return reports;
+    }
+
     private bool IsProposition(Thought? operand) =>
         operand is Link { LinkType: Thought type } && !IsReferentDescriptor(operand) &&
         !type.HasProperty(setRelationship) && !type.HasProperty("isPossible");
@@ -1445,6 +1564,12 @@ Forget(other);
             if (source is null || proposition.To is not null && target is null) return null;
             return ReferenceEquals(source, proposition.From) && ReferenceEquals(target, proposition.To) ? proposition
                 : new Link(source, proposition.LinkType, target);
+        }
+        // Asked about, what a report held possible ([fido→is.?→brown]) is the possibility stored, if it is.
+        if (question && operand is Link possibility && possibility.LinkType?.HasProperty("isPossible") == true && !IsReferentDescriptor(operand))
+        {
+            Thought? source = Resolved(possibility.From, question), target = Resolved(possibility.To, question);
+            return source is not null && theUKS.GetLink(source, possibility.LinkType, target) is Link held ? held : operand;
         }
         if (operand is not Link written || written.LinkType?.HasProperty(setRelationship) != true) return operand;
         Thought? from = Resolved(written.From, question), to = Resolved(written.To, question);

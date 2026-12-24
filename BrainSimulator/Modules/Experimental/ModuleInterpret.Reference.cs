@@ -103,6 +103,10 @@ public sealed partial class ModuleInterpret
         bool named = !definite && descriptions.Any(description => description.LinkType is Thought type && Ordinary(type).Label == "namedAs");
         Thought type = theUKS.GetOrAddThought(named ? (isPlural ? "introducedGroupAs" : "introducedAs") :
             !definite ? "kindDescribedAs" : isPlural ? "groupDescribedAs" : "oneDescribedAs", "referentDescriptor");
+        // "the cat with the collar": a description whose type describesAs another says that one (the cat has a collar).
+        for (int i = 0; i < descriptions.Count; i++)
+            if (descriptions[i].LinkType is Thought said && Unmooded(said).GetTargetOfFirstLinkOfType("describesAs") is Thought describedAs)
+                descriptions[i] = new Link(descriptions[i].From, theUKS.GetOrAddThought(describedAs.Label + ".!")!, descriptions[i].To);
         // Each further description is a layer around the first (Description reads them all).
         Thought descriptor = head;
         foreach (Link description in descriptions) descriptor = new Link(descriptor, type, NamedReferent(description, match, pattern, start, last));
@@ -176,9 +180,16 @@ public sealed partial class ModuleInterpret
         if (existing.Count > 1)
             throw new UnclearReferentException(isGroup ? Reply("unclearGroupState", ("kindPart", PluralName(kindOf)))
                 : Reply("unclearReferentState", ("kindPart", Name(kindOf)), ("listPart", Joined("orState", existing.Select(Name)))));
-        if (existing.Count == 1) return existing[0];
+        Thought isInstance = theUKS.GetOrAddThought("isInstance", "Property");
+        if (existing.Count == 1)
+        {
+            if (HasOwnProperty(existing[0], isInstance)) RememberInstance(existing[0]);
+            return existing[0];
+        }
         Thought made = theUKS.GetOrAddThought(kind ? "isAnonymousClass" : isGroup ? "isGroup" : "isInstance", "Property");
-        return Described(kindOf, made, constraints);
+        Thought newThing = Described(kindOf, made, constraints);
+        if (!kind && !isGroup) RememberInstance(newThing);
+        return newThing;
     }
 
     /// <summary>
@@ -200,7 +211,10 @@ public sealed partial class ModuleInterpret
                 ? StoredDescription(thought, kindOf, constraint.Type, constraint.Target) is not null
                 : attributes.Any(attribute => attribute.LinkType == constraint.Type && attribute.To == constraint.Target));
         }
-        if (constraints.Count > 0 && Satisfies(kindOf)) return [new ReferentReading(kindOf, 1)];
+        // The class satisfies the description: it tells nothing apart, and is the class, or one of it already meant ("the
+        // cat with the collar" when cats have collars; Instances). In an action a new one is made (Execute, InstanceInAction).
+        if (constraints.Count > 0 && Satisfies(kindOf))
+            return [new ReferentReading(!kind && !isGroup && InstanceOf(kindOf) is Thought meant ? meant : kindOf, 1)];
 
         Thought anonymousClass = theUKS.GetOrAddThought("isAnonymousClass", "Property");
         Thought group = theUKS.GetOrAddThought("isGroup", "Property");

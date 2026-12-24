@@ -22,8 +22,11 @@ public class ModuleInterpretTeachingTests
         return (store, module);
     }
 
+    // "The cat" chasing is one cat (repairs batch: Instances), cat0, where one was made.
     private static Link Chase(UKS store, string from, string to) =>
-        store.GetLink(store.Labeled(from), store.Labeled("was.chases"), store.Labeled(to));
+        store.GetLink(Thing(store, from), store.Labeled("was.chases"), Thing(store, to));
+
+    private static Thought Thing(UKS store, string label) => store.Labeled(label + "0") ?? store.Labeled(label);
 
     [Fact]
     public void AnExplainedSentenceTeachesATemplate()

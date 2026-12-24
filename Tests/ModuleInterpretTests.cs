@@ -553,7 +553,7 @@ public class ModuleInterpretTests
     [InlineData("Fido has fur.", "fido", "has", "fur")]
     [InlineData("Fido chases cats.", "fido", "chases", "cat")]
     [InlineData("Dogs chase animals.", "dog", "chases", "animal")]
-    [InlineData("The dog is chasing the cat.", "dog", "chases.ongoing", "cat")]
+    [InlineData("The dog is chasing the cat.", "dog0", "chases.ongoing", "cat0")]  // one dog, one cat (repairs batch: Instances)
     [InlineData("Fido is not black.", "fido", "is.not", "black")]
     [InlineData("Cats are not large.", "cat", "is.not", "large")]
     [InlineData("Dogs are not cats.", "dog", "is-a.not", "cat")]

@@ -13,8 +13,33 @@ namespace BrainSimulator.Modules;
 // ("Is he cold?"), what the previous understood sentence was about. Gender and number are not checked.
 public sealed partial class ModuleInterpret
 {
-    // What the last understood sentence was about, for a pronoun in the next one.
+    // What the last understood sentence was about, for a pronoun in the next one, and every thing it was about (the
+    // things its statements stated, resolved: cat1 for "the cat"), its subject first.
     private Thought? lastSubject;
+    private readonly List<Thought> lastThings = new();
+
+    // After a statement is acted on: what it was about, as resolved (RememberStated).
+    private void RememberStated(List<Link> executed)
+    {
+        var things = new List<Thought>();
+        foreach (Link statement in executed) CollectThings(statement, things);
+        if (things.Count == 0) return;
+        lastThings.Clear();
+        lastThings.AddRange(things);
+        lastSubject = things[0];
+    }
+
+    private void CollectThings(Thought? part, List<Thought> things)
+    {
+        if (part is null) return;
+        if (part is Link relationship)
+        {
+            CollectThings(relationship.From, things);
+            CollectThings(relationship.To, things);
+            return;
+        }
+        if (!part.HasAncestor("LinkType") && !things.Contains(part)) things.Add(part);
+    }
 
     /// <summary>
     /// The meanings with each pronoun replaced by its antecedent, which is also returned (null when
@@ -33,9 +58,20 @@ public sealed partial class ModuleInterpret
         {
             // A plain pronoun is never the source of its own relationship ("The cat chased it": not the cat).
             var own = meanings.SelectMany(meaning => SourcesOf(meaning, standIn)).ToHashSet();
-            antecedent = meanings.SelectMany(meaning => Subjects(meaning, standIn)).Append(lastSubject)
-                .FirstOrDefault(candidate => candidate is not null && !own.Contains(candidate))
-                ?? throw new FormatException(Reply("noAntecedentState"));
+            antecedent = meanings.SelectMany(meaning => Subjects(meaning, standIn))
+                .FirstOrDefault(candidate => candidate is not null && !own.Contains(candidate));
+            // From the sentence before: of the things it was about, the one known to do what is said here ("Fido chased the
+            // ball. It rolled away.": balls roll), else its subject.
+            if (antecedent is null)
+            {
+                var uses = new List<Link>();
+                foreach (Thought meaning in meanings) CollectUses(meaning, standIn, uses);
+                var candidates = lastThings.Where(thing => !own.Contains(thing)).ToList();
+                antecedent = BestKnownFit(candidates, uses, standIn);
+                if (antecedent is null && lastSubject is not null && !own.Contains(lastSubject)) antecedent = lastSubject;
+                antecedent ??= candidates.FirstOrDefault();
+            }
+            if (antecedent is null) throw new FormatException(Reply("noAntecedentState"));
             Thought replacement = antecedent;
             meanings = meanings.Select(meaning => Substituted(meaning, standIn, replacement)).ToList();
         }

@@ -56,11 +56,11 @@ public class ModuleInterpretConstructionTests
 
     // Step 1: reorderings that mean their plain sentence.
     [Theory]
-    [InlineData("It was Fido who chased the cat.", "[fido→was.chases→cat]")]
-    [InlineData("It is Fido that chases the cat.", "[fido→chases→cat]")]
-    [InlineData("What Fido chases is the cat.", "[fido→chases→cat]")]
+    [InlineData("It was Fido who chased the cat.", "[fido→was.chases→cat0]")]
+    [InlineData("It is Fido that chases the cat.", "[fido→chases→cat0]")]
+    [InlineData("What Fido chases is the cat.", "[fido→chases→cat0]")]
     [InlineData("What Fido likes is a bone.", "[fido→likes→bone]")]
-    [InlineData("The cat, Fido chases.", "[fido→chases→cat]")]
+    [InlineData("The cat, Fido chases.", "[fido→chases→cat0]")]
     [InlineData("Cats, Fido dislikes.", "[fido→dislikes→cat]")]
     [InlineData("Never has Fido chased a cat.", "[fido→was.chases.NOT→cat]")]
     public void AReorderedSentenceMeansThePlainOne(string sentence, string expected)
@@ -137,9 +137,9 @@ public class ModuleInterpretConstructionTests
     [Theory]
     [InlineData("Fido is hungry because Fido didn't eat.", "[[fido→is→hungry]→BECAUSE→[fido→was.eats.NOT]]", "hungry")]
     [InlineData("Because Fido didn't eat, Fido is hungry.", "[[fido→is→hungry]→BECAUSE→[fido→was.eats.NOT]]", "hungry")]
-    [InlineData("Fido barked when the cat came.", "[[fido→was.barks]→atTime→[cat→was.comes]]", "was.barks")]
-    [InlineData("Fido barked before the cat came.", "[[cat→was.comes]→AFTER→[fido→was.barks]]", "was.barks")]
-    [InlineData("Fido barked after the cat came.", "[[fido→was.barks]→AFTER→[cat→was.comes]]", "was.barks")]
+    [InlineData("Fido barked when the cat came.", "[[fido→was.barks]→atTime→[cat0→was.comes]]", "was.barks")]
+    [InlineData("Fido barked before the cat came.", "[[cat0→was.comes]→AFTER→[fido→was.barks]]", "was.barks")]
+    [InlineData("Fido barked after the cat came.", "[[fido→was.barks]→AFTER→[cat0→was.comes]]", "was.barks")]
     public void AnAdverbialClauseIsStated(string sentence, string expected, string stated)
     {
         var (store, module) = FreshInterpreter();
@@ -196,8 +196,8 @@ public class ModuleInterpretConstructionTests
 
     // Step 8: noun phrase modifiers. A thing made for a description has it (stored with the thing, not listed).
     [Theory]
-    [InlineData("The dog chasing the cat is hungry.", "dog0", "chases.ongoing", "cat", "[dog0→is→hungry]")]
-    [InlineData("The dog that chased the cat is hungry.", "dog0", "was.chases", "cat", "[dog0→is→hungry]")]
+    [InlineData("The dog chasing the cat is hungry.", "dog0", "chases.ongoing", "cat0", "[dog0→is→hungry]")]
+    [InlineData("The dog that chased the cat is hungry.", "dog0", "was.chases", "cat0", "[dog0→is→hungry]")]
     [InlineData("The cat Fido chased was black.", "fido", "was.chases", "cat0", "[cat0→was.is→black]")]
     [InlineData("The cat that Fido chased was black.", "fido", "was.chases", "cat0", "[cat0→was.is→black]")]
     public void ARelativeClauseDescribesItsReferent(string sentence, string source, string type, string target, string expected)
@@ -211,7 +211,7 @@ public class ModuleInterpretConstructionTests
 
     [Theory]
     [InlineData("Fido, my brown dog, is hungry.", "[fido→is→hungry]|[fido→is-a→dog]|[fido→is→brown]")]
-    [InlineData("Fido, a small dog, chased the cat.", "[fido→was.chases→cat]|[fido→is-a→dog]|[fido→is→small]")]
+    [InlineData("Fido, a small dog, chased the cat.", "[fido→was.chases→cat0]|[fido→is-a→dog]|[fido→is→small]")]
     public void AnAppositiveSaysWhatItsNounIs(string sentence, string expected)
     {
         var (_, module) = FreshInterpreter();

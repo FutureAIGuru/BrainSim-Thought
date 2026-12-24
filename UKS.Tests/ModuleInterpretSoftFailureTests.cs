@@ -126,7 +126,7 @@ public class ModuleInterpretSoftFailureTests
         var (store, module) = FreshInterpreter();
         module.Input("Fido trusts the cat.", rememberUnknownWords: true);
         Assert.Equal("OK.", module.Answer);
-        Link fact = store.GetLink(store.Labeled("fido"), store.Labeled("trusts"), store.Labeled("cat"));
+        Link fact = store.GetLink(store.Labeled("fido"), store.Labeled("trusts"), store.Labeled("cat0"));
         Assert.NotNull(fact);
         Assert.False(fact.IsPlastic);
         Assert.True(store.Labeled("trusts").HasAncestor("learnedRelationship"));
@@ -155,17 +155,18 @@ public class ModuleInterpretSoftFailureTests
         module.Input("Fido chased the cat.", rememberUnknownWords: true);
         Assert.StartsWith("Thanks, I understand now.", module.Answer);
         // "pursued" was read as the past of a new verb; it now means chases, and its fact moved, tense and all.
-        Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("was.chases"), store.Labeled("cat")));
+        Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("was.chases"), store.Labeled("cat0")));
         Assert.Empty(store.Labeled("learnedRelationship").Children);
         module.Input("The dog pursued Rover.", rememberUnknownWords: true);
-        Assert.NotNull(store.GetLink(store.Labeled("dog"), store.Labeled("was.chases"), store.Labeled("rover")));
+        Assert.NotNull(store.GetLink(store.Labeled("dog0"), store.Labeled("was.chases"), store.Labeled("rover")));
     }
 
     // A new verb is read by the words around it: a reading that also guesses another word's class rests on two
     // guesses and isn't taken; a noun after an article is no guess.
     [Theory]
     [InlineData("Please close the door.", false)]
-    [InlineData("The cat climbed the tree quickly.", false)]
+    // ("tree" would now ask whether "true" was meant: the repairs batch added w:true.)
+    [InlineData("The cat climbed the fence quickly.", false)]
     [InlineData("Fido found a bone.", true)]
     public void ANewVerbWithAnotherGuessIsNotTaken(string sentence, bool understood)
     {
@@ -182,7 +183,7 @@ public class ModuleInterpretSoftFailureTests
         module.Input("Mom gave Tim a cake.", rememberUnknownWords: true);
         module.Input("Fido found the ball.", rememberUnknownWords: true);
         Assert.Equal("OK.", module.Answer);
-        Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("was.finds"), store.Labeled("ball")));
+        Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("was.finds"), store.Labeled("ball0")));
     }
 
     // An edit that made a sentence readable is learned (plastic), and fades where the word is read as written.
