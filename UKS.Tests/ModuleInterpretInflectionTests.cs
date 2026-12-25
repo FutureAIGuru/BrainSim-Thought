@@ -308,4 +308,30 @@ public class ModuleInterpretInflectionTests
         module.Input("A barn is a building.", rememberUnknownWords: true);
         Assert.Contains(store.Labeled("countNoun"), store.Labeled("w:barn").Parents);
     }
+
+    [Fact]
+    public void AnUnknownPluralComplementIsLearnedAsACountNounNotAnAdjective()
+    {
+        var (store, module) = FreshInterpreter();
+
+        module.Input("Rover is a dog.", rememberUnknownWords: true);
+        Assert.Equal("OK.", module.Answer);
+
+        string dogsReport = module.Input("Dogs are mammals.", rememberUnknownWords: true);
+        Assert.Equal("OK.", module.Answer);
+        Assert.Null(store.Labeled("w:mammals"));
+        Assert.Contains(store.Labeled("countNoun"), store.Labeled("w:mammal").Parents);
+        Assert.NotNull(store.GetLink(store.Labeled("dog"), store.Labeled("is-a"), store.Labeled("mammal")));
+        Assert.Contains("plural by sDefault, guessed", dogsReport);
+
+        module.Input("Mammals are animals.", rememberUnknownWords: true);
+        Assert.Equal("OK.", module.Answer);
+        Assert.NotNull(store.GetLink(store.Labeled("mammal"), store.Labeled("is-a"), store.Labeled("animal")));
+
+        module.Input("Is Rover a mammal?");
+        Assert.Equal("Rover is a mammal.", module.Answer);
+
+        module.Input("Is Rover an animal?");
+        Assert.Equal("Rover is an animal.", module.Answer);
+    }
 }

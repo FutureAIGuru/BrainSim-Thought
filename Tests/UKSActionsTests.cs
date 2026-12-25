@@ -61,4 +61,26 @@ public class UKSActionsTests
         Assert.NotNull(uks.GetLink(dog, uks.Labeled("has.4"), leg));
         Assert.Null(uks.GetLink(dog, uks.Labeled("has"), leg));
     }
+
+    [Fact]
+    public void IsATestActionMatchesTransitiveAncestors()
+    {
+        var uks = new UKS();
+        uks.CreateInitialStructure();
+        Thought rover = uks.GetOrAddThought("rover");
+        Thought dog = uks.GetOrAddThought("dog");
+        Thought mammal = uks.GetOrAddThought("mammal");
+        Thought animal = uks.GetOrAddThought("animal");
+        Thought plant = uks.GetOrAddThought("plant");
+        uks.AddStatement(rover, "is-a", dog);
+        uks.AddStatement(dog, "is-a", mammal);
+        uks.AddStatement(mammal, "is-a", animal);
+        Thought testIsA = uks.GetOrAddThought("is-a.?", "LinkType");
+
+        Assert.Single(uks.ApplyTestOrSetAction(new Link(rover, testIsA, dog)));
+        Assert.Single(uks.ApplyTestOrSetAction(new Link(rover, testIsA, mammal)));
+        Assert.Single(uks.ApplyTestOrSetAction(new Link(rover, testIsA, animal)));
+        Assert.Empty(uks.ApplyTestOrSetAction(new Link(rover, testIsA, rover)));
+        Assert.Empty(uks.ApplyTestOrSetAction(new Link(rover, testIsA, plant)));
+    }
 }

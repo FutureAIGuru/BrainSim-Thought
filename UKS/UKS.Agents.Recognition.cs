@@ -618,8 +618,12 @@ public static class RecognitionAgents
     }
 
     // A guess (StageValues.GuessedValue) no match starts at, read only by one-element templates.
+    // Not when its own value carries a modifier that restricts its class (e.g. a guessed plural
+    // noun): deferring it would let a weaker alternative reading capture the element first.
     private static bool IsLoneGuess(SeqElement start, List<(Thought template, List<WalkStep> walk)> found, Stage stage) =>
-        stage.Values.GuessedValue is Thought guessed && start.VLU?.HasAncestor(guessed) == true &&
+        stage.Values.GuessedValue is Thought guessed && start.VLU is Thought own && own.HasAncestor(guessed) &&
+        (stage.Values.RestrictedBy is null ||
+            ModifierOf(start, own, stage)?.GetTargetOfFirstLinkOfType(stage.Values.RestrictedBy) is null) &&
         !MatchesAt(start).Any() && found.All(entry => entry.walk.Count == 1);
 
     // Whether a recorded match reads an element: one starting at or before it that ends at or after it.
