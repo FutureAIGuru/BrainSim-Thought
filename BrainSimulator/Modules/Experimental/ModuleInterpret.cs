@@ -342,7 +342,8 @@ public sealed partial class ModuleInterpret : ModuleBase
         List<Thought> readings = MatchesAt(first)
             .Where(match => ReferenceEquals(EndOf(match), end) && match.LinksTo.Any(link => link.LinkType == means)).ToList();
         return Preferred(readings.OrderBy(reading => GuessesMoreThanAnother(reading, readings))
-            .ThenBy(reading => !TemplateOf(reading).Parents.Contains(templateRoot))).ToList();
+            .ThenBy(reading => !TemplateOf(reading).Parents.Contains(templateRoot)))
+            .ThenByDescending(reading => ReadingWeight(reading)).ToList();
     }
 
     #region GetSequenceFromText

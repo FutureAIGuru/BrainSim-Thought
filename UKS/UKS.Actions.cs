@@ -19,7 +19,7 @@ public partial class UKS
 {
     /// <summary>
     /// Carries out an action link. With a TYPE.! type (one that has setRelationship) it writes
-    /// [From → TYPE → To]; for an exclusive type the source's other links of that type are removed first.
+    /// [From -> TYPE -> To]; for an exclusive type the source's other links of that type are removed first.
     /// With a TYPE.? type (one that has isPossible) it asks: without wildcards, whether
     /// <see cref="GetAttributes"/> of From includes the link; with a wildcard operand, every matching link
     /// (<see cref="FindLinks"/>).
@@ -41,9 +41,7 @@ public partial class UKS
         }
 
         if (actionType.HasProperty("isPossible"))
-        {
             retVal = ApplyTestAction(action);
-        }
         return retVal;
     }
 
@@ -64,10 +62,11 @@ public partial class UKS
             IsWildcard(thought));
         if (!hasWildcard)
         {
-            // is-a is not among a Thought's attributes; it is answered from the stored link.
+            // is-a is transitive and not among a Thought's attributes; check stored link or ancestry.
             if (relationshipType == IsAType)
             {
                 if (GetLink(query) is Link existing) retVal.Add(existing);
+                else if (action.From.Ancestors.Contains(action.To)) retVal.Add(query);
                 return retVal;
             }
             // Answered from everything known about the subject (inheritance, conflicts, rules whose

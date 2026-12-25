@@ -174,8 +174,8 @@ public sealed partial class ModuleInterpret
     }
 
     // The word steps of the readings ClassifyUnknownWords goes by: the whole-sentence matches that guess no
-    // more than another, the strongest; else the longest match at each word from the left. Inner matches
-    // count through the walk that reads them.
+    // more than another, the strongest (breaking template-weight ties by total chosen word-reading weight);
+    // else the longest match at each word from the left. Inner matches count through the walk that reads them.
     private IEnumerable<Step> StepsRead(SeqElement first, bool wholeOnly = false)
     {
         SeqElement end = first;
@@ -186,7 +186,15 @@ public sealed partial class ModuleInterpret
         // ?? live", learned, keeps "live" from becoming a motion verb. Then the strongest.
         covering = covering.Where(match => !GuessesMoreThanAnother(match, covering)).ToList();
         if (covering.Count > 0)
-            readings.AddRange(covering.Where(match => TemplateOf(match).Weight == covering.Max(other => TemplateOf(other).Weight)));
+        {
+            float bestTemplate = covering.Max(other => TemplateOf(other).Weight);
+            List<(Thought Match, float Weight)> strongest = covering
+                .Where(match => TemplateOf(match).Weight == bestTemplate)
+                .Select(match => (match, ReadingWeight(match)))
+                .ToList();
+            float bestReading = strongest.Max(entry => entry.Weight);
+            readings.AddRange(strongest.Where(entry => entry.Weight == bestReading).Select(entry => entry.Match));
+        }
         else if (!wholeOnly)
             for (SeqElement? start = first; start is not null;)
             {
@@ -208,6 +216,28 @@ public sealed partial class ModuleInterpret
                 if (step.Child is not null) pending.Push(step.Child);
                 else yield return step;
         }
+    }
+
+    // Sum of the weights of the word readings a match chose across its leaves.
+    private float ReadingWeight(Thought match, HashSet<Thought>? visited = null)
+    {
+        visited ??= new HashSet<Thought>();
+        if (!visited.Add(match) || MatchStart(match) is not SeqElement start) return 0f;
+        List<Step>? walk = Walks(TemplateOf(match), start, EndOf(match), child => !ReferenceEquals(child, match))
+            .FirstOrDefault(steps => ReferenceEquals(steps[^1].Last, EndOf(match)));
+        float total = 0f;
+        foreach (Step step in walk ?? [])
+            total += step.Child is not null ? ReadingWeight(step.Child, visited) : ValueWeight(step.First, ValueFor(step));
+        return total;
+    }
+
+    private float ValueWeight(SeqElement element, Thought value)
+    {
+        if (unsettledWords.TryGetValue(element, out var entry) &&
+            entry.Readings.FirstOrDefault(reading => ReferenceEquals(reading.Word, value)) is Reading found)
+            return found.Weight;
+        if (ReferenceEquals(element.VLU, value)) return 1f;
+        return element.LinksTo.FirstOrDefault(link => link.LinkType == alternativeValue && ReferenceEquals(link.To, value))?.Weight ?? 1f;
     }
 
     /// <summary>
@@ -380,7 +410,7 @@ public sealed partial class ModuleInterpret
     /// one is built from (Fillers, FilledValue) all compete this way. A reading has a Fit only once
     /// it has meanings (GetMeanings), so during recognition only weight counts.
     /// </summary>
-    private IEnumerable<Thought> Preferred(IEnumerable<Thought> readings)
+    private IOrderedEnumerable<Thought> Preferred(IEnumerable<Thought> readings)
     {
         Thought? expectsTarget = theUKS.Labeled("expectsTarget");
         if (readings is IOrderedEnumerable<Thought> ordered)
