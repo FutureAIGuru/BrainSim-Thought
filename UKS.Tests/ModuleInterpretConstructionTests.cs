@@ -1,4 +1,6 @@
+using System.Linq;
 using BrainSimulator.Modules;
+using UKS.Helpers;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -73,19 +75,22 @@ public class ModuleInterpretConstructionTests
 
     // Step 2: what is reported is held possible, with who it comes from; "knows" states it.
     [Theory]
-    [InlineData("Rover said Fido is green.", "[[fido→is.?→green]→statedBy→rover]")]
-    [InlineData("Rover said that Fido is green.", "[[fido→is.?→green]→statedBy→rover]")]
-    [InlineData("Rover said that Fido was hungry.", "[[fido→was.is.?→hungry]→statedBy→rover]")]
-    [InlineData("I thought that Fido was outside.", "[[fido→was.located.?→outside]→thoughtBy→speaker]")]
-    [InlineData("Rover imagined that Fido is green.", "[[fido→is.?→green]→imaginedBy→rover]")]
-    [InlineData("I suggest that Fido stay outside.", "suggestedBy→speaker]")]
+    [InlineData("Rover said Fido is green.", "[rover→was.says→[fido→is.?→green]]")]
+    [InlineData("Rover said that Fido is green.", "[rover→was.says→[fido→is.?→green]]")]
+    [InlineData("Rover said that Fido was hungry.", "[rover→was.says→[fido→was.is.?→hungry]]")]
+    [InlineData("I thought that Fido was outside.", "[speaker→was.thinks→[fido→was.located.?→outside]]")]
+    [InlineData("Rover imagined that Fido is green.", "[rover→was.imagines→[fido→is.?→green]]")]
+    [InlineData("I suggest that Fido stay outside.", "[speaker→suggests→[")]
     public void AReportHoldsWhatIsReportedPossible(string sentence, string expected)
     {
         var (store, module) = FreshInterpreter();
         string executed = Read(module, sentence);
         Assert.Equal("OK.", module.Answer);
         Assert.Contains(expected, executed);
-        Assert.Empty(store.Labeled("fido")!.LinksTo.Where(link => link.To?.Label is "green" or "hungry" or "outside"));
+        // It is one of Fido's links, as a possibility only.
+        Link held = Assert.Single(store.Labeled("fido")!.LinksTo, link => link.LinkType!.HasProperty("isPossible"));
+        Assert.True(held.IsHeldPossible());
+        Assert.DoesNotContain(store.GetAttributes("fido"), known => known.To?.Label is "green" or "hungry" or "outside");
     }
 
     [Fact]
@@ -246,7 +251,7 @@ public class ModuleInterpretConstructionTests
         var (_, module) = FreshInterpreter();
         string executed = Read(module, "Rover knows that Fido is green.");
         Assert.Contains("[fido→is→green]", executed);
-        Assert.Contains("knownBy→rover]", executed);
+        Assert.Contains("[rover→knows→[fido→is→green]]", executed);
         Read(module, "Is Fido green?");
         Assert.Contains("Fido is green", module.Answer);
     }

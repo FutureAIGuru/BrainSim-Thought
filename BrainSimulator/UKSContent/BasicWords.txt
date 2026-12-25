@@ -114,6 +114,8 @@
 [cat->has->tail] 1.00
 [cat->has.4->leg] 1.00
 [cat->has->fur] 1.00
+[leg->has->foot] 1.00
+[foot->is-a->bodyPart] 1.00
 
 [fido->is->brown] 1.00
 [fido->is->small] 1.00
@@ -876,8 +878,6 @@
 [w:foot->means->foot]
 [w:foot->spelled->^f o o t]
 [w:feet->spelled->^f e e t]
-[dog->has.4->foot]
-[cat->has.4->foot]
 
 # Classes for concepts the vocabulary names (otherwise they land under Unknown).
 [agreesWithPlural->is-a->Property]
@@ -922,6 +922,19 @@
 [near->is-a->spatialRelationship]
 [on->is-a->spatialRelationship]
 [under->is-a->spatialRelationship]
+[above->is-a->spatialRelationship]
+[across->is-a->spatialRelationship]
+[along->is-a->spatialRelationship]
+[among->is-a->spatialRelationship]
+[around->is-a->spatialRelationship]
+[at->is-a->spatialRelationship]
+[below->is-a->spatialRelationship]
+[beside->is-a->spatialRelationship]
+[between->is-a->spatialRelationship]
+[by->is-a->spatialRelationship]
+[over->is-a->spatialRelationship]
+[through->is-a->spatialRelationship]
+[within->is-a->spatialRelationship]
 [condition->is-a->Abstract]
 [hungry->is-a->condition]
 [wet->is-a->condition]
@@ -1146,15 +1159,19 @@
 [must->is-a->modality]
 [may->is-a->modality]
 [w:could->is-a->modalAuxiliary]
+[w:could->means->could]
 [w:could->modifiesRelationship->could]
 [w:could->spelled->^c o u l d]
 [w:would->is-a->modalAuxiliary]
+[w:would->means->would]
 [w:would->modifiesRelationship->would]
 [w:would->spelled->^w o u l d]
 [w:must->is-a->modalAuxiliary]
+[w:must->means->must]
 [w:must->modifiesRelationship->must]
 [w:must->spelled->^m u s t]
 [w:may->is-a->modalAuxiliary]
+[w:may->means->may]
 [w:may->modifiesRelationship->may]
 [w:may->spelled->^m a y]
 # "The feet were cold": a common adjective that would otherwise be read as a misspelling of "could".
@@ -1468,9 +1485,11 @@
 [might->is-a->modality]
 [shall->is-a->modality]
 [w:might->is-a->modalAuxiliary]
+[w:might->means->might]
 [w:might->modifiesRelationship->might]
 [w:might->spelled->^m i g h t]
 [w:shall->is-a->modalAuxiliary]
+[w:shall->means->shall]
 [w:shall->modifiesRelationship->shall]
 [w:shall->spelled->^s h a l l]
 # Adverbs. here and there name a place as outside does ("Fido is there"; "There was a girl" is an existential, where "there"
@@ -2497,33 +2516,21 @@
 [w:lets->hasPlural->w:let]
 [w:lets->hasPastTense->w:let]
 [w:lets->hasPastParticiple->w:let]
-# Reported speech and thought: "Jim said (that) Fido is green" is [[fido->is.?->green]->statedBy->jim]: what is reported
-# is held possible, never stated, and the report names who it comes from. A verb says which report it is (reportsAs); a
-# report link that assertsComplement ("knows") states what is reported too.
+# Reported speech and thought: "Fido thinks (that) Rover is thirsty" is [fido->thinks->[rover->is.?->thirsty]]: what is
+# reported is held possible, never stated, and is one Thought whoever thinks it. A relationship that assertsComplement
+# ("knows") states what is reported.
 [reportingVerb->is-a->wordType]
 # Not a closed class: a closed class takes stored forms only, and "believed" is read by rule.
 # What is reported is a clause of its own, so a reporting verb joins clauses (as "that" does, a relative pronoun).
 [reportingVerb->hasProperty->joinsClauses]
 [relativePronoun->hasProperty->joinsClauses]
-[reportLink->is-a->provenanceLink]
-[thoughtBy->is-a->reportLink]
-[imaginedBy->is-a->reportLink]
-[suggestedBy->is-a->reportLink]
-[believedBy->is-a->reportLink]
-[knownBy->is-a->reportLink]
-[knownBy->hasProperty->assertsComplement]
+[knows->hasProperty->assertsComplement]
 [w:says->is-a->reportingVerb]
-[w:says->reportsAs->statedBy]
 [w:thinks->is-a->reportingVerb]
-[w:thinks->reportsAs->thoughtBy]
 [w:imagines->is-a->reportingVerb]
-[w:imagines->reportsAs->imaginedBy]
 [w:suggests->is-a->reportingVerb]
-[w:suggests->reportsAs->suggestedBy]
 [w:believes->is-a->reportingVerb]
-[w:believes->reportsAs->believedBy]
 [w:knows->is-a->reportingVerb]
-[w:knows->reportsAs->knownBy]
 # Repairs batch (2026-12-23): "Pursue means chase" (a word with the meaning of another; Synonyms.cs) and "A beagle is a
 # kind of dog".
 [definingWord->is-a->wordType]
@@ -2560,15 +2567,13 @@
 [w:possible->means->possible]
 [likely->is-a->likelihood]
 [possible->is-a->likelihood]
-[likelihood->is-a->Unknown]
+[likelihood->is-a->Abstract]
+[certain->is-a->likelihood]
 [hasLikelihood->is-a->meaningLink]
 [w:fact->is-a->complementNoun]
 [w:fact->spelled->^f a c t]
 [w:fact->means->fact]
 [w:idea->is-a->complementNoun]
-# "What did Rover say?" asks what Rover's report stored, the other way round (repairs batch).
-[says->inverseOf->statedBy]
-[thinks->inverseOf->thoughtBy]
 # Phrasal verbs (repairs batch): a particle after a verb modifies its relationship ("ate up the dinner": eats.up, "ran
 # away": runs.away), before or after the object.
 [particle->is-a->wordType]
@@ -2638,6 +2643,9 @@
 [w:day->is-a->timeNoun]
 [w:morning->is-a->timeNoun]
 [afternoon->is-a->timePoint]
+# A time is listed only with times: "This afternoon, Fido and Rover barked" is not a list of three.
+[isListedApart->is-a->Property]
+[timePoint->hasProperty->isListedApart]
 [w:afternoon->is-a->timeNoun]
 [w:afternoon->means->afternoon]
 [w:afternoon->spelled->^a f t e r n o o n]
@@ -2653,3 +2661,23 @@
 [w:week->is-a->timeNoun]
 [w:week->means->week]
 [w:week->spelled->^w e e k]
+
+# Classes of concepts that had none (KnowledgeAuditTests: nothing is left under Unknown).
+[bucket->is-a->Object]
+[game->is-a->Abstract]
+[fetch->is-a->game]
+[fact->is-a->Abstract]
+[true->is-a->Abstract]
+[time->is-a->Abstract]
+[day->is-a->timePoint]
+[next->is-a->Abstract]
+[sudden->is-a->Abstract]
+[course->is-a->Abstract]
+[top->is-a->Abstract]
+[front->is-a->Abstract]
+[takesSubjectFrom->is-a->grammarLink]
+[assertsComplement->is-a->Property]
+[describesAsKind->is-a->Property]
+[heldPossible->is-a->Property]
+[introducesReferent->is-a->Property]
+[unasserted->is-a->Property]

@@ -56,6 +56,49 @@ public class ModuleInterpretHierarchyTests
     public void Adjuncts(string statement, string question, string expected) =>
         Assert.Contains(expected, Answer(statement, question));
 
+    // A place or time before a list of subjects: the comma after it doesn't start the list, and each subject's event is stated
+    // and placed.
+    [Theory]
+    [InlineData("In the yard, Fido, Rover and Spot chased the cat.", "Who chased the cat?", "Fido chased the cat.\nRover chased the cat.\nSpot chased the cat.")]
+    [InlineData("In the yard, Fido, Rover and Spot chased the cat.", "Where did Spot chase the cat?", "Spot chased the cat in a yard.")]
+    [InlineData("In the yard, Fido and Rover chased the cat.", "Did Rover chase the cat in the yard?", "Rover chased the cat in the yard.")]
+    [InlineData("In the yard, the dog that chased the cat chased the cat.", "Who chased the cat?", "chased the cat")]
+    [InlineData("This afternoon, Fido went to the yard.", "Where did Fido go?", "yard")]
+    [InlineData("This afternoon, Fido and Rover chased the cat.", "Who chased the cat?", "Fido chased the cat.\nRover chased the cat.")]
+    public void APlaceBeforeAList(string statement, string question, string expected) =>
+        Assert.Contains(expected, Answer(statement, question).Replace("\r", ""));
+
+    // "that" is definite before a noun ("that dog"), not as a relative pronoun; what it introduces may have no target.
+    [Theory]
+    [InlineData("Fido is a dog that barks.", "Does Fido bark?", "Fido barks.")]
+    [InlineData("Rover is a big dog that barks.", "Is Rover big?", "Rover is big.")]
+    [InlineData("Rover is a dog who can read.", "Can Rover read?", "Rover can read.")]
+    [InlineData("Fido is a dog that is brown.", "Is Fido brown?", "Fido is brown.")]
+    [InlineData("Fido is the dog that barks.", "Does Fido bark?", "Fido barks.")]
+    public void AKindDescribedByAClause(string statement, string question, string expected) =>
+        Assert.Contains(expected, Answer(statement, question));
+
+    // A question about what is attached to an event: its auxiliary's tense and negation belong to the event.
+    [Theory]
+    [InlineData("Fido barks.", "Who barks?", "Fido barks")]
+    [InlineData("Fido barks.", "Who can bark?", "Fido can bark")]
+    [InlineData("Fido barked.", "Who barked?", "Fido barked")]
+    [InlineData("Fido doesn't bark.", "Who barks?", "I don't know")]
+    [InlineData("Fido hands the ball to the cat.", "What does Fido hand to the cat?", "Fido hands the ball to the cat")]
+    [InlineData("Fido hands the ball to the cat.", "Who hands the ball to the cat?", "Fido hands the ball to the cat")]
+    [InlineData("Fido hands the ball to the cat.", "Does Fido hand the ball to Rover?", "I don't know")]
+    [InlineData("Fido handed the ball to the cat.", "Did Fido hand the ball to the cat?", "Fido handed the ball to the cat")]
+    [InlineData("Fido handed the ball to the cat.", "What did Fido hand to the cat?", "Fido handed the ball to the cat")]
+    [InlineData("Fido does not hand the ball to the cat.", "Does Fido hand the ball to the cat?", "No, Fido does not hand the ball to a cat")]
+    [InlineData("Fido does not chase the cat.", "Does Fido chase the cat?", "No, Fido does not chase the cat")]
+    [InlineData("Fido can not bark.", "Can Fido bark?", "No, Fido can not bark")]
+    [InlineData("Fido can hand the ball to the cat.", "Can Fido hand the ball to the cat?", "Fido can hand the ball to the cat")]
+    [InlineData("Fido does not hand the ball to the cat.", "Does Fido hand the ball to Rover?", "I don't know")]
+    [InlineData("Fido chased the cat in the yard.", "Did Fido chase the cat in the yard?", "Fido chased the cat in the yard")]
+    [InlineData("Fido ran happily.", "How did Fido run?", "Fido ran happily")]
+    public void QuestionsAboutEvents(string statement, string question, string expected) =>
+        Assert.Contains(expected, Answer(statement, question));
+
     // Step 3: gapped parts derived from every predicate, complement and adjunct; one open role filled.
     [Theory]
     [InlineData("Fido hands the ball to the cat.", "Who does Fido hand the ball to?", "cat")]
@@ -76,7 +119,7 @@ public class ModuleInterpretHierarchyTests
     [InlineData("Rover said that Fido is brown.", "Who said Fido is brown?", "Rover said that Fido is brown")]
     [InlineData("Fido and Spot said that Rover is green.", "Did Spot say that Rover is green?", "Spot said that Rover is green")]
     [InlineData("Rover knows the fact that Fido is brown.", "Is Fido brown?", "Fido is brown")]
-    [InlineData("Fido is outside, Rover thinks.", "Did Rover think Fido is outside?", "Rover thought that Fido is outside")]
+    [InlineData("Fido is outside, Rover thinks.", "Does Rover think Fido is outside?", "Rover thinks that Fido is outside")]
     public void Reports(string statement, string question, string expected) =>
         Assert.Contains(expected, Answer(statement, question));
 

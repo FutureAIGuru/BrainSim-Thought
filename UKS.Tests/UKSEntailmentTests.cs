@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Xunit;
 
@@ -33,6 +34,22 @@ public class UKSEntailmentTests
         Assert.Equal(["fido eats dogfood", "?? entails ??.can"], store.GetEvidence(result).Select(Said));
     }
 
+    // Having four is having; having none is not. A number asked for is that number.
+    [Theory]
+    [InlineData("has.4", "has", true)]
+    [InlineData("has.4", "has.can", true)]
+    [InlineData("has.4", "has.3", false)]
+    [InlineData("has.4", "has.NOT", false)]
+    [InlineData("has.0", "has", false)]
+    [InlineData("has.0", "has.NOT", true)]
+    [InlineData("has", "has.4", false)]
+    public void ANumberEntailsTheRelationship(string known, string asked, bool follows)
+    {
+        var store = NewStore();
+        store.AddStatement("fido", known, "leg");
+        Assert.Equal(follows, Ask(store, "fido", asked, "leg").Count > 0);
+    }
+
     [Fact]
     public void AWildcardQueryFindsWhatAKnownLinkEntails()
     {
@@ -44,6 +61,24 @@ public class UKSEntailmentTests
         Assert.Equal(["fido eats.can dogfood"], Ask(store, "fido", "Action.can", "??").Select(Said));
         // "Who can eat dogfood?"
         Assert.Equal(["fido eats.can dogfood"], Ask(store, "??", "eats.can", "dogfood").Select(Said));
+    }
+
+    [Fact]
+    public void OnlyTheTypeKnownFindsEveryLinkOfIt()
+    {
+        var store = NewStore();
+        store.AddStatement("barks", "is-a", "Action");
+        store.AddStatement("fido", "barks", (Thought?)null);
+        store.AddStatement("rover", "eats", "dogfood");
+        static string Fact(Link link) => $"{link.From!.Label} {link.LinkType!.Label} {link.To?.Label}".Trim();
+        List<string> Who(string type) =>
+            store.ApplyTestOrSetAction(new Link(store.Labeled("??"), store.GetOrAddThought(type + ".?"), null)).Select(Fact).ToList();
+
+        Assert.Equal(["fido barks"], Who("barks"));
+        Assert.Equal(["fido barks.can"], Who("barks.can"));
+        Assert.Equal(["rover eats dogfood"], Who("eats"));
+        // Class memberships are not listed.
+        Assert.Empty(Who("is-a"));
     }
 
     [Theory]

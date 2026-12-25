@@ -32,7 +32,7 @@ public sealed partial class ModuleInterpret
     // Records the pattern that stated each fact (statedBy), so its evidence can be traced later.
     private void RecordSource(IEnumerable<Link> facts, Thought pattern)
     {
-        Thought statedBy = theUKS.GetOrAddThought("statedBy", "LinkType");
+        Thought statedBy = LinkTypeOf("statedBy");
         foreach (Link fact in facts) fact.AddLink(statedBy, pattern);
     }
 }

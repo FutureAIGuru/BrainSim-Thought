@@ -47,3 +47,7 @@ work without it"). An active memory of a few dozen sentences should be enough; f
   can go.
 - Explanations taught through teaching leave no record of their own yet; typed text's capitals are not in the
   characters (lowercased).
+
+2026-12-25: what a match means (`[match->means->fido]`) is not kept: the links are removed after each input and when a saved
+network is initialized (`ForgetMatchMeanings`). Nothing read them again, and they hid what else points to a concept. The matches
+and their walks stay, so a sentence's meanings can be bound again (`GetMeanings`); a fact has `readFrom` its sentence.

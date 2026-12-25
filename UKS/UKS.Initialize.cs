@@ -174,7 +174,6 @@ public partial class UKS
         AddStatement("NO", "is-a", "ClauseType");
         AddStatement("NOT", "hasProperty", "isNegative");
         AddStatement("NO", "hasProperty", "isNegative");
-        AddEntailmentKnowledge();
 
         //Numbers
         GetOrAddThought("number", "abstract");
@@ -199,6 +198,7 @@ public partial class UKS
             GetOrAddThought(i.ToString(), "digit");
         for (int i = 9; i > 0; i--)
             AddStatement(i.ToString(), "greaterThan", (i - 1).ToString());
+        AddEntailmentKnowledge();
         {
             List<Thought> digits = new();
             for (int i = 0; i < 10; i++)

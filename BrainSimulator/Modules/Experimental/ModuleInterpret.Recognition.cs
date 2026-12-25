@@ -98,6 +98,9 @@ public sealed partial class ModuleInterpret
         Reads = template => !template.HasProperty("saysOnly"),
         // A match's meaning is bound when it is recognized (design review D6).
         Bind = BindAtRecord,
+        // A template that fits every word but means nothing doesn't settle a sentence ("This afternoon, Fido went to the
+        // yard" as a topic, "this afternoon", with no gap to fill): its clauses are still looked for.
+        Settles = match => match.LinksTo.Any(link => link.LinkType == means),
     };
 
     /// <summary>
@@ -475,12 +478,8 @@ public sealed partial class ModuleInterpret
                 // Nor a relationship to what its type can't reach (excludesTarget: a place receives nothing, so "came to the
                 // yard" is where it came, not to whom).
                 if (resolved is Link reaching && ReachesExcluded(reaching)) continue;
-                // A frame asking where an event was (lendsToEvent) lends to the event: "Where did Fido chase the cat?".
-                if (resolved is Link placed && lent.Count > 0 && template.HasProperty("lendsToEvent") && placed.From is Link happened &&
-                    Modified(happened.LinkType, lent) is Thought eventType)
-                    resolved = new Link(new Link(happened.From, eventType, happened.To), placed.LinkType, placed.To);
-                else if (resolved is Link modified && lent.Count > 0 && !IsReferentDescriptor(modified) && Modified(modified.LinkType, lent) is Thought type)
-                    resolved = new Link(modified.From, type, modified.To);
+                if (resolved is Link modified && lent.Count > 0 && !IsReferentDescriptor(modified))
+                    resolved = WithLent(modified, lent);
                 // A question asks about the relationship its words supply (the outer one). So does a template
                 // whose source is a question ("Was Fido in the yard yesterday?": a question placed at a time;
                 // "Is Fido green if Fido is outside?": a question's result on a condition).
@@ -491,6 +490,8 @@ public sealed partial class ModuleInterpret
             }
         // A phrase describing its referent means that referent, not facts about its class.
         if (template.HasProperty("describesReferent")) bound = DescribedReferent(bound, match, pattern, start, last);
+        // "This afternoon, Fido and Rover" is no list: a time is listed only with times.
+        if (template.HasProperty("distributes") && MixesKinds(bound)) return false;
         // What an earlier round bound from an inner reading this one no longer takes is replaced, not
         // kept beside it: a better inner reading may get its meaning a round later ("chased the cat
         // to the yard": the recipient reading first, then the destination, which fits better).
@@ -511,6 +512,32 @@ public sealed partial class ModuleInterpret
                 meanings.Add(meaning);
         }
         return added;
+    }
+
+    // Whether some conjuncts, but not all, are of a class that isListedApart (BasicWords: timePoint).
+    private static bool MixesKinds(List<Thought> conjuncts)
+    {
+        foreach (Thought conjunct in conjuncts)
+        {
+            if (conjunct is Link) continue;
+            foreach (Thought kind in conjunct.AncestorsWithSelf())
+            {
+                if (!HasOwnProperty(kind, kind.Store.Labeled("isListedApart")!)) continue;
+                foreach (Thought other in conjuncts)
+                    if (!other.HasAncestor(kind)) return true;
+            }
+        }
+        return false;
+    }
+
+    // A relationship with what the words of its template add. What is attached to an event (its place, recipient, time or
+    // manner) has no tense of its own: "Did Fido hand the ball to the cat?" is about a past handing,
+    // [[fido->was.hands->ball]->recipient->cat].
+    private Link WithLent(Link relationship, List<Thought> lent)
+    {
+        if (relationship.From is Link happened && IsNestedWrite(happened))
+            return new Link(WithLent(happened, lent), relationship.LinkType, relationship.To);
+        return Modified(relationship.LinkType, lent) is Thought type ? new Link(relationship.From, type, relationship.To) : relationship;
     }
 
     // Whether two meanings are the same: the same Thought, or relationships of the same parts.
@@ -546,7 +573,16 @@ public sealed partial class ModuleInterpret
         // A predicate or complement supplies every relationship it means ("is small and black": two).
         if (TemplateOf(child).HasProperty("meansRelationship"))
             return child.LinksTo.Where(link => link.LinkType == means && link.To is Link && !IsReferentDescriptor(link.To)).Select(link => link.To).ToList();
-        if (!TemplateOf(child).HasProperty("distributes")) return [UsableMeaning(child)!];
+        Thought usable = UsableMeaning(child)!;
+        // A clause supplies every statement it means ("In the yard, Fido and Rover chased the cat": two chases, each placed).
+        if (IsClause(TemplateOf(child)) && !IsIntroduction(usable))
+        {
+            var statements = new List<Thought>();
+            foreach (Link link in child.LinksTo)
+                if (link.LinkType == means && link.To is Link statement && !IsReferentDescriptor(statement)) statements.Add(statement);
+            return statements;
+        }
+        if (!TemplateOf(child).HasProperty("distributes")) return [usable];
         return child.LinksTo.Where(link => link.LinkType == means && (link.To is not Link || IsReferentDescriptor(link.To))).Select(link => link.To).ToList();
     }
 
@@ -706,8 +742,12 @@ public sealed partial class ModuleInterpret
                 else if (ValueFor(step).HasAncestor(unknownWordType)) read.Guessed.Add(step.First);
         }
         finally { askingWordsRead.Remove(match); }
-        // A result cut short by the circle is not remembered: asked from outside it, it may be more.
-        if (askingWordsRead.Count == 0) wordsReadKnown[match] = read;
+        // A result cut short by the circle is not remembered: asked from outside it, it may be more. An inner reading
+        // reads only words within the outer one's, so only a reading of the same words can have cut this one short.
+        bool cutShort = false;
+        foreach (Thought asking in askingWordsRead)
+            if (ReferenceEquals(MatchStart(asking), start) && ReferenceEquals(EndOf(asking), EndOf(match))) cutShort = true;
+        if (!cutShort) wordsReadKnown[match] = read;
         return read;
     }
 
@@ -923,7 +963,6 @@ public sealed partial class ModuleInterpret
                         element.VLU.HasProperty("unasserted") ? Unasserted(value) :
                         element.VLU.HasProperty("heldPossible") ? (ReportAsserts(pattern, start, last, match) ? value : Possible(value)) :
                         element.VLU.HasProperty("describesAsKind") ? AsKind(value) :
-                        ElementClasses(element.VLU).Any(wordClass => wordClass.HasAncestor("reportingVerb")) ? ReportLink(word, element, match) ?? value :
                         element.VLU.HasAncestor("askedRole") ? theUKS.GetOrAddThought($"??.{value.Label}")! :
                         ElementClasses(element.VLU).Any(wordClass => wordClass.HasProperty("asksForValue")) ? theUKS.Labeled("??")! :
                         value.HasProperty(setRelationship) && AddedMeaning(InflectionOf(word)) is null
@@ -966,7 +1005,7 @@ public sealed partial class ModuleInterpret
 
     /// <summary>
     /// What is reported ("Jim said that Fido is green"): each write in it becomes a possibility, [fido->is.?->green], so
-    /// it is held, never stated, unless the report link assertsComplement ("knows"), when it is stated as it is.
+    /// it is held, never stated, unless the verb's relationship assertsComplement ("knows"), when it is stated as it is.
     /// </summary>
     private Thought Possible(Thought value) =>
         value is not Link link || IsReferentDescriptor(link) ? value :
@@ -993,26 +1032,17 @@ public sealed partial class ModuleInterpret
         return false;
     }
 
-    // Whether a report states what it reports: the report link its verb names assertsComplement ("knows").
+    // Whether a report states what it reports: its verb's relationship assertsComplement ("knows").
     private bool ReportAsserts(SeqElement pattern, SeqElement start, SeqElement last, Thought match)
     {
         for (SeqElement? element = pattern; element is not null; element = element.NXT)
         {
             if (!ElementClasses(element.VLU).Any(wordClass => wordClass.HasAncestor("reportingVerb"))) continue;
             for (SeqElement? word = start; word is not null && word != last.NXT; word = word.NXT)
-                if (Fills(word, element, match) && ReportLink(word, element, match) is Thought report)
-                    return theUKS.GetPlainLinkType(report)?.HasProperty("assertsComplement") == true;
+                if (Fills(word, element, match))
+                    return FilledValues(word, element, match).Any(relationship => CoreType(relationship).HasProperty("assertsComplement"));
         }
         return false;
-    }
-
-    // The report link a reporting verb names (BasicWords: [w:says->reportsAs->statedBy]), as a write: statedBy.!.
-    private Thought? ReportLink(SeqElement word, SeqElement element, Thought match)
-    {
-        Thought value = ValueFor(word, element.VLU, TemplateOf(match));
-        Thought verb = BaseWordOf(value, out _) ?? value;
-        if (verb.GetTargetOfFirstLinkOfType("reportsAs") is not Thought report) return null;
-        return theUKS.GetOrAddThought($"{report.Label}.!");
     }
 
     /// <summary>

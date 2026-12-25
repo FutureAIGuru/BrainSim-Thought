@@ -30,14 +30,14 @@ public class ModuleInterpretCompositionTests
     [Theory]
     // Negation, composed with each kind of template; contractions read as two words.
     [InlineData("Fido is not in the kitchen.", "fido|located.not|kitchen")]
-    [InlineData("The cat is not chasing Fido.", "cat|chases.ongoing.not|fido")]
+    [InlineData("The cat is not chasing Fido.", "cat0|chases.ongoing.not|fido")]
     [InlineData("Fido isn't brown.", "fido|is.not|brown")]
     [InlineData("Fido wasn't brown.", "fido|was.is.not|brown")]
     [InlineData("Fido doesn't chase cats.", "fido|chases.not|cat")]
     [InlineData("Fido did not go outside.", "fido|was.goes.not|outside")]
-    [InlineData("Fido can't chase the cat.", "fido|chases.can.not|cat")]
-    [InlineData("Fido cannot chase the cat.", "fido|chases.can.not|cat")]
-    [InlineData("Fido won't chase the cat.", "fido|chases.will.not|cat")]
+    [InlineData("Fido can't chase the cat.", "fido|chases.can.not|cat0")]
+    [InlineData("Fido cannot chase the cat.", "fido|chases.can.not|cat0")]
+    [InlineData("Fido won't chase the cat.", "fido|chases.will.not|cat0")]
     // "no" before a noun negates the relationship: the same as the negated verb.
     [InlineData("No dogs chase cats.", "dog|chases.not|cat")]
     [InlineData("Dogs don't chase cats.", "dog|chases.not|cat")]
@@ -53,7 +53,7 @@ public class ModuleInterpretCompositionTests
     [InlineData("Fido was in the yard.", "fido|was.located|yard")]
     [InlineData("Fido had a ball.", "fido|was.has|ball")]
     // Conjoined phrases: the relationship is meant of each conjunct.
-    [InlineData("Fido chased the cat and the dog.", "fido|was.chases|cat", "fido|was.chases|dog")]
+    [InlineData("Fido chased the cat and the dog.", "fido|was.chases|cat0", "fido|was.chases|dog0")]
     [InlineData("Fido and the cat are in the kitchen.", "fido|located|kitchen", "cat|located|kitchen")]
     [InlineData("A dog is small and black.", "dog|is|small", "dog|is|black")]
     [InlineData("Fido and Rover are dogs.", "fido|is-a|dog", "rover|is-a|dog")]

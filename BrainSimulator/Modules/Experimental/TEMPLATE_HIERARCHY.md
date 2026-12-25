@@ -23,6 +23,35 @@ A design for covering the grammar inventory (`GRAMMAR_INVENTORY.md`) with one co
 - Answers, not templates: "What does Fido hand to the cat?" (a question about a nested event), "Who barks?" (the store finds no link for an open subject and no target: [??→barks.?]), "Why is Fido hungry?" drops the reason's negation ("Because Fido ate"), "Rover said Fido is brown" then "Is Fido brown?" says yes.
 - Merges not done because generation uses the templates: nounPhrase1/nounPhrase5/stackedAdjectives into modifiedNoun, the wh-question templates, the relative-clause templates, the extrapositions.
 
+**Decisions for the rest** (user, 2026-12-24):
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | I and you | In input, "I" is the user and "you" the system; in the system's output they are reversed. |
+| 2 | Commands | The understood subject is "you", resolved to whoever is addressed: "Fido said to the cat, go home" means the cat goes home. (Proposed, not contradicted: held as a request, not asserted.) |
+| 3 | Verb frames | Both: WordNet's frames as weak starting ones, strengthened or weakened by experience. A frame only ranks readings, never forbids one, and covers only the verb's own complements: any number of adjuncts may follow any verb. |
+| 4 | Ellipsis | Deferred, to be part of the pronoun antecedent system. |
+| 5 | Minor sentences | A speech act kept in sentence memory, not knowledge (proposed, not contradicted). |
+| 6 | Degrees | `[fido->big.equal->rover]`, `big.most` within a class; "too ... to" is the adjective plus "can't". |
+| 7 | Generation | After the reading templates are finished, together with the remaining merges. |
+
+## Lists and adjuncts first (2026-12-24)
+
+- "In the yard, Fido, Rover and Spot chased the cat." took over 700 s and is read in under 1 s (`WordsRead` remembers inner
+  readings). The place is the yard alone (`firstConjunctRole`), and each subject's event is stated and placed.
+- "This afternoon, Fido and Rover ..." is no list of three (`isListedApart`).
+- "Fido is a dog that barks/that is brown." is read (relative "that" is not definite; a description may have no target).
+- Grid: 856 of 871 answered as expected, 15 wrong, none unread.
+- Known: "Fido has gone the yard." for "went to the yard"; "Does a dog have legs?" says "No, a dog has 4 legs."; "Fido is one
+  of the dogs", taught, isn't read.
+
+**Answering, first pass** (2026-12-24):
+- "Who barks?": `FindLinks` with only the type known searches the type's links and those of types entailing it (never is-a).
+- A question about what is attached to an event (recipient, place, manner): the auxiliary's tense and negation go to the event (`WithLent`; `lendsToEvent` is gone), and `Execute` asks the event first, then the attachment of each one found; `AttachedRefutation`: not handing it to the cat says nothing about Rover. Also fixes "Did Fido chase the cat in the yard?".
+- Saying them: `EventOf`/`WithEventType` lend a modifier to the event; `negatedDoPredicate` (saysOnly) says "does not chase", which had been a raw relationship.
+- Known slow: saying a negated event with an attachment (about 12 s, for the generation phase).
+- Left: "who" with an unresolved pronoun or "the N that isn't Fido"; described subjects in some questions.
+
 **The result in numbers.** About 132 templates cover every row of the inventory: 71 of today's 118 kept (10 of them words-about-words), 47 merged into 18 general ones, and 43 new. Today's 118 cover about a third of the inventory, because many of them are the same construction written for one shape each.
 
 **The idea.** A sentence is a combination of parts; each part is one template; a template takes the *classes* of the parts below it, never particular sentences. A taught template or idiom sits under the general one it specializes and wins by specificity (`Preferred` → `LiteralsLessThanAnother`). "He kicked the bucket over the fence" (the idiom read where the literal reading should win) is a known later problem of that ranking, not of the hierarchy.

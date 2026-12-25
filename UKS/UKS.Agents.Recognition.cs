@@ -679,7 +679,7 @@ public static class RecognitionAgents
             }
             if (added) allowLoneGuesses = false;
             else if (deferredAtClauseStart && !allowLoneGuessesAtClauseStarts) allowLoneGuessesAtClauseStarts = added = true;
-            else if (lookForClauses && !allowClauses && stage.Passes.ClauseClasses?.Count > 0 && HasJoining(first, stage) && !IsCovered(first, stage))
+            else if (lookForClauses && !allowClauses && stage.Passes.ClauseClasses?.Count > 0 && HasJoining(first, stage) && !IsCovered(first, stage, rules))
             {
                 allowClauses = added = true;
                 // The phrases read so far may join clauses too ("One day" before "a dog barked").
@@ -782,6 +782,12 @@ public static class RecognitionAgents
         return string.Join(", ", labels);
     }
 
+    /// <summary>
+    /// Makes ready what recognizing with a walked stage needs (its search options), so that reading the first input
+    /// adds nothing to the store but the input.
+    /// </summary>
+    public static void PrepareStage(this UKS store, Thought stage) => SearchOptionsOf(store, Read(stage));
+
     // The search options a walked stage recognizes with, made once per store (outside the undo history): complete
     // matches from the start, wildcards, recorded matches as fillers (and their heads), and the stage's values:
     // other readings, modifiers, guesses.
@@ -854,12 +860,14 @@ public static class RecognitionAgents
             MatchesAt(element).Where(match => TemplateOf(match)?.HasProperty(joinedBy) == true)
                 .Select(EndOf).OfType<SeqElement>();
 
-    // Whether a match of the stage reads the input from its first element to its last.
-    private static bool IsCovered(SeqElement first, Stage stage)
+    // Whether a match of the stage reads the input from its first element to its last, and settles it (WalkRules.Settles).
+    private static bool IsCovered(SeqElement first, Stage stage, WalkRules rules)
     {
         SeqElement last = first;
         while (last.NXT is SeqElement next) last = next;
-        return Covering(first, last, stage).Count > 0;
+        foreach (Thought match in Covering(first, last, stage))
+            if (rules.Settles?.Invoke(match) != false) return true;
+        return false;
     }
 
     // A guess (StageValues.GuessedValue) no match starts at, read only by one-element templates.
@@ -903,6 +911,8 @@ public static class RecognitionAgents
         // Called when a match is recorded or found again, with every walk the search found for it (a host binds its
         // meaning then).
         public Action<Thought, IReadOnlyList<IReadOnlyList<WalkStep>>>? Bind { get; init; }
+        // Whether a match reading the whole input settles it, so no clauses are looked for (a host: one with a meaning).
+        public Func<Thought, bool>? Settles { get; init; }
     }
 
     /// <summary>

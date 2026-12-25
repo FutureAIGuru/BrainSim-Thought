@@ -131,6 +131,8 @@ public partial class UKS
         Thought? filterTarget = l.HasLink("filterBy")?.To;
         Link? filter = filterTarget is null && linkType is null ? null : new Link(this) { LinkType = linkType, To = filterTarget };
         if (from is null && to is null && linkType is null) return results;
+        // A compound source or target is matched part by part (UKS.Compound.cs).
+        if (linkType is not null && (from is Link || to is Link)) return FindCompound(from, linkType, to, filterTarget, exactly: false);
 
         // An is-a search lists the source's parents (is-a links are paths, not query results).
         if (linkType is not null && linkType == IsAType && from is not null)
@@ -174,6 +176,46 @@ public partial class UKS
                     recordedEvidence.AddOrUpdate(entailed, GetEvidence(link).DefaultIfEmpty(link).Concat(rules).ToList());
                     results.Add(entailed);
                 }
+            }
+        }
+        // Only the type is known ("Who barks?"): search from the type. An is-a search with both ends open would
+        // list every class membership there is.
+        else if (linkType is not null && linkType != IsAType)
+            results.AddRange(FindLinksOfType(linkType, filterTarget));
+        return results;
+    }
+
+    // The stored links of a type, whatever their source and target, then those whose type entails it, as the
+    // entailed link ("Who can bark?" from barks). Patterns (a wildcard source) are not facts.
+    private List<Link> FindLinksOfType(Thought linkType, Thought? filterTarget)
+    {
+        List<Link> results = new();
+        bool Matches(Link link) => link.From is Thought source && !source.HasProperty("isWildcard") &&
+            (filterTarget is null || link.To?.HasAncestor(filterTarget) == true);
+
+        foreach (Link link in linkType.LinksAsType)
+            if (Matches(link)) results.Add(link);
+
+        // A type that entails this one shares a part with it or with a descendant of one (chases for Action.can).
+        HashSet<Thought> candidates = new(ReferenceEqualityComparer.Instance);
+        foreach (Thought part in PartsOf(linkType) ?? [linkType])
+        {
+            candidates.Add(part);
+            candidates.UnionWith(part.Descendants);
+        }
+        candidates.Remove(linkType);
+
+        EntailmentContext entailment = new(EntailmentRules());
+        foreach (Thought type in candidates)
+        {
+            IReadOnlyList<Link> links = type.LinksAsType;
+            if (links.Count == 0 || EntailedType(type, linkType, entailment) is not var (entailedType, rules)) continue;
+            foreach (Link link in links)
+            {
+                if (!Matches(link) || results.Any(found => found.From == link.From && found.LinkType == entailedType && found.To == link.To)) continue;
+                Link entailed = new(link.From, entailedType, link.To) { Weight = link.Weight };
+                recordedEvidence.AddOrUpdate(entailed, GetEvidence(link).DefaultIfEmpty(link).Concat(rules).ToList());
+                results.Add(entailed);
             }
         }
         return results;

@@ -137,6 +137,7 @@
 # means each of its conjuncts, and the relationship is meant of each.
 [headRole->is-a->templateRole]
 [secondConjunctRole->is-a->templateRole]
+[firstConjunctRole->is-a->templateRole]
 [distributes->is-a->Property]
 [wordPhrase->is-a->template]
 # "is not", "does not", "can not" (and isn't, doesn't, can't: contractions)
@@ -411,8 +412,6 @@
 [whereEventQuestion->hasWords->^w:where ??.auxiliary ??.nounPhrase.subjectRole ??.eventPredicate.eventRole]
 [whereEventQuestion->means->[??.eventPredicate.eventRole->located.?->??]]
 # "Where did Fido chase the cat?": "did" says when the chase was ([[fido->was.chases->cat]->located.?->??]), not when it was there.
-[lendsToEvent->is-a->Property]
-[whereEventQuestion->hasProperty->lendsToEvent]
 # The question frames, each written once for every predicate. A frame asks about the relationship its
 # predicate or complement means (asksQuestion), with what its own words lend ("Was", "Can").
 # "Is Fido brown?", "Was Fido in the yard?", "Is Fido not a dog?"
@@ -485,9 +484,8 @@
 [negativeInversionTemplate->means->??.predicate]
 [negativeInversionTemplate->is-a->clause]
 [negativeInversionTemplate->hasProperty->readsOnly]
-# "Jim said (that) Fido is green": [[fido->is.?->green]->statedBy->jim]. The reporting verb names the report link
-# (BasicWords: reportsAs); what is reported (heldPossible) is a possibility, not a statement, unless the report link
-# assertsComplement ("Jim knows that Fido is green" states it). "that" is optional: another word order.
+# "Jim said (that) Fido is green": [jim->was.says->[fido->is.?->green]]. What is reported (heldPossible) is a
+# possibility, not a statement, unless the verb's relationship assertsComplement ("Jim knows that Fido is green" states it). "that" is optional: another word order.
 [reportedRole->is-a->templateRole]
 [reportedRole->hasProperty->heldPossible]
 # Questions in disguise. "Do you know where Fido is?" / "Tell me where Fido is." ask the embedded question: "where Fido
@@ -690,6 +688,13 @@
 [negatedModalPredicate->hasWords->^??.modalAuxiliary ??.negationWord ??.eventPredicate]
 [negatedModalPredicate->means->??.eventPredicate]
 [negatedModalPredicate->hasProperty->saysOnly]
+# The same with do: "Fido does not hand the ball to the cat" for hands.NOT.
+[negatedDoPredicate->is-a->predicate]
+[negatedDoPredicate->hasWords->^??.doAuxiliary ??.negationWord ??.eventPredicate]
+[negatedDoPredicate->means->??.eventPredicate]
+[negatedDoPredicate->hasProperty->saysOnly]
+# "do" comes right after the subject, never after another auxiliary ("can do not bark").
+[doAuxiliary->followsWord->noun]
 # Questions about a report (repairs batch): "Did Rover say Fido is brown?", "Who said Fido is brown?".
 # Phrasal verbs (repairs batch): "ate up the dinner", "ran away" (the verb and its particle stand for the verb, the
 # particle lending its meaning), "chased the cat away" (the particle after the object).
@@ -708,15 +713,17 @@
 # list. "Fido and Rover" (conjoinedNounPhrase), "Fido, Rover and Spot", "Fido, Rover, and Spot": the items before "and" are
 # a commaList, which is no noun phrase by itself (so "Fido, a dog, ..." stays an appositive), and longer lists pile up to
 # the left ("Fido, Rover, Spot and Kenny" is ((Fido, Rover), Spot) and Kenny). Each means every member (distributes).
+# The first item is a firstConjunctRole, not a headRole: a headed phrase stands wherever its head's class does, which would
+# make a commaList a noun phrase after all ("In the yard, Fido, Rover and Spot barked": in the yard and in Fido).
 [nounList->is-a->template]
 [commaList->is-a->nounList]
-[commaList->hasWords->^??.nounPhrase.headRole w:comma ??.nounPhrase.secondConjunctRole]
-[commaList->means->??.nounPhrase.headRole]
+[commaList->hasWords->^??.nounPhrase.firstConjunctRole w:comma ??.nounPhrase.secondConjunctRole]
+[commaList->means->??.nounPhrase.firstConjunctRole]
 [commaList->means->??.nounPhrase.secondConjunctRole]
 [commaList->hasProperty->distributes]
 [longerCommaList->is-a->nounList]
-[longerCommaList->hasWords->^??.nounList.headRole w:comma ??.nounPhrase.secondConjunctRole]
-[longerCommaList->means->??.nounList.headRole]
+[longerCommaList->hasWords->^??.nounList.firstConjunctRole w:comma ??.nounPhrase.secondConjunctRole]
+[longerCommaList->means->??.nounList.firstConjunctRole]
 [longerCommaList->means->??.nounPhrase.secondConjunctRole]
 [longerCommaList->hasProperty->distributes]
 [listedNounPhrase->is-a->nounPhrase]
@@ -799,11 +806,11 @@
 [placeCleftFirstTemplate->hasWords->^w:where ??.nounPhrase.subjectRole ??.gappedPredicate ??.copula ??.nounPhrase.placeGapRole]
 # Level 5, reports: "said (that) Fido is green", "knows the fact that Fido is green" is a predicate whose subject is open, so
 # the clause, the question frames and the modals take it as any predicate: "Rover said ...", "Did Rover say ...?", "Who said
-# ...?", "Rover can say ...". The reporting verb names the report link (BasicWords: reportsAs); what is reported
-# (heldPossible) is a possibility, unless the report link assertsComplement ("knows").
+# ...?", "Rover can say ...". What is reported (heldPossible) is a possibility, unless the
+# verb's relationship assertsComplement ("knows").
 [reportPredicate->is-a->predicate]
 [reportPredicate->hasWords->^??.reportingVerb ??.clause.reportedRole]
-[reportPredicate->means->[??.clause.reportedRole->??.reportingVerb->subjectRole]]
+[reportPredicate->means->[subjectRole->??.reportingVerb->??.clause.reportedRole]]
 [reportPredicate->hasProperty->readsOnly]
 [reportThatPredicate->wordOrderOf->reportPredicate]
 [reportThatPredicate->hasWords->^??.reportingVerb w:that ??.clause.reportedRole]
@@ -891,7 +898,6 @@
 [mannerQuestion->is-a->template]
 [mannerQuestion->hasWords->^w:how ??.auxiliary ??.nounPhrase.subjectRole ??.eventPredicate.eventRole]
 [mannerQuestion->means->[??.eventPredicate.eventRole->manner.?->??]]
-[mannerQuestion->hasProperty->lendsToEvent]
 [mannerQuestion->hasProperty->readsOnly]
 # Level 10, more rearrangements: a noun phrase taken up again by a pronoun ("Fido, he is green": the clause, its subject the
 # noun phrase), and a report after its clause ("Fido is outside, Rover thinks": as "Rover thinks Fido is outside").
@@ -903,5 +909,5 @@
 [parentheticalReport->is-a->template]
 [parentheticalReport->is-a->clause]
 [parentheticalReport->hasWords->^??.clause.reportedRole w:comma ??.nounPhrase.subjectRole ??.reportingVerb]
-[parentheticalReport->means->[??.clause.reportedRole->??.reportingVerb->??.nounPhrase.subjectRole]]
+[parentheticalReport->means->[??.nounPhrase.subjectRole->??.reportingVerb->??.clause.reportedRole]]
 [parentheticalReport->hasProperty->readsOnly]

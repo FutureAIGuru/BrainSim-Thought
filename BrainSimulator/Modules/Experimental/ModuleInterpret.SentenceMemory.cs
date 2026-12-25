@@ -16,6 +16,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UKS;
+using UKS.Agents;
 using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
@@ -23,8 +24,8 @@ namespace BrainSimulator.Modules;
 /// <summary>
 /// Sentence memory (step 1 of SENTENCE_MEMORY.md): every input, statement or question, understood or not, is
 /// kept under Sentence as a full record: its characters and words (sequences of its own), every reading the
-/// recognizer found on them (match records, fills, phrase facets, meanings), the reading that won and what came
-/// of it. The record is written outside the undo history (UKS.ChangeOutsideUndo), so it stays whatever the
+/// recognizer found on them (match records, fills), the reading that won and what came of it. What the matches meant
+/// is needed only while the input is read, and goes after it (ForgetMatchMeanings). The record is written outside the undo history (UKS.ChangeOutsideUndo), so it stays whatever the
 /// reading leads to; what the reading did to knowledge (facts, a word's guessed class, a learned verb, a
 /// referent) is still undone unless the sentence is kept. Sentences fade: each input lowers every earlier
 /// sentence's weight; nothing is deleted yet.
@@ -111,6 +112,19 @@ public sealed partial class ModuleInterpret
                      !(wordForm is not null && made.HasAncestor(wordForm))).ToList())
             Forget(made);
         return FadeSentences(record);
+    }
+
+    /// <summary>
+    /// Removes the means links of every match ([[[word→startsMatch→template]→endsAt→word]→means→fido]) once an input has
+    /// been read and acted on: nothing reads them again, and there are so many that they hide what else points to a
+    /// concept. A sentence's matches and the walks they were read with stay, so its meanings can be bound again
+    /// (GetMeanings), and what it stated has its own link to it (readFrom). The meanings of words and templates stay.
+    /// </summary>
+    private void ForgetMatchMeanings()
+    {
+        if (means is null) return;
+        foreach (Link meaning in means.LinksAsType)
+            if (meaning.From is Link match && RecognitionAgents.IsMatch(match)) match.RemoveLink(meaning);
     }
 
     // Every sentence but the newest fades; the newest is at full weight. Returns a line for the report.

@@ -35,9 +35,20 @@ public sealed partial class ModuleInterpret
         if (fact.LinkType.HasProperty(setRelationship) || fact.LinkType.HasProperty("isPossible")) return null;
 
         questionNouns = NounsOf(question);
+        clausesSaid = new();
         try { return Generate(fact) ?? GenerateWithLentInflection(fact) ?? GenerateWithLentMeaning(fact) ?? GenerateWithWordPhrases(fact); }
-        finally { questionNouns = null; }
+        finally { questionNouns = null; clausesSaid = null; }
     }
+
+    // The relationship a fact's auxiliaries modify: the event something is attached to ([[fido->hands.NOT->ball]->recipient->cat]
+    // is "does not hand": Recognition's WithLent in reverse), else the fact itself. A fact with a clause as its target
+    // ("because the cat came") is not looked into: its words could modify either clause.
+    private Link EventOf(Link fact) =>
+        fact.From is Link happened && fact.To is not Link && IsAction(happened) ? EventOf(happened) : fact;
+
+    // A fact with the type of its event (EventOf) replaced.
+    private Link WithEventType(Link fact, Thought type) => ReferenceEquals(EventOf(fact), fact)
+        ? new Link(fact.From, type, fact.To) : new Link(WithEventType((Link)fact.From!, type), fact.LinkType, fact.To);
 
     // While set, a free choice of a class that lends its meaning (a number word) must mean this; while
     // null, such a class is never a free choice (it would say a number the fact doesn't have).
@@ -51,7 +62,7 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private string? GenerateWithLentMeaning(Link fact)
     {
-        string[] parts = fact.LinkType!.Label.Split('.');
+        string[] parts = EventOf(fact).LinkType!.Label.Split('.');
         if (parts.Length < 2) return null;
         foreach (string part in parts)
         {
@@ -61,7 +72,7 @@ public sealed partial class ModuleInterpret
             lentMeaning = addition;
             try
             {
-                if (Generate(new Link(fact.From, type, fact.To)) is string sentence) return sentence;
+                if (Generate(WithEventType(fact, type)) is string sentence) return sentence;
             }
             finally { lentMeaning = null; }
         }
@@ -86,7 +97,7 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private string? GenerateWithLentInflection(Link fact)
     {
-        string[] parts = fact.LinkType.Label.Split('.');
+        string[] parts = EventOf(fact).LinkType!.Label.Split('.');
         foreach (Thought inflection in inflectionRoot?.Descendants.Where(inflection => AddedMeaning(inflection) is not null).ToList() ?? [])
         {
             string added = AddedMeaning(inflection)!.Label;
@@ -96,7 +107,7 @@ public sealed partial class ModuleInterpret
             lentInflection = inflection;
             try
             {
-                if (Generate(new Link(fact.From, type, fact.To)) is string sentence) return sentence;
+                if (Generate(WithEventType(fact, type)) is string sentence) return sentence;
             }
             finally { lentInflection = null; }
         }
@@ -120,11 +131,11 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private string? GenerateWithWordPhrases(Link fact)
     {
-        wordPhraseFactType = fact.LinkType;
+        wordPhraseFactType = EventOf(fact).LinkType;
         try
         {
             if (Generate(fact) is string sentence) return sentence;
-            string[] parts = fact.LinkType!.Label.Split('.');
+            string[] parts = EventOf(fact).LinkType!.Label.Split('.');
             if (parts.Length < 2) return null;
             foreach (string part in parts)
             {
@@ -134,7 +145,7 @@ public sealed partial class ModuleInterpret
                 lentModifier = modifier;
                 try
                 {
-                    if (Generate(new Link(fact.From, type, fact.To)) is string modified) return modified;
+                    if (Generate(WithEventType(fact, type)) is string modified) return modified;
                 }
                 finally { lentModifier = null; }
             }
@@ -148,19 +159,22 @@ public sealed partial class ModuleInterpret
             }
             if (lent.Count < 2 || theUKS.Labeled(string.Join(".", rest)) is not Thought core) return null;
             lentModifiers = lent;
-            try { return Generate(new Link(fact.From, core, fact.To)); }
+            try { return Generate(WithEventType(fact, core)); }
             finally { lentModifiers = null; }
         }
         finally { wordPhraseFactType = null; }
     }
+
+    // What the words that modify the relationship add ("can", "not"), one each.
+    private List<Thought> ModifiersOf(List<Thought> words) => words.SelectMany(word => WordClasses(word)
+        .Select(wordClass => wordClass.GetTargetOfFirstLinkOfType("modifiesRelationship")).OfType<Thought>().Take(1)).ToList();
 
     // Each word that modifies the relationship ("can", "not") modifies the type being said, and the
     // lent modifier is among them.
     private bool ModifiersFit(List<Thought> words)
     {
         if (wordPhraseFactType is null) return true;
-        var modifiers = words.SelectMany(word => WordClasses(word)
-            .Select(wordClass => wordClass.GetTargetOfFirstLinkOfType("modifiesRelationship")).OfType<Thought>().Take(1)).ToList();
+        List<Thought> modifiers = ModifiersOf(words);
         return modifiers.All(modifier => wordPhraseFactType.HasAncestor(modifier)) &&
             (lentModifier is null || modifiers.Any(modifier => ReferenceEquals(modifier, lentModifier))) &&
             (lentModifiers is null || lentModifiers.All(lent => modifiers.Any(modifier => ReferenceEquals(modifier, lent))));
@@ -369,8 +383,29 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private IEnumerable<(List<Thought> Words, Dictionary<Thought, Thought> Roles)> NestedWays(Thought element, Link fact, bool allowChoices)
     {
+        // A way whose words can't be in the sentence (a modifier the fact doesn't have: ModifiersFit), or that says and
+        // leaves open just what an earlier way did, is dropped here, before it is combined with every way to say the rest.
+        var offered = new List<(List<Thought> Words, Dictionary<Thought, Thought> Roles)>();
+        foreach (var way in AllNestedWays(element, fact, allowChoices))
+        {
+            if (wordPhraseFactType is not null && !ModifiersOf(way.Words).All(modifier => wordPhraseFactType.HasAncestor(modifier))) continue;
+            if (offered.Any(earlier => SameWay(earlier, way))) continue;
+            offered.Add(way);
+            yield return way;
+        }
+    }
+
+    // Whether two ways have the same words, in order, and leave the same roles open for the same Thoughts.
+    private static bool SameWay((List<Thought> Words, Dictionary<Thought, Thought> Roles) a, (List<Thought> Words, Dictionary<Thought, Thought> Roles) b) =>
+        a.Words.SequenceEqual(b.Words, ReferenceEqualityComparer.Instance) && a.Roles.Count == b.Roles.Count &&
+        a.Roles.All(role => b.Roles.TryGetValue(role.Key, out Thought? value) && ReferenceEquals(value, role.Value));
+
+    private IEnumerable<(List<Thought> Words, Dictionary<Thought, Thought> Roles)> AllNestedWays(Thought element, Link fact, bool allowChoices)
+    {
         foreach (Thought wordClass in ElementClasses(element).Where(wordClass => wordClass.HasProperty("meansRelationship")))
-            foreach (Thought template in wordClass.Descendants.Distinct().Where(Says).ToList())
+            // While a modifier must be said, the templates with a word for one ("does not" + a predicate) come first.
+            foreach (Thought template in wordClass.Descendants.Distinct().Where(Says).OrderBy(template =>
+                (lentModifier is not null || lentModifiers is not null) && SaysOnlyAModifier((SeqElement)template.GetTargetOfFirstLinkOfType(hasWords)!) ? 0 : 1).ToList())
             {
                 if (wordPhraseFactType is null && (ModifiesRelationship((SeqElement)template.GetTargetOfFirstLinkOfType(hasWords)!) ||
                     SaysOnlyAModifier((SeqElement)template.GetTargetOfFirstLinkOfType(hasWords)!))) continue;
@@ -485,6 +520,22 @@ public sealed partial class ModuleInterpret
     // The words a fact is said with as a sentence of its own (GenerateSentence's passes), or null. What
     // the sentence around it is being said with (a lent tense, a modifier) is not lent to it.
     private List<Thought>? WordsSaying(Link fact)
+    {
+        // Each way of saying the sentence around a clause asks for the same clause again.
+        if (clausesSaid is not null)
+            foreach (var (said, words) in clausesSaid)
+                if (SameMeaning(said, fact)) return words;
+        bool outermost = statementsBeingSaid.Count == 0;
+        List<Thought>? result = FindWordsSaying(fact);
+        // One not said inside another may only have been refused because of the other.
+        if (result is not null || outermost) clausesSaid?.Add((fact, result));
+        return result;
+    }
+
+    // The clauses said within the sentence being generated, with their words (null: nothing says it).
+    private List<(Link Fact, List<Thought>? Words)>? clausesSaid;
+
+    private List<Thought>? FindWordsSaying(Link fact)
     {
         // A statement is never said by saying itself (a template meaning only its clause would recurse forever).
         if (!statementsBeingSaid.Add(fact)) return null;

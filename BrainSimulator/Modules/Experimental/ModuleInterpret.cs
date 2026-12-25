@@ -157,6 +157,12 @@ public sealed partial class ModuleInterpret : ModuleBase
     /// </summary>
     public string Add(string text, bool rememberUnknownWords = false)
     {
+        try { return AddToLast(text, rememberUnknownWords); }
+        finally { ForgetMatchMeanings(); }
+    }
+
+    private string AddToLast(string text, bool rememberUnknownWords)
+    {
         corrections.Clear();
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -198,6 +204,12 @@ public sealed partial class ModuleInterpret : ModuleBase
     }
 
     public string Input(string sentence, bool rememberUnknownWords = false)
+    {
+        try { return ReadOrExplain(sentence, rememberUnknownWords); }
+        finally { ForgetMatchMeanings(); }
+    }
+
+    private string ReadOrExplain(string sentence, bool rememberUnknownWords)
     {
         corrections.Clear();
         if (string.IsNullOrWhiteSpace(sentence) && (pendingSentence is not null || pendingCorrection is not null))
@@ -445,10 +457,10 @@ public sealed partial class ModuleInterpret : ModuleBase
     /// </summary>
     private void RecordReading(Thought sentenceThought, Thought template, List<Link> facts)
     {
-        sentenceThought.AddLink(theUKS.GetOrAddThought("readBy", "LinkType"), template);
-        Thought guessedWord = theUKS.GetOrAddThought("guessedWord", "LinkType");
+        sentenceThought.AddLink(LinkTypeOf("readBy"), template);
+        Thought guessedWord = LinkTypeOf("guessedWord");
         foreach (Thought word in guessedWords) sentenceThought.AddLink(guessedWord, word);
-        Thought readFrom = theUKS.GetOrAddThought("readFrom", "LinkType");
+        Thought readFrom = LinkTypeOf("readFrom");
         foreach (Link fact in facts) fact.AddLink(readFrom, sentenceThought);
     }
 
@@ -1268,14 +1280,24 @@ Forget(other);
             // question finds ([question->atTime.?->??]). The inner question is asked first, then this one
             // of each relationship it found: the answer is the relationship placed at its time.
             // A wildcard query finds copies (FindLinks): what is known about a relationship is on the stored one.
-            // (Not a report's: what was said is the possibility it stored, asked as it is: "Did Rover say Fido is brown?".)
-            if (question && action.From is Link inner && IsQuery(inner) && !action.LinkType.HasAncestor("provenanceLink"))
+            if (question && action.From is Link inner && IsQuery(inner))
             {
                 foreach (Link answer in Execute([inner]))
                 {
                     Link found = theUKS.GetLink(answer.From, answer.LinkType, answer.To) ?? answer;
                     results.AddRange(Execute([new Link(found, action.LinkType, action.To)]));
                 }
+                continue;
+            }
+            // "Did Fido hand the ball to the cat?", "What does Fido hand to the cat?": a question about what is attached to
+            // an event. The event is asked first, then the attachment of each one found.
+            if (question && action.From is Link happened && IsNestedWrite(happened) &&
+                AsQuery(happened.LinkType) is Thought eventQuery)
+            {
+                foreach (Link found in Execute([new Link(happened.From, eventQuery, happened.To)]))
+                    if (theUKS.GetLink(found.From, found.LinkType, found.To) is Link stored)
+                        results.AddRange(Execute([new Link(stored, action.LinkType, action.To)]));
+                refutation = AttachedRefutation(refutation, action);
                 continue;
             }
             // A relationship with no target ("Fido can read") has none to resolve.
@@ -1346,52 +1368,43 @@ Forget(other);
                 continue;
             }
             // A relationship stored the other way round by its inverse ("smaller" learned as bigger's inverse) is asked that way.
-            // Where a report came from has no tense of its own ("Did Rover say ...?" asks statedBy).
-            if (question && CoreType(type) is Thought provenance && !ReferenceEquals(provenance, Unmooded(type)) && provenance.HasAncestor("provenanceLink") &&
-                theUKS.GetOrAddThought(provenance.Label + ".?") is Thought untensed)
-            {
-                executed = new Link(executed.From, untensed, executed.To);
-                type = Unmooded(untensed);
-            }
-            // So is what a report stored ("What did Rover say?": [rover→was.says→??] is [??→statedBy→rover]), whatever the tense.
-            if (question && executed.To is Thought askedTarget && !IsOpen(executed.From) &&
-                (Unmooded(type).GetTargetOfFirstLinkOfType("inverseOf") ?? (IsOpen(askedTarget) ? CoreType(type).GetTargetOfFirstLinkOfType("inverseOf") : null))
-                    is Thought askedInverse &&
-                (!IsOpen(askedTarget) || askedInverse.HasAncestor("provenanceLink")) &&
-                theUKS.GetOrAddThought(askedInverse.Label + ".?") is Thought inverseQuery)
-                executed = new Link(askedTarget, inverseQuery, executed.From);
-            IEnumerable<Link> applied = question && executed.From is Link reportedThing && Unmooded(executed.LinkType!).HasAncestor("provenanceLink")
-                ? ReportsOf(reportedThing, Unmooded(executed.LinkType!), executed.To) : theUKS.ApplyTestOrSetAction(executed).ToList();
+            // The UKS matches compounds, turns inverses around, and leaves out other times, modalities and outer places.
+            IReadOnlyList<Link> applied = theUKS.ApplyTestOrSetAction(executed);
             if (aboutWords) BecomeForm(to);
             // A yes/no question: keep what the UKS evaluated to answer it, before anything else queries.
             if (question && !IsOpen(executed.From) && !IsOpen(executed.To))
             {
                 RecordEvidence(executed);
                 // "Is Fido in the doghouse?" while Fido is in the yard: a known fact rules it out. A
-                // question about the past is not ruled out by the present (Fido was in many places).
-                if (!applied.Any() && !type.HasProperty("isHistorical")) refutation = Contradiction(executed);
+                // question about the past is not ruled out by the present (Fido was in many places), but by its own
+                // denial ("Fido did not know that Rover is hungry").
+                if (!applied.Any() && (!type.HasProperty("isHistorical") || executed.To is Link)) refutation = Contradiction(executed) ?? Contradiction(TurnedAround(executed));
             }
-            if (question && !type.HasProperty("isHistorical"))
-                applied = applied.Where(result => result.LinkType?.HasProperty("isHistorical") != true);
-            // "Where is Fido?" asks where Fido is, not where Fido should or will be: an answer whose type a
-            // modality qualifies (located.should; BasicWords) answers only a question asking it.
-            if (question)
-                applied = applied.Where(result => Modalities(result.LinkType).All(Modalities(type).Contains));
-            // "Where is Fido?": in the doghouse, not also in the yard the doghouse is in. Of exclusive values,
-            // one reached through another is left out of an open question's answer (a yes/no question uses it).
-            if (question && IsOpen(executed.To))
-                applied = Innermost(applied.ToList());
-            if (question && type.HasProperty("isHistorical"))
+            // "A dog has legs" when a dog has 4: the UKS keeps the more specific one, which already says it.
+            if (!question && !aboutWords && applied.FirstOrDefault() is Link kept && ReferenceEquals(kept.To, executed.To) &&
+                theUKS.GetPlainLinkType(type) is Thought told && !ReferenceEquals(kept.LinkType, told) && kept.LinkType!.HasAncestor(told))
             {
-                List<Link> remembered = Remembered(executed);
-                // The latest remembered value is where it was just before now; a told past has no
-                // place in that order, so it answers "before" only when nothing is remembered.
-                applied = sooner is not null && remembered.FirstOrDefault() is Link latest ? [latest]
-                    : remembered.Concat(applied.Where(told => !remembered.Any(value => value.LinkType == told.LinkType && value.To == told.To))).ToList();
+                alreadyKnown.Add(kept);
+                continue;
             }
+            // "Where was Fido before?": the latest remembered value is where it was just before now; a told past has no
+            // place in that order, so it answers "before" only when nothing is remembered.
+            if (sooner is not null && theUKS.GetHistory(executed.From, theUKS.GetPlainLinkType(type), executed.To).FirstOrDefault() is Link latest)
+                applied = [latest];
             results.AddRange(applied);
         }
         return results;
+    }
+
+    // What rules out an event also rules it out with an attachment ("Fido does not hand the ball" to anyone), unless what
+    // is known not to have happened has another one: not handing the ball to the cat says nothing about handing it to
+    // Rover. With the attachment asked about, that is said too.
+    private Link? AttachedRefutation(Link? ruledOut, Link asked)
+    {
+        if (ruledOut is null || theUKS.GetPlainLinkType(asked.LinkType) is not Thought attachment) return ruledOut;
+        Link known = theUKS.GetLink(ruledOut.From, ruledOut.LinkType, ruledOut.To) ?? ruledOut;
+        List<Link> attached = known.LinksTo.Where(link => link.LinkType == attachment).ToList();
+        return attached.Count == 0 ? ruledOut : attached.FirstOrDefault(link => link.To == asked.To);
     }
 
     // Statements not stored because they follow along a transitive chain (Execute); reset per input.
@@ -1410,35 +1423,13 @@ Forget(other);
             theUKS.GetEvidence(result).SkipLast(1).Any(step => step.LinkType?.HasAncestor(type) == true));
     }
 
-    // Results without those reached through another, exclusive result (its link on their evidence): the
-    // doghouse, not the yard the doghouse is in.
-    private List<Link> Innermost(List<Link> results) =>
-        results.Where(result => !results.Any(other => !ReferenceEquals(other, result) &&
-            theUKS.LinksAreExclusive(other, result) &&
-            theUKS.GetEvidence(result).Any(step => ReferenceEquals(step.From, other.From) &&
-                ReferenceEquals(step.LinkType, other.LinkType) && ReferenceEquals(step.To, other.To)))).ToList();
+    // A question the other way round, by its type's inverse ("smaller" asked as bigger), or null if it has none.
+    private Link? TurnedAround(Link asked) =>
+        Unmooded(asked.LinkType!).GetTargetOfFirstLinkOfType("inverseOf") is Thought inverse && asked.To is not null &&
+        theUKS.GetOrAddThought(inverse.Label + ".?") is Thought inverseQuery ? new Link(asked.To, inverseQuery, asked.From) : null;
 
-    // The modalities qualifying a relationship type (located.should: should).
-    private List<Thought> Modalities(Thought? type) =>
-        type is null || theUKS.Labeled("modality") is not Thought modality ? [] :
-            type.Ancestors.Where(ancestor => ancestor.Parents.Contains(modality)).ToList();
-
-    /// <summary>
-    /// What is remembered of the past relationship a query asks about: the values displaced from the
-    /// subject, which UKS.History keeps only in its events sequence (newest first, each a was.TYPE
-    /// link), where queries don't look. Only the sequence's order is used, not its validUntil times.
-    /// </summary>
-    private List<Link> Remembered(Link query)
-    {
-        var found = new List<Link>();
-        if (query.From is null || IsOpen(query.From) || theUKS.GetPlainLinkType(query.LinkType) is not Thought type) return found;
-        var visited = new HashSet<SeqElement>(ReferenceEqualityComparer.Instance);
-        for (var cell = query.From.GetTargetOfFirstLinkOfType("events") as SeqElement; cell is not null && visited.Add(cell); cell = cell.NXT)
-            if (cell.VLU is Link { LinkType: { } archivedType } archived && archivedType.HasAncestor(type) &&
-                (IsOpen(query.To) || ReferenceEquals(archived.To, query.To)) && !found.Contains(archived))
-                found.Add(archived);
-        return found;
-    }
+    // A link type of the vocabulary, made only if it is missing (naming a parent here would give it a second one).
+    private Thought LinkTypeOf(string label) => theUKS.Labeled(label) ?? theUKS.GetOrAddThought(label, "LinkType")!;
 
     // A type without one of its additions (was.located.before.? without before: was.located.?), or
     // null if it hasn't that addition.
@@ -1532,21 +1523,6 @@ Forget(other);
                 link.To is null ? null : Unasserted(link.To));
 
     // A proposition: a nested relationship whose type is neither a write (TYPE.!) nor a question (TYPE.?).
-    // Where something said came from ("Who said Fido is brown?"): the provenance links of the type asked from what was said
-    // (the same relationship: a report's possibility is stored only on its report) to the source asked, or, asked who, to
-    // anything.
-    private List<Link> ReportsOf(Link reported, Thought type, Thought? source)
-    {
-        var reports = new List<Link>();
-        IEnumerable<Thought> sources = source is not null && !IsOpen(source) ? [source] : theUKS.Labeled("Thought")?.Descendants ?? [];
-        foreach (Thought candidate in sources)
-            foreach (Link report in candidate.LinksFrom)
-                if (report.LinkType is Thought reportType && reportType.HasAncestor(type) && report.From is Link said && SameMeaning(said, reported) &&
-                    !reports.Contains(report))
-                    reports.Add(report);
-        return reports;
-    }
-
     private bool IsProposition(Thought? operand) =>
         operand is Link { LinkType: Thought type } && !IsReferentDescriptor(operand) &&
         !type.HasProperty(setRelationship) && !type.HasProperty("isPossible");
@@ -1570,6 +1546,12 @@ Forget(other);
         {
             Thought? source = Resolved(possibility.From, question), target = Resolved(possibility.To, question);
             return source is not null && theUKS.GetLink(source, possibility.LinkType, target) is Link held ? held : operand;
+        }
+        // Reported, it is stored as a possibility, one whoever holds it: [rover→is.?→thirsty], a link of Rover's.
+        if (operand is Link { LinkType: Thought heldType } reported && heldType.HasProperty("isPossible"))
+        {
+            Thought? source = Resolved(reported.From, question), target = Resolved(reported.To, question);
+            return source is null || reported.To is not null && target is null ? null : theUKS.AddStatement(source, heldType, target);
         }
         if (operand is not Link written || written.LinkType?.HasProperty(setRelationship) != true) return operand;
         Thought? from = Resolved(written.From, question), to = Resolved(written.To, question);

@@ -1,3 +1,6 @@
 #nullable enable
 UKS.UKS.AddUnsharedSequence(string! label, System.Collections.Generic.IReadOnlyList<UKS.Thought!>? targets) -> UKS.SeqElement?
 UKS.UKS.ChangeOutsideUndo(System.Action! change) -> void
+UKS.Thought.MentionedIn.get -> System.Collections.Generic.IReadOnlyList<UKS.Link!>!
+UKS.UKS.GetHistory(UKS.ThoughtRef source, UKS.ThoughtRef linkType, UKS.ThoughtRef target) -> System.Collections.Generic.IReadOnlyList<UKS.Link!>!
+UKS.UKS.sThought.isMentioned -> bool

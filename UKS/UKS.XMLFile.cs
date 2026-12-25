@@ -110,6 +110,9 @@ public partial class UKS
         public float maxWeight = 1;
         [DefaultValue(false)]
         public bool isPlastic;
+        // A link only inside another (Fido thinks Rover is hungry), not itself stated: it must not be a fact once loaded.
+        [DefaultValue(false)]
+        public bool isMentioned;
         [DefaultValue(null)]
         public object? V;
         public override string ToString()
@@ -132,7 +135,12 @@ public partial class UKS
             if (Labeled("BrainSim") is Thought brainSim)
                 FormatContentForSaving(brainSim);
             if (Labeled("Thought") is Thought thoughtRoot)
+            {
                 FormatContentForSaving(thoughtRoot);
+                // What only mentions Thoughts last, so that the order of the rest (and of links once loaded) doesn't
+                // depend on it.
+                FormatContentForSaving(thoughtRoot, withMentions: true);
+            }
             return UKSTemp;
         }
         finally
@@ -204,6 +212,7 @@ public partial class UKS
             };
             if (t is Link lnk)
             {
+                st.isMentioned = !lnk.IsStored;
                 st.source = GetIndex(lnk.From);
                 st.linkType = GetIndex(lnk.LinkType);
                 st.target = GetIndex(lnk.To);
@@ -215,11 +224,11 @@ public partial class UKS
         return index;
     }
 
-    private void FormatContentForSaving(Thought? root)
+    private void FormatContentForSaving(Thought? root, bool withMentions = false)
     {
         if (root is null) return;
         GetIndex(root);
-        foreach (var t in root.EnumerateSubThoughts())
+        foreach (var t in root.EnumerateSubThoughts(withMentions))
             GetIndex(t);
     }
 
@@ -437,7 +446,7 @@ public partial class UKS
                 theLink.MaxWeight = st.maxWeight;
                 theLink.IsPlastic = st.isPlastic;
                 theLink.Value = st.V;
-                if (theLink.From is null || theLink.LinkType is null)
+                if (theLink.From is null || theLink.LinkType is null || st.isMentioned)
                     continue;
                 // Wire the deserialized link itself. Creating another Link here
                 // separates its endpoints from the IF/property metadata attached by label,
@@ -466,6 +475,7 @@ public partial class UKS
             lock (operation.LinkType.LinksAsTypeWriteable)
                 operation.LinkType.LinksAsTypeWriteable.RemoveAll(link => ReferenceEquals(link, operation));
         }
+        AddAllMentions();
 
     }
 }

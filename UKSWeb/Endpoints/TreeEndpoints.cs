@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using UKS.Helpers;
 
 namespace UKSWeb;
 
@@ -89,8 +90,9 @@ public static class TreeEndpoints
 
     private static bool IsConditional(Link link) =>
         link.LinkType?.Label == "evidence" ||
-        link.LinkType?.HasProperty("isPossible") == true || link.LinkType?.HasProperty("isConditional") == true ||
-        link.LinksTo.Any(condition => condition.LinkType?.HasProperty("isConditional") == true);
+        !link.IsHeldPossible() &&  // what someone thinks is shown
+        (link.LinkType?.HasProperty("isPossible") == true || link.LinkType?.HasProperty("isConditional") == true ||
+        link.LinksTo.Any(condition => condition.LinkType?.HasProperty("isConditional") == true));
 
     private static TreeRow Row(UKS.UKS uks, Thought thought, string kind, Options options)
     {

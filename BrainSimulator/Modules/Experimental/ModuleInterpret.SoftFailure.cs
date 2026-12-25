@@ -493,7 +493,11 @@ public sealed partial class ModuleInterpret
         Thought record = input ?? theUKS.GetOrAddThought("SentenceIn*", "Sentence")!;
         List<Thought> chunks = material.Chunks.Select(kept => kept.Known is Thought known && known.HasAncestor(patternRoot) ? ChunkOf(known) : Restored(kept)).ToList();
         if (input is null && material.Words.Select(Restored).ToList() is { Count: > 0 } words) theUKS.AddSequenceAndLink(record, hasWords, words, allowCompression: false);
-        if (chunks.Count > 0) theUKS.AddSequenceAndLink(record, "hasChunks", chunks, allowCompression: false);
+        // A sequence of the record's own, as its words are: with no phrase in it, AddSequence would find the words themselves.
+        Thought hasChunks = theUKS.GetOrAddThought("hasChunks", "LinkType")!;
+        foreach (Link old in record.LinksTo)
+            if (old.LinkType == hasChunks) record.RemoveLink(old);
+        if (theUKS.AddUnsharedSequence(record.Label + "-chunks", chunks) is SeqElement chunkSequence) record.AddLink(hasChunks, chunkSequence);
         record.AddProperty(theUKS.GetOrAddThought("notUnderstood", "Property")!);
         return $"\n\nKept for learning\n{record.Label}: {string.Join(" ", chunks.Select(chunk => chunk.Label))}" + DiscoverPatterns(record);
 

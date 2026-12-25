@@ -1,0 +1,687 @@
+# Every word with its meaning, for a person to check (KnowledgeAuditTests; UPDATE_MEANINGS=1 writes this again).
+# word = meaning < what the meaning is, up to the top; then what is known of it.
+
+## actionVerb
+w:arrives = arrives < Action
+w:barks = barks < Action
+w:begins = begins < Action
+w:behaves = behaves < Action
+w:bets = bets < Action
+w:bites = bites < Action
+w:blows = blows < Action
+w:bothers = bothers < Action
+w:breaks = breaks < Action
+w:brings = brings < Action
+w:builds = builds < Action
+w:buys = buys < Action
+w:catches = catches < Action
+w:chases = chases < Action
+w:comes = comes < Action
+w:considers = considers < Action
+w:cuts = cuts < Action
+w:digs = digs < Action
+w:dislikes = dislikes < Action
+w:draws = draws < Action
+w:drinks = drinks < Action
+w:eats = eats < Action
+w:falls = falls < Action
+w:finds = finds < Action
+w:flies = flies < Action
+w:forgets = forgets < Action
+w:gets = gets < Action
+w:grows = grows < Action
+w:hands = hands < Action
+w:hears = hears < Action
+w:hides = hides < Action
+w:hits = hits < Action
+w:holds = holds < Action
+w:hurts = hurts < Action
+w:intends = intends < Action
+w:keeps = keeps < Action
+w:kicks = kicks < Action
+w:leaves = leaves < Action
+w:likes = likes < Action
+w:loses = loses < Action
+w:meets = meets < Action
+w:opens = opens < Action
+w:plays = plays < Action
+w:puts = puts < Action
+w:reads = reads < Action
+w:rides = rides < Action
+w:runs = runs < Action
+w:sees = sees < Action
+w:sends = sends < Action
+w:shines = shines < Action
+w:sings = sings < Action
+w:sits = sits < Action
+w:sleeps = sleeps < Action
+w:spends = spends < Action
+w:squeezes = squeezes < Action
+w:stands = stands < Action
+w:stays = stays < Action
+w:strikes = strikes < Action
+w:swims = swims < Action
+w:takes = takes < Action
+w:teaches = teaches < Action
+w:throws = throws < Action
+w:tries = tries < Action
+w:understands = understands < Action
+w:uses = uses < Action
+w:wakes = wakes < Action
+w:wears = wears < Action
+w:wins = wins < Action
+w:wipes = wipes < Action
+w:wonders = wonders < Action
+w:writes = writes < Action
+wf:chasse = chases < Action
+
+## actionVerb, causativeVerb
+w:lets = lets < Action
+w:makes = makes < Action
+
+## actionVerb, objectControlVerb
+w:asks = asks < Action
+w:persuades = persuades < Action
+w:tells = tells < Action
+
+## actionVerb, raisingVerb
+w:appears = appears < modality+Action < linkTypeModifier < LinkType
+w:seems = seems < modality+Action < linkTypeModifier < LinkType
+
+## actionVerb, reportingVerb
+w:believes = believes < Action
+w:imagines = imagines < Action
+w:knows = knows < Action  | assertsComplement
+w:says = says < Action
+w:suggests = suggests < Action
+w:thinks = thinks < Action
+
+## actionVerb, subjectControlVerb
+w:promises = promises < Action
+
+## actionVerb, weatherVerb
+w:rains = rains < Action
+w:snows = snows < Action
+
+## adjective
+w:big = big < size < Abstract
+w:black = black < color < Abstract
+w:brown = brown < color < Abstract
+w:clean = clean < condition < Abstract
+w:cold = cold < condition < Abstract
+w:green = green < color < Abstract
+w:happy = happy < condition < Abstract
+w:large = large < size < Abstract
+w:obvious = obvious < condition < Abstract
+w:old = old < age < Abstract
+w:small = small < size < Abstract
+w:soft = soft < condition < Abstract
+w:sudden = sudden < Abstract
+wf:affamé = hungry < condition < Abstract
+wf:brun = brown < color < Abstract
+wf:grand = large < size < Abstract
+wf:mouillé = wet < condition < Abstract
+wf:noir = black < color < Abstract
+wf:petit = small < size < Abstract
+wf:vert = green < color < Abstract
+
+## adjective, timeDeterminer
+w:next = next < Abstract
+
+## article
+w:a = a < groupRelationship < Abstract
+w:an = a < groupRelationship < Abstract
+w:some =
+w:the = the < groupRelationship < Abstract
+wf:des = a < groupRelationship < Abstract
+wf:la = the < groupRelationship < Abstract
+wf:le = the < groupRelationship < Abstract
+wf:les = the < groupRelationship < Abstract
+wf:un = a < groupRelationship < Abstract
+wf:une = a < groupRelationship < Abstract
+
+## assertingAdjective
+w:certain = certain < likelihood < Abstract
+w:true = true < Abstract
+
+## boundForm
+w:' =
+w:n't =
+
+## clauseConjunction
+w:and = conjoinedWith < meaningLink < languageLink < LinkType  | isCommutative
+w:but = conjoinedWith < meaningLink < languageLink < LinkType  | isCommutative
+
+## comparisonWord
+w:than =
+
+## complementNoun
+w:fact = fact < Abstract
+
+## complementNoun, countNoun
+w:idea = idea < Abstract
+
+## conjunction
+w:nor =
+w:or =
+w:then =
+w:yet =
+wf:et =
+
+## copula
+w:is = is < LinkType
+wf:est = is < LinkType
+
+## countNoun
+w:animal = animal < Object
+w:ball = ball < Object
+w:bed = bed < location < Object
+w:bucket = bucket < Object
+w:building = building < Object
+w:car = car < Object
+w:cat = cat < animal < Object  | has tail; has.4 leg; has fur
+w:cigarette = cigarette < Object
+w:color = color < Abstract
+w:course = course < Abstract
+w:dog = dog < animal < Object  | has tail; has.4 leg
+w:doghouse = doghouse < location < Object
+w:foot = foot < bodyPart < Object
+w:front = front < Abstract
+w:garden = garden < location < Object
+w:house = house < location < Object
+w:kitchen = kitchen < location < Object
+w:leg = leg < bodyPart < Object  | has foot
+w:minute = minute < Abstract
+w:number = number < Abstract  | isExclusive
+w:picture = picture < Object
+w:table = table < location < Object
+w:tail = tail < bodyPart < Object
+w:time = time < Abstract
+w:top = top < Abstract
+w:way = way < Abstract
+w:window = window < Object
+w:yard = yard < location < Object
+
+## countNoun, feminineGender
+wf:cuisine = kitchen < location < Object
+wf:maison = house < location < Object
+wf:patte = leg < bodyPart < Object  | has foot
+wf:queue = tail < bodyPart < Object
+
+## countNoun, masculineGender
+wf:animal = animal < Object
+wf:chat = cat < animal < Object  | has tail; has.4 leg; has fur
+wf:chien = dog < animal < Object  | has tail; has.4 leg
+wf:jardin = yard < location < Object
+wf:oiseau = bird < animal < Object
+
+## definingWord
+w:means =
+
+## degreeAdverb
+w:almost =
+w:nearly =
+w:quite =
+w:rather =
+w:really =
+w:so =
+w:too =
+w:very =
+
+## demonstrative
+w:these =
+w:those =
+
+## demonstrative, relativePronoun
+w:that =
+
+## demonstrative, timeDeterminer
+w:this =
+
+## directionWord
+w:into =
+w:onto =
+w:to = to < functionMeaning < languageElement
+
+## discourseMarker
+w:once = storyOpening < functionMeaning < languageElement
+
+## doAuxiliary
+w:does = do < functionMeaning < languageElement
+
+## exclamationWord, questionWord
+w:how = how < queryMeaning < languageElement
+
+## exclamationWord, thingQuestionWord
+w:what = what < queryMeaning < languageElement
+
+## floatingQuantifier
+w:all =
+w:both =
+w:each =
+
+## freeAdverb
+w:again =
+w:already =
+w:also =
+w:always =
+w:even =
+w:ever =
+w:just =
+w:now =
+w:often =
+w:only =
+w:probably =
+w:softly =
+w:sometimes =
+w:soon =
+w:still =
+w:together =
+
+## freeAdverb, particle
+w:away = away < particleMeaning < linkTypeModifier < LinkType
+w:back = back < particleMeaning < linkTypeModifier < LinkType
+w:down = down < particleMeaning < linkTypeModifier < LinkType
+w:off = off < particleMeaning < linkTypeModifier < LinkType
+w:out = out < particleMeaning < linkTypeModifier < LinkType
+w:up = up < particleMeaning < linkTypeModifier < LinkType
+
+## indefinitePronoun
+w:anybody =
+w:anyone =
+w:anything =
+w:everybody =
+w:everyone =
+w:everything =
+w:nobody =
+w:none =
+w:nothing =
+w:somebody =
+w:someone =
+w:something =
+w:whatever =
+
+## inflectionName
+w:plural = hasPlural < hasInflection < wordLink < languageLink < LinkType  | marksInflection plural
+w:singular = hasSingular < hasInflection < wordLink < languageLink < LinkType  | inverseOf hasPlural
+
+## likelihoodAdjective
+w:likely = likely < likelihood < Abstract
+w:possible = possible < likelihood < Abstract
+
+## locativeAdverb
+w:here = here < location < Object
+w:inside = inside < location < Object
+w:outside = outside < location < Object
+w:there = there < location < Object
+wf:dedans = inside < location < Object
+wf:dehors = outside < location < Object
+
+## massNoun
+w:dinner = dinner < Object
+w:fetch = fetch < game < Abstract
+w:fur = fur < bodyPart < Object
+w:tobacco = tobacco < Object
+
+## modalAuxiliary
+w:can = can < modality < linkTypeModifier < LinkType
+w:could = could < modality < linkTypeModifier < LinkType
+w:may = may < modality < linkTypeModifier < LinkType
+w:might = might < modality < linkTypeModifier < LinkType
+w:must = must < modality < linkTypeModifier < LinkType
+w:shall = shall < modality < linkTypeModifier < LinkType
+w:should = should < modality < linkTypeModifier < LinkType
+w:will = will < modality < linkTypeModifier < LinkType
+w:would = would < modality < linkTypeModifier < LinkType
+
+## motionVerb
+w:goes = goes < Action
+
+## namingWord
+w:called =
+w:named =
+
+## negationWord
+w:never =
+w:not = NOT < ClauseType < LinkType  | isNegative
+
+## negativeDeterminer
+w:neither =
+
+## negativeDeterminer, replyWord
+w:no = negative < answerMeaning < languageElement
+
+## numberWord
+w:0 = 0 < digit+number < number < Abstract
+w:1 = 1 < digit+number < number < Abstract  | greaterThan 0
+w:2 = 2 < digit+number < number < Abstract  | greaterThan 1
+w:3 = 3 < digit+number < number < Abstract  | greaterThan 2
+w:4 = 4 < digit+number < number < Abstract  | greaterThan 3
+w:5 = 5 < digit+number < number < Abstract  | greaterThan 4
+w:6 = 6 < digit+number < number < Abstract  | greaterThan 5
+w:7 = 7 < digit+number < number < Abstract  | greaterThan 6
+w:8 = 8 < digit+number < number < Abstract  | greaterThan 7
+w:9 = 9 < digit+number < number < Abstract  | greaterThan 8
+w:eight = 8 < digit+number < number < Abstract  | greaterThan 7
+w:eleven = 11 < number < Abstract
+w:five = 5 < digit+number < number < Abstract  | greaterThan 4
+w:four = 4 < digit+number < number < Abstract  | greaterThan 3
+w:nine = 9 < digit+number < number < Abstract  | greaterThan 8
+w:one = 1 < digit+number < number < Abstract  | greaterThan 0
+w:seven = 7 < digit+number < number < Abstract  | greaterThan 6
+w:six = 6 < digit+number < number < Abstract  | greaterThan 5
+w:ten = 10 < number < Abstract
+w:three = 3 < digit+number < number < Abstract  | greaterThan 2
+w:twelve = 12 < number < Abstract
+w:twenty = 20 < number < Abstract
+w:two = 2 < digit+number < number < Abstract  | greaterThan 1
+w:zero = 0 < digit+number < number < Abstract
+
+## perfectAuxiliary, possessionVerb
+w:has = has < LinkType  | isTransitive
+
+## perfectParticipleMarker
+w:having = having < functionMeaning < languageElement
+
+## phraseWord
+w:kind =
+w:of =
+w:upon =
+wf:est-ce =
+wf:que =
+
+## placeQuestionWord
+w:where = where < queryMeaning < languageElement
+
+## possessionVerb
+wf:a = has < LinkType  | isTransitive
+
+## possessiveDeterminer
+w:his =
+w:its =
+w:my =
+w:our =
+w:their =
+w:your =
+
+## possessiveDeterminer, pronoun
+w:her = pronounAntecedent < functionMeaning < languageElement
+
+## possessiveMarker
+w:'s = owned-by < LinkType  | inverseOf owns
+
+## possessivePronoun
+w:hers =
+w:mine =
+w:ours =
+w:theirs =
+w:yours =
+
+## preposition
+w:about = about < prepositionRelationship < LinkType
+w:above = located.above < located+above < LinkType
+w:across = located.across < located+across < LinkType
+w:against = against < prepositionRelationship < LinkType
+w:along = located.along < located+along < LinkType
+w:among = located.among < located+among < LinkType
+w:around = located.around < located+around < LinkType
+w:at = located.at < located+at < LinkType
+w:behind = located.behind < located+behind < LinkType
+w:below = located.below < located+below < LinkType
+w:beside = located.beside < located+beside < LinkType
+w:between = located.between < located+between < LinkType
+w:by = located.by < located+by < LinkType
+w:during = during < prepositionRelationship < LinkType
+w:for = for < prepositionRelationship < LinkType
+w:from = from < prepositionRelationship < LinkType
+w:in = located < LinkType  | expectsTarget location
+w:near = located.near < located+near < LinkType
+w:on = located.on < located+on < LinkType
+w:over = located.over < located+over < LinkType
+w:through = located.through < located+through < LinkType
+w:toward = toward < prepositionRelationship < LinkType
+w:towards = toward < prepositionRelationship < LinkType
+w:under = located.under < located+under < LinkType
+w:with = with < prepositionRelationship < LinkType  | describesAs has
+w:within = located.within < located+within < LinkType
+w:without = without < prepositionRelationship < LinkType
+wf:dans = located < LinkType  | expectsTarget location
+wf:sous = located.under < located+under < LinkType
+
+## pronoun
+w:he = pronounAntecedent < functionMeaning < languageElement
+w:herself = reflexiveAntecedent < functionMeaning < languageElement
+w:him = pronounAntecedent < functionMeaning < languageElement
+w:himself = reflexiveAntecedent < functionMeaning < languageElement
+w:i = speaker < Abstract
+w:it = pronounAntecedent < functionMeaning < languageElement
+w:itself = reflexiveAntecedent < functionMeaning < languageElement
+w:me = speaker < Abstract
+w:myself = speaker < Abstract
+w:ourselves = speaker < Abstract
+w:she = pronounAntecedent < functionMeaning < languageElement
+w:them = pronounAntecedent < functionMeaning < languageElement
+w:themselves = reflexiveAntecedent < functionMeaning < languageElement
+w:they = pronounAntecedent < functionMeaning < languageElement
+w:us = speaker < Abstract
+w:we = speaker < Abstract
+w:you = listener < Abstract
+w:yourself = listener < Abstract
+
+## properNoun
+w:abrams = abrams < person < Object
+w:browne = browne < person < Object
+w:fido = fido < dog < animal < Object  | is brown; is small
+w:june = june < timePoint < Abstract
+w:tuesday = tuesday < timePoint < Abstract
+
+## punctuation
+w:closeGuillemet =
+w:closeParenthesis =
+w:colon =
+w:comma = comma < functionMeaning < languageElement
+w:openGuillemet =
+w:openParenthesis =
+w:period =
+w:questionMark =
+w:quotationMark =
+w:semicolon =
+
+## quantifier
+w:another =
+w:any =
+w:either =
+w:enough =
+w:few =
+w:less =
+w:many = many < number+groupRelationship < Abstract
+w:more =
+w:most =
+w:much =
+w:several =
+w:such =
+
+## quantifier, timeDeterminer
+w:every =
+
+## questionWord
+w:when = when < queryMeaning < languageElement
+w:whose =
+w:why = why < queryMeaning < languageElement
+wf:où = where < queryMeaning < languageElement
+
+## questionWord, relativePronoun
+w:which =
+
+## reasonWord, subordinator
+w:because = BECAUSE < ClauseType < LinkType
+
+## relativePronoun, thingQuestionWord
+w:who = who < queryMeaning < languageElement
+
+## replyWord
+w:yes = affirmative < answerMeaning < languageElement
+wf:non = negative < answerMeaning < languageElement
+wf:oui = affirmative < answerMeaning < languageElement
+
+## subordinator
+w:after = AFTER < ClauseType+LinkType < LinkType
+w:although = although < LinkType
+w:as =
+w:before_clause = BEFORE < ClauseType < LinkType  | inverseOf AFTER
+w:if =
+w:since = since < LinkType
+w:though = although < LinkType
+w:unless = unless < LinkType
+w:until = until < LinkType
+w:when_clause = atTime < LinkType
+w:whether =
+w:while = while < LinkType
+wf:si =
+
+## thingQuestionWord
+w:whom =
+
+## timeAdverb
+w:before = BEFORE < ClauseType < LinkType  | inverseOf AFTER
+
+## timeDeterminer
+w:last =
+
+## timeNoun
+w:afternoon = afternoon < timePoint < Abstract
+w:day = day < timePoint < Abstract
+w:evening = evening < timePoint < Abstract
+w:morning = morning < timePoint < Abstract
+w:night = night < timePoint < Abstract
+w:week = week < timePoint < Abstract
+
+## timeWord
+w:today = today < timePoint < Abstract
+w:tomorrow = tomorrow < timePoint < Abstract
+w:tonight = tonight < timePoint < Abstract
+w:yesterday = yesterday < timePoint < Abstract
+
+## unknownWordType
+w:added =
+w:affirmé =
+w:ainsi =
+w:ajout =
+w:annuler =
+w:annulez-le =
+w:annulé =
+w:answer =
+w:aucune =
+w:autrement =
+w:box =
+w:cela =
+w:celle-ci =
+w:ces =
+w:chose =
+w:choses =
+w:comme =
+w:comprends =
+w:compris =
+w:comprise =
+w:connais =
+w:correct =
+w:corrigent =
+w:d'abord =
+w:d'accord =
+w:d'explication =
+w:de =
+w:dernière =
+w:description =
+w:deux =
+w:dire =
+w:déjà =
+w:encore =
+w:enter =
+w:entrez =
+w:explain =
+w:explanation =
+w:expliquent =
+w:faire =
+w:first =
+w:give =
+w:i'll =
+w:i'm =
+w:input =
+w:j'ai =
+w:j'apprends =
+w:je =
+w:l'ai =
+w:learning =
+w:lire =
+w:lu =
+w:m'en =
+w:maintenant =
+w:mais =
+w:mean =
+w:mention =
+w:mentionnent =
+w:merci =
+w:mind =
+w:n'ai =
+w:n'attend =
+w:n'explique =
+w:name =
+w:ne =
+w:new =
+w:ni =
+w:nommer =
+w:nouvelle =
+w:ok =
+w:ou =
+w:par =
+w:parce =
+w:pas =
+w:peux =
+w:phrase =
+w:phrases =
+w:pis =
+w:please =
+w:pourquoi =
+w:pouvez-vous =
+w:pronom =
+w:pronoun =
+w:puis =
+w:qu'une =
+w:quel =
+w:quelque =
+w:quels =
+w:quoi =
+w:raison =
+w:rapporte =
+w:reason =
+w:redonnez =
+w:refers =
+w:relations =
+w:relationships =
+w:remember =
+w:rien =
+w:répondez =
+w:réponse =
+w:sais =
+w:saisie =
+w:se =
+w:sentence =
+w:sentences =
+w:seule =
+w:souviendrai =
+w:stated =
+w:tant =
+w:tapez-les =
+w:thanks =
+w:things =
+w:toujours =
+w:type =
+w:undo =
+w:undone =
+w:va =
+w:voulez =
+w:vouliez-vous =
+w:vous =
+w:waiting =
+w:zone =
+w:à =

@@ -141,6 +141,57 @@ public sealed partial class ModuleInterpret
             if (theUKS.Labeled(former) is Thought renamed && theUKS.Labeled(now) is null) renamed.Label = now;
     }
 
+    /// <summary>
+    /// Reports were stored the other way round until 2026-12-25 ([[rover->is.?->hungry]->thoughtBy->fido]). A saved
+    /// network's are turned around ([fido->thinks->[rover->is.?->hungry]]) and the old relationships removed. statedBy
+    /// stays: it is also which template stated a fact.
+    /// </summary>
+    private void TurnReportsAround()
+    {
+        var verbOf = new Dictionary<string, string>
+        {
+            ["statedBy"] = "says", ["thoughtBy"] = "thinks", ["imaginedBy"] = "imagines", ["suggestedBy"] = "suggests",
+            ["believedBy"] = "believes", ["knownBy"] = "knows",
+        };
+        // Before anything is written: with the inverse still there, what is written would be turned back.
+        foreach (var (former, verb) in verbOf)
+            if (theUKS.Labeled(verb) is Thought reporting && theUKS.Labeled(former) is Thought reversed) reporting.RemoveLink("inverseOf", reversed);
+        theUKS.Labeled("reportsAs")?.Delete();
+
+        // What a report held, in the new form and stored: a report within it turned around too.
+        Thought? Turned(Thought? part)
+        {
+            if (part is not Link { LinkType: Thought type } link) return part;
+            Thought? from = Turned(link.From), to = Turned(link.To);
+            string[] parts = type.Label.Split('.');
+            for (int i = 0; i < parts.Length; i++)
+                if (from is Link && verbOf.TryGetValue(parts[i], out string? verb))
+                {
+                    parts[i] = verb;
+                    (from, to) = (to, from);
+                }
+            return from is null ? null : theUKS.AddStatement(from, theUKS.GetOrAddThought(string.Join(".", parts)), to);
+        }
+        foreach (string former in verbOf.Keys)
+        {
+            if (theUKS.Labeled(former) is not Thought type) continue;
+            var reports = new List<Link>();
+            foreach (Thought special in type.Descendants.Prepend(type).ToList())
+                foreach (Link link in special.LinksAsType)
+                    if (link.From is Link && link.From.LinksTo.Contains(link) && link.To is not null && !link.To.HasAncestor("languagePattern")) reports.Add(link);
+            foreach (Link report in reports)
+            {
+                if (Turned(report) is not Link turned) continue;
+                foreach (Link about in report.LinksTo) turned.AddLink(about.LinkType, about.To);
+                report.From!.RemoveLink(report);
+            }
+            if (former == "statedBy") continue;
+            foreach (Thought special in type.Descendants.ToList()) special.Delete();
+            type.Delete();
+        }
+        theUKS.Labeled("reportLink")?.Delete();
+    }
+
     // Whether a template, word or reply may be used in the current language: it belongs to none, or to it.
     private bool InLanguage(Thought thing) =>
         inLanguage is null || currentLanguage is null || thing.GetTargetOfFirstLinkOfType(inLanguage) is not Thought language ||
@@ -156,6 +207,27 @@ public sealed partial class ModuleInterpret
         {
             string statement = line.Trim();
             if (statement.Length > 0 && !statement.StartsWith('#')) Define(statement);
+        }
+    }
+
+    // Sentences deleted before 2026-12-24 left their words and characters behind, with every match and meaning recorded on
+    // them ([[[^w:a w:dog→startsMatch→nounPhrase2]→endsAt→...]→means→dog]): a sequence with matches that no Thought has goes.
+    private void ForgetOrphanedReadings()
+    {
+        if (theUKS.Labeled("startsMatch") is not Thought startsMatch) return;
+        var read = new HashSet<SeqElement>(ReferenceEqualityComparer.Instance);
+        foreach (Link match in startsMatch.LinksAsType)
+            if (match.From is SeqElement { FRST: SeqElement first }) read.Add(first);
+        foreach (SeqElement first in read)
+        {
+            bool owned = false;
+            foreach (Link reference in first.LinksFrom)
+            {
+                Thought? source = reference.From;
+                while (source is Link inner) source = inner.From;
+                if (source is not SeqElement element || !ReferenceEquals(element.FRST, first)) owned = true;
+            }
+            if (!owned) theUKS.DeleteSequence(first);
         }
     }
 
@@ -208,6 +280,7 @@ public sealed partial class ModuleInterpret
             }
             oldMatches.Delete();
         }
+        ForgetOrphanedReadings();
         // Stage 1 of recognition (RECOGNITION.md): each word's spelling is a template, matched between c:sp.
         wordRoot = theUKS.Labeled("word");
         spelled = theUKS.Labeled("spelled");
@@ -424,7 +497,15 @@ public sealed partial class ModuleInterpret
                     new[] { clause, theUKS.Labeled("questionClause") }.OfType<Thought>().ToList(), joinsClauses));
         // The sentences read: the recent history (context, antecedents), each with its words and readings.
         theUKS.GetOrAddThought("Sentence", "languageElement");
+        // What recording a sentence uses, so that a sentence read and deleted leaves only what it stated.
+        foreach (string provenance in new[] { "readBy", "readFrom", "statedBy", "guessedWord" }) LinkTypeOf(provenance);
+        foreach (string reading in new[] { "hadOutcome", "wonBy" }) theUKS.GetOrAddThought(reading, "readingLink");
+        Thought outcomes = theUKS.GetOrAddThought("readingOutcome", "languageElement")!;
+        foreach (string outcome in new[] { "notRead", "statedNothing", "asked", "stated", "notSettled" }) theUKS.GetOrAddThought(outcome, outcomes);
+        if (sentenceStage is not null) theUKS.PrepareStage(sentenceStage);
         PlaceLanguageCategories();
+        TurnReportsAround();
+        ForgetMatchMeanings();  // a network saved before 2026-12-25 kept them
     }
 
     /// <summary>

@@ -2,7 +2,7 @@
 
 English constructions added as templates (data), each read only (`readsOnly`: generation keeps saying the plain
 sentence). Tests: `UKS.Tests/ModuleInterpretConstructionTests.cs`. User decisions: reported speech is
-`[[fido->is.?->green]->statedBy->jim]`; "I" is the speaker, "you" the listener; tag questions ask and store nothing;
+`[jim->was.says->[fido->is.?->green]]` (since 2026-12-25; before, `[[fido->is.?->green]->statedBy->jim]`); "I" is the speaker, "you" the listener; tag questions ask and store nothing;
 focus and emphasis are not represented (clefts, inversion, exclamatives mean their plain sentence).
 
 | Step | Construction | Example | Status | Meaning |

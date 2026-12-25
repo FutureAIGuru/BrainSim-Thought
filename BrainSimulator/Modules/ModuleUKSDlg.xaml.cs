@@ -197,7 +197,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
             //FOR DEMO ONLY...
             //if (l.LinkType.Label != "means") continue;
             if (showConditionals.IsChecked != true && l.LinkType.Label == "evidence") continue;
-            if (showConditionals.IsChecked != true)
+            if (showConditionals.IsChecked != true && !l.IsHeldPossible()) // what someone thinks is shown
                 if (l.LinkType?.HasProperty("isPossible") == true || l.LinkType?.HasProperty("isConditional") == true ||
                     l.LinksTo.Any(link => link.LinkType?.HasProperty("isConditional") == true)) continue;
             TreeViewItem tviLink = GetTreeChildFormatted(currentLabel, l);
@@ -224,7 +224,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
         var sortedLinks = t.LinksFrom.OrderBy(x => x?.LinkType?.Label).ToList();
         foreach (Link r in sortedLinks)
         {
-            if (showConditionals.IsChecked != true)
+            if (showConditionals.IsChecked != true && !r.IsHeldPossible())
                 if (r.LinkType?.HasProperty("isPossible") == true || r.LinkType?.HasProperty("isConditional") == true ||
                     r.LinksTo.Any(link => link.LinkType?.HasProperty("isConditional") == true)) continue;
 
@@ -325,7 +325,7 @@ public partial class ModuleUKSDlg : ModuleBaseDlg
             (child.Children.Count > 0 ||
              child.LinksTo.Any(link =>
                  (detailsCB.IsChecked != false || link.LinkType?.Label != "is-a") &&
-                 (showConditionals.IsChecked == true ||
+                 (showConditionals.IsChecked == true || link.IsHeldPossible() ||
                   (link.LinkType?.HasProperty("isPossible") != true &&
                    link.LinkType?.HasProperty("isConditional") != true &&
                    !link.LinksTo.Any(condition => condition.LinkType?.HasProperty("isConditional") == true)))) ||

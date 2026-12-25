@@ -282,9 +282,7 @@
 # Stored the other way round (the UKS writes an inverse type's links reversed): [fido->owns->collar0].
 [owns->is-a->LinkType]
 [owned-by->inverseOf->owns]
-# Feet: an irregular plural; a dog's feet are a part of it ("the dogs' feet": has, not owns).
-[dog->has.4->foot]
-[cat->has.4->foot]
+
 
 # Classes for concepts the vocabulary names (otherwise they land under Unknown).
 [agreesWithPlural->is-a->Property]

@@ -61,9 +61,13 @@ public sealed partial class ModuleInterpret
 
     // What is known that rules a condition out: a value exclusive with it ("inside" for "outside"),
     // or its explicit negation (is.not).
-    private Link? Contradiction(Link condition)
+    private Link? Contradiction(Link? condition)
     {
-        if (Asserted(condition) is not Link assumed || assumed.From is null) return null;
+        if (condition is null || Asserted(condition) is not Link assumed || assumed.From is null) return null;
+        // Of a compound, only its denial: "Fido does not know that Rover is hungry".
+        if (assumed.From is Link || assumed.To is Link)
+            return theUKS.GetOrAddThought(assumed.LinkType.Label + ".NOT.?") is Thought denied
+                ? theUKS.ApplyTestOrSetAction(new Link(assumed.From, denied, assumed.To)).FirstOrDefault() : null;
         List<Link> known = theUKS.GetAttributes(assumed.From).ToList();
         Thought? negation = theUKS.Labeled(assumed.LinkType.Label + ".not");
         return known.FirstOrDefault(fact => theUKS.LinksAreExclusive(assumed, fact)) ??
@@ -75,7 +79,7 @@ public sealed partial class ModuleInterpret
     private Link? Asserted(Link possibility) =>
         theUKS.GetPlainLinkType(possibility.LinkType) is Thought type ? new Link(possibility.From, type, possibility.To) : null;
 
-    private string Clause(Link? fact) => fact is null ? "" : GenerateClause(fact) ?? fact.ToString();
+    private string Clause(Link? fact) => fact is null ? "" : SaidReport(fact)?.TrimEnd('.') ?? GenerateClause(fact) ?? fact.ToString();
 
     private string Conditions(RuleEvidence rule) => Joined("andState", rule.Conditions.Select(condition => Clause(Asserted(condition))));
 
@@ -93,21 +97,26 @@ public sealed partial class ModuleInterpret
     }
 
     /// <summary>
-    /// A report said back ("Rover said that Fido is brown."): [[fido→is.?→brown]→statedBy→rover], said with the verb that
-    /// reports so (reportsAs) in the past, and what was reported as a clause. Null if the result is no report.
+    /// A report said back ("Rover said that Fido is brown."): [rover→was.says→[fido→is.?→brown]], said with the reporting
+    /// verb that means the relationship, in its tense, and what was reported as a clause. Null if the result is no report.
     /// </summary>
     private string? SaidReport(Link result)
     {
-        if (result.From is not Link reported || result.To is null || result.LinkType is null || theUKS.Labeled("reportsAs") is not Thought reportsAs)
-            return null;
-        Thought type = CoreType(result.LinkType);
+        if (result.To is not Link reported || result.From is null || result.LinkType is null ||
+            theUKS.Labeled(CoreType(result.LinkType).Label + ".!") is not Thought write) return null;
         Thought? verb = null;
-        foreach (Link reporting in type.LinksFrom)
-            if (ReferenceEquals(reporting.LinkType, reportsAs) && reporting.From is Thought word && InLanguage(word)) { verb = word; break; }
-        if (verb is null || theUKS.Labeled("pastTense") is not Thought past || FormsOf(verb, past).FirstOrDefault() is not Thought said) return null;
-        string reporter = NameWordOf(result.To) is Thought name ? Spelling(name) : result.To.Label;
+        foreach (Link meaning in write.LinksFrom)
+            if (meaning.LinkType == means && meaning.From is Thought word && word.HasAncestor("reportingVerb") && InLanguage(word)) { verb = word; break; }
+        if (verb is null) return null;
+        bool isPast = result.LinkType.HasProperty("isHistorical"), isDenied = result.LinkType.HasAncestor("NOT");
+        // Denied, the verb is in its plain form ("Fido does not know that ..."); in the present it is the base word itself.
+        Thought? said = isDenied || isPast
+            ? theUKS.Labeled(isDenied ? "plural" : "pastTense") is Thought form ? FormsOf(verb, form).FirstOrDefault() : null : verb;
+        if (said is null) return null;
+        string reporter = NameWordOf(result.From) is Thought name ? Spelling(name) : result.From.Label;
         if (reporter.Length > 0) reporter = char.ToUpperInvariant(reporter[0]) + reporter[1..];
-        return Reply("reportState", ("reporterPart", reporter), ("verbPart", Spelling(said)), ("clausePart", Clause(Asserted(reported) ?? reported)));
+        string state = !isDenied ? "reportState" : isPast ? "deniedPastReportState" : "deniedReportState";
+        return Reply(state, ("reporterPart", reporter), ("verbPart", Spelling(said)), ("clausePart", Clause(Asserted(reported) ?? reported)));
     }
 
     /// <summary>

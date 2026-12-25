@@ -45,3 +45,5 @@ andState|{firstPart} and {restPart}
 orState|{firstPart} or {restPart}
 senseTakenState|(I took {namePart} to be the {kindPart}.)
 reportState|{reporterPart} {verbPart} that {clausePart}.
+deniedReportState|{reporterPart} does not {verbPart} that {clausePart}.
+deniedPastReportState|{reporterPart} did not {verbPart} that {clausePart}.

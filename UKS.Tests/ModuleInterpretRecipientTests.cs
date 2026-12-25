@@ -32,8 +32,8 @@ public class ModuleInterpretRecipientTests
         string executed = Executed(module.NewInput(sentence, rememberUnknownWords: true));
         output.WriteLine(executed);
         Assert.Equal("OK.", module.Answer);
-        Assert.Contains("[abrams→was.hands→cigarette]", executed);
-        Assert.Contains("[[abrams→was.hands→cigarette]→recipient→browne]", executed);
+        Assert.Contains("[abrams→was.hands→cigarette0]", executed);
+        Assert.Contains("[[abrams→was.hands→cigarette0]→recipient→browne]", executed);
         Assert.DoesNotContain("located", executed);
     }
 
@@ -45,7 +45,7 @@ public class ModuleInterpretRecipientTests
         var (_, module) = FreshInterpreter();
         string executed = Executed(module.NewInput("Fido chased the cat to the yard.", rememberUnknownWords: true));
         output.WriteLine(executed);
-        Assert.Contains("[[fido→was.chases→cat]→located→yard]", executed);
+        Assert.Contains("[[fido→was.chases→cat0]→located→yard]", executed);
         Assert.DoesNotContain("recipient", executed);
 
         executed = Executed(module.NewInput("Fido went to the yard.", rememberUnknownWords: true));

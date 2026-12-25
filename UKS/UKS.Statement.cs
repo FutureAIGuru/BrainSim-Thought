@@ -36,6 +36,13 @@ public partial class UKS
         if (from is null || type is null) return null; // nothing is created for a rejected statement
         Thought? to = target.GetOrAdd(this, "Unknown");
 
+        // What a more specific statement already says displaces nothing (a dog has 4 legs: a dog has legs).
+        if (string.IsNullOrEmpty(label) && AlreadySaid(from, type, to) is Link said)
+        {
+            said.Fire();
+            return said;
+        }
+
         Link? labeledLink = string.IsNullOrEmpty(label) ? null : Labeled(label) as Link;
         bool isUnwiredPlaceholder = labeledLink is not null && labeledLink.From is null;
         Link? wired = labeledLink is not null && ReferenceEquals(labeledLink.From, from) &&
@@ -83,6 +90,23 @@ public partial class UKS
         ClearExtraneousParents(lnk.LinkType);
 
         return lnk;
+    }
+
+    // The stored link that already says a statement which would displace it: a counted one ([dog→has.4→leg], own or
+    // inherited) whose type entails the statement's.
+    private Link? AlreadySaid(Thought from, Thought type, Thought? to)
+    {
+        if (to is null or Link || from is Link || Labeled("number") is not Thought number) return null;
+        bool isCounted = false;
+        foreach (Thought special in type.Children)
+            if (special.HasAncestor(number)) isCounted = true;
+        if (!isCounted || type.HasAncestor(number) || GetLink(from, type, to) is not null) return null;
+        var stated = new Link(from, type, to);
+        foreach (Link known in Query(from, null, 0, exactly: false))
+            if (ReferenceEquals(known.To, to) && known.LinkType!.HasAncestor(number) && LinksAreExclusive(stated, known) &&
+                EntailedType(known.LinkType, type, new EntailmentContext(EntailmentRules())) is not null)
+                return GetEvidence(known).LastOrDefault() ?? known;
+        return null;
     }
 
     /// <summary>
@@ -268,6 +292,7 @@ public partial class UKS
                     if (!lnk.LinkType.LinksAsTypeWriteable.Contains(lnk))
                         lnk.LinkType.LinksAsTypeWriteable.Add(lnk);
                 }
+            if (lnk.From is Link) AddMentions(lnk);
             lnk.From.Store.Record(UKSTransaction.Change.LinkAdded, lnk);
         }
         else
@@ -284,6 +309,7 @@ public partial class UKS
                         if (!lnk.To.LinksFromWriteable.Contains(lnk))
                             lnk.To.LinksFromWriteable.Add(lnk);
                     }
+            if (lnk.From is Link || lnk.To is Link) AddMentions(lnk);
             lnk.From.Store.Record(UKSTransaction.Change.LinkAdded, lnk);
         }
     }

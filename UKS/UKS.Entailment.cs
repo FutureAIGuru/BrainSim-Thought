@@ -18,6 +18,8 @@ namespace UKS;
 // gives chases). [??->entails->??.can]: what happens can happen (chases gives chases.can). The ?? of a
 // rule stands for the same type parts on both sides, in the order a dotted label composes them
 // (was.chases.can.NOT), so chases.can.NOT (can't chase) is not chases.NOT.can (can not-chase).
+// A fixed part of a rule stands for its descendants too ([??.number->entails->??]: having 4 is having), except where
+// another rule names the part itself ([??.0->entails->??.NOT]: having 0 is not having).
 // A query that asks for a type (GetAttributes' filter, FindLinks, ApplyTestAction) accepts a known link whose
 // type entails the one asked, as a new, unstored link of the entailed type, like an inherited one: the crawl
 // applies the rules where it meets the link (DecideLink, UKS.Query.Crawl.cs); GetEvidence gives the path to the
@@ -29,7 +31,7 @@ public partial class UKS
 
     private sealed record EntailmentRule(List<Thought> If, List<Thought> Then, Link Rule);
 
-    // The core entailments of time and modality, in a new store and in an older saved one. ongoing (an
+    // The core entailments of time, modality and number, in a new store and in an older saved one. ongoing (an
     // aspect: happening now) is the core's, like can and was; a host may place it in its own class.
     private void AddEntailmentKnowledge()
     {
@@ -39,6 +41,10 @@ public partial class UKS
         AddStatement("??", "entails", "??.can");
         AddStatement("was.??", "entails", "??.can");
         AddStatement("??.can.NOT", "entails", "??.NOT");
+        if (Labeled("number") is null) return;
+        AddStatement("??.number", "entails", "??");
+        AddStatement("??.0", "entails", "??.NOT");
+        if (Labeled("none") is not null) AddStatement("??.none", "entails", "??.NOT");
     }
 
     // The rules: entails links between type patterns, each with one ?? (the wildcard or a compound of it).
@@ -78,9 +84,34 @@ public partial class UKS
         int at = pattern.FindIndex(part => ReferenceEquals(part, wildcard));
         List<Thought> before = pattern[..at], after = pattern[(at + 1)..];
         if (parts.Count <= before.Count + after.Count) return null;
-        if (!before.Select((part, i) => ReferenceEquals(part, parts[i])).All(same => same)) return null;
-        if (!after.Select((part, i) => ReferenceEquals(part, parts[parts.Count - after.Count + i])).All(same => same)) return null;
+        for (int i = 0; i < before.Count; i++)
+            if (!parts[i].HasAncestor(before[i])) return null;
+        for (int i = 0; i < after.Count; i++)
+            if (!parts[parts.Count - after.Count + i].HasAncestor(after[i])) return null;
         return parts[before.Count..(parts.Count - after.Count)];
+    }
+
+    // The rules that apply to a type, with what ?? stands for in each: not one that fits only by a class of a part
+    // (number, for 0) where another of the same shape names the part itself.
+    private List<(EntailmentRule Rule, List<Thought> Bound)> RulesFor(List<Thought> parts, List<EntailmentRule> rules)
+    {
+        var fitting = new List<(EntailmentRule Rule, List<Thought> Bound)>();
+        foreach (EntailmentRule rule in rules)
+            if (Bind(rule.If, parts) is List<Thought> bound) fitting.Add((rule, bound));
+        Thought? wildcard = Labeled("??");
+        bool NamesItsParts(EntailmentRule rule) => rule.If.All(part => ReferenceEquals(part, wildcard) || parts.Contains(part));
+        bool SameShape(EntailmentRule one, EntailmentRule other) => one.If.Count == other.If.Count &&
+            one.If.FindIndex(part => ReferenceEquals(part, wildcard)) == other.If.FindIndex(part => ReferenceEquals(part, wildcard));
+        var applying = new List<(EntailmentRule Rule, List<Thought> Bound)>();
+        foreach (var candidate in fitting)
+        {
+            bool excepted = false;
+            if (!NamesItsParts(candidate.Rule))
+                foreach (var other in fitting)
+                    if (NamesItsParts(other.Rule) && SameShape(candidate.Rule, other.Rule)) excepted = true;
+            if (!excepted) applying.Add(candidate);
+        }
+        return applying;
     }
 
     // A pattern with its ?? replaced by what it stands for.
@@ -101,9 +132,8 @@ public partial class UKS
         {
             var next = new List<(List<Thought> Parts, List<Link> Rules)>();
             foreach (var (parts, used) in frontier)
-                foreach (EntailmentRule rule in rules)
+                foreach (var (rule, bound) in RulesFor(parts, rules))
                 {
-                    if (Bind(rule.If, parts) is not List<Thought> bound) continue;
                     List<Thought> entailed = Substitute(rule.Then, bound);
                     if (entailed.Distinct().Count() != entailed.Count || !seen.Add(TypeLabel(entailed))) continue;
                     var reached = (entailed, used.Append(rule.Rule).ToList());

@@ -98,7 +98,7 @@ public sealed partial class ModuleInterpret
         bool definite = start.VLU.HasProperty("isDefinite");
         for (SeqElement? element = pattern; element is not null && !definite; element = element.NXT)
             for (SeqElement? word = start; word is not null && word != last.NXT && !definite; word = word.NXT)
-                definite = word.VLU.HasProperty("isDefinite") && Fills(word, element, match);
+                definite = IsDefiniteIn(word, element) && Fills(word, element, match);
         // "a boy named Tim" is one new boy, not a kind of boy.
         bool named = !definite && descriptions.Any(description => description.LinkType is Thought type && Ordinary(type).Label == "namedAs");
         Thought type = theUKS.GetOrAddThought(named ? (isPlural ? "introducedGroupAs" : "introducedAs") :
@@ -113,6 +113,16 @@ public sealed partial class ModuleInterpret
         var result = new List<Thought> { descriptor };
         result.AddRange(meanings.Where(meaning => !ReferenceEquals(meaning, head) && !descriptions.Contains(meaning)));
         return result;
+    }
+
+    // Whether a word is definite where it stands: itself (w:the), or as the class it fills there ("Fido's": a
+    // possessiveMarker). "That" is definite as a demonstrative ("that dog"), not as a relative pronoun ("a dog that barks").
+    private bool IsDefiniteIn(SeqElement word, SeqElement element)
+    {
+        if (HasOwnProperty(word.VLU, theUKS.GetOrAddThought("isDefinite", "Property")!)) return true;
+        foreach (Thought wordClass in ElementClasses(element.VLU))
+            if (wordClass.HasProperty("isDefinite")) return true;
+        return !element.VLU.HasProperty(isWildcard) && word.VLU.HasProperty("isDefinite");
     }
 
     /// <summary>
@@ -165,10 +175,10 @@ public sealed partial class ModuleInterpret
         if (IsIntroduction(descriptor))
         {
             if (question) return null;
-            List<(Thought Type, Thought Target, bool Reversed)> names = constraints.Where(part => part.Type.Label == "namedAs").ToList();
+            List<(Thought Type, Thought? Target, bool Reversed)> names = constraints.Where(part => part.Type.Label == "namedAs").ToList();
             Thought introduced = Described(kindOf, theUKS.GetOrAddThought(isGroup ? "isGroup" : "isInstance", "Property")!,
                 constraints.Except(names).ToList());
-            foreach (var (_, word, _) in names) Name(introduced, word);
+            foreach (var (_, word, _) in names) Name(introduced, word!);
             return introduced;
         }
 
@@ -199,14 +209,14 @@ public sealed partial class ModuleInterpret
     /// ("the brown dog" when dogs are brown: nothing to tell apart). A kind is found among the class's
     /// anonymous classes; one thing or a group among its other descendants.
     /// </summary>
-    private List<ReferentReading> ReferentReadings(Thought kindOf, List<(Thought Type, Thought Target, bool Reversed)> constraints, bool kind, bool isGroup, bool question)
+    private List<ReferentReading> ReferentReadings(Thought kindOf, List<(Thought Type, Thought? Target, bool Reversed)> constraints, bool kind, bool isGroup, bool question)
     {
         bool Satisfies(Thought thought)
         {
             List<Link> attributes = theUKS.GetAttributes(thought).ToList();
             // A description with the thing as its target ("the cat Fido chased"): the source's stored relationship.
             return constraints.All(constraint => constraint.Reversed
-                ? theUKS.GetAttributes(constraint.Target).Any(attribute => attribute.LinkType == constraint.Type && attribute.To == thought)
+                ? theUKS.GetAttributes(constraint.Target!).Any(attribute => attribute.LinkType == constraint.Type && attribute.To == thought)
                 : IsInverted(constraint.Type)
                 ? StoredDescription(thought, kindOf, constraint.Type, constraint.Target) is not null
                 : attributes.Any(attribute => attribute.LinkType == constraint.Type && attribute.To == constraint.Target));
@@ -251,8 +261,8 @@ public sealed partial class ModuleInterpret
     }
 
     // The stored link saying that a thing has a description (inverted: from the owner).
-    private Link? StoredDescription(Thought thing, Thought kindOf, Thought type, Thought target) =>
-        IsInverted(type) ? theUKS.GetLink(target, Possession(target, kindOf, type), thing) : theUKS.GetLink(thing, type, target);
+    private Link? StoredDescription(Thought thing, Thought kindOf, Thought type, Thought? target) =>
+        IsInverted(type) && target is not null ? theUKS.GetLink(target, Possession(target, kindOf, type), thing) : theUKS.GetLink(thing, type, target);
 
     // A class's name in the plural ("dogs"), else its name.
     private string PluralName(Thought kindOf) =>
@@ -261,12 +271,12 @@ public sealed partial class ModuleInterpret
 
     /// <summary>
     /// What a descriptor says, outermost first: each description's relationship type as written (is.!)
-    /// and its resolved target, and the class it is all about (kindOf).
+    /// and its resolved target (none if it has none: "a dog that barks"), and the class it is all about (kindOf).
     /// </summary>
     /// <returns>Null if a target cannot be resolved or there is no class.</returns>
-    private List<(Thought Type, Thought Target, bool Reversed)>? Description(Link descriptor, bool question, out Thought? kindOf)
+    private List<(Thought Type, Thought? Target, bool Reversed)>? Description(Link descriptor, bool question, out Thought? kindOf)
     {
-        var described = new List<(Thought Type, Thought Target, bool Reversed)>();
+        var described = new List<(Thought Type, Thought? Target, bool Reversed)>();
         Thought? current = descriptor;
         kindOf = null;
         while (IsReferentDescriptor(current))
@@ -277,7 +287,9 @@ public sealed partial class ModuleInterpret
             if (layer.To is not Link { LinkType: Thought type } description) return null;
             // The head as the description's target ("the cat Fido chased"): its source is what is resolved.
             bool reversed = description.To is not null && ReferenceEquals(description.To, layer.From) && !ReferenceEquals(description.From, layer.From);
-            if (Resolved(reversed ? description.From : description.To, question) is not Thought target) return null;
+            Thought? operand = reversed ? description.From : description.To;
+            Thought? target = operand is null ? null : Resolved(operand, question);
+            if (operand is not null && target is null) return null;
             described.Add((type, target, reversed));
             current = layer.From;
         }
@@ -305,7 +317,8 @@ public sealed partial class ModuleInterpret
         foreach (var (type, target, reversed) in described)
         {
             // "Rover is a dog Fido chased": the description's source holds the relationship.
-            Thought source = reversed ? target : member, about = reversed ? member : target;
+            Thought source = reversed ? target! : member;
+            Thought? about = reversed ? member : target;
             results.AddRange(type.HasProperty(setRelationship)
                 ? theUKS.ApplyTestOrSetAction(new Link(source, type, about))
                 : theUKS.AddStatement(source, type, about) is Link stated ? new[] { stated } : Array.Empty<Link>());
@@ -324,17 +337,17 @@ public sealed partial class ModuleInterpret
     // The stored relationships of a referent that its descriptor describes ([dog0->is->hungry]).
     private IEnumerable<Link> DescriptionOf(Thought referent, Link descriptor) =>
         (Description(descriptor, question: false, out Thought? kindOf) ?? new())
-            .Select(part => part.Reversed ? theUKS.GetLink(part.Target, Ordinary(part.Type), referent)
+            .Select(part => part.Reversed ? theUKS.GetLink(part.Target!, Ordinary(part.Type), referent)
                 : StoredDescription(referent, kindOf ?? referent, Ordinary(part.Type), part.Target)).OfType<Link>();
 
     // A new unnamed child of a class (an instance, a group, or an anonymous subclass) with the description.
-    private Thought Described(Thought kindOf, Thought property, List<(Thought Type, Thought Target, bool Reversed)> constraints)
+    private Thought Described(Thought kindOf, Thought property, List<(Thought Type, Thought? Target, bool Reversed)> constraints)
     {
         Thought made = theUKS.GetOrAddThought(kindOf.Label + "*", kindOf);
         made.AddProperty(property);
         foreach (var (type, target, reversed) in constraints)
-            if (reversed) theUKS.AddStatement(target, type, made);
-            else if (IsInverted(type)) theUKS.AddStatement(target, Possession(target, kindOf, type), made);
+            if (reversed) theUKS.AddStatement(target!, type, made);
+            else if (IsInverted(type) && target is not null) theUKS.AddStatement(target, Possession(target, kindOf, type), made);
             else theUKS.AddStatement(made, type, target);
         return made;
     }

@@ -272,8 +272,10 @@ public partial class UKS
     }
 
     /// <summary>
-    /// Deletes a sequence's elements, given its first element. Nothing is deleted if another Thought also
-    /// refers to the sequence (it is shared) or if <paramref name="s"/> is not a first element.
+    /// Deletes a sequence's elements, given its first element, with everything recorded on them (their links, and the
+    /// links on those). Nothing is deleted if another Thought also refers to the sequence (it is shared) or if
+    /// <paramref name="s"/> is not a first element. What is recorded on the sequence itself may refer to its first
+    /// element ([[first→startsMatch→template]→endsAt→first]); that is no other Thought's reference.
     /// </summary>
     public void DeleteSequence(SeqElement? s)
     {
@@ -281,7 +283,10 @@ public partial class UKS
             throw new ArgumentException("Sequence belongs to another UKS.", nameof(s));
         //make sure there's only one reference to this sequence
         if (s is null || !IsSequenceFirstElement(s)) return;
-        if (s.LinksFrom.Count(x => x.LinkType != FrstType) > 1) return;
+        var owners = new HashSet<Thought>(ReferenceEqualityComparer.Instance);
+        foreach (Link reference in s.LinksFrom)
+            if (reference.LinkType != FrstType && reference.From is Thought owner && !IsRecordedOn(s, reference)) owners.Add(owner);
+        if (owners.Count > 1) return;
         // Remove its cache entry, if it has one (an identical sequence may own the entry instead).
         IReadOnlyList<Thought> sequenceContent = FlattenSequence(s);
         lock (SequenceCache)
@@ -304,6 +309,14 @@ public partial class UKS
                 AtomicThoughts.Remove(current);
             current = next;
         }
+    }
+
+    // Whether a link belongs to a sequence itself: its source is one of the sequence's elements, or a link recorded on one.
+    internal static bool IsRecordedOn(SeqElement first, Link link)
+    {
+        Thought? source = link.From;
+        while (source is Link inner) source = inner.From;
+        return source is SeqElement element && ReferenceEquals(element.FRST, first);
     }
 
     /// <summary>The owners of a sequence: the sources of links of the given type to its element <paramref name="s"/>.</summary>
