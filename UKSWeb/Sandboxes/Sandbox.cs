@@ -8,6 +8,7 @@ namespace UKSWeb;
 public sealed class Sandbox(string id, UKS.UKS store, string? demo)
 {
     private volatile bool hasChanges;
+    private volatile bool needsSave;
 
     public string Id { get; } = id;
     public UKS.UKS Store { get; } = store;
@@ -56,10 +57,20 @@ public sealed class Sandbox(string id, UKS.UKS store, string? demo)
     /// <summary>Whether the user has added or deleted anything (reported in the X-Demo-Changed header).</summary>
     public bool HasChanges => hasChanges;
 
-    public void MarkChanged() => hasChanges = true;
+    /// <summary>Whether changes have been made since the last disk save.</summary>
+    public bool NeedsSave => needsSave;
+
+    public void MarkChanged()
+    {
+        hasChanges = true;
+        needsSave = true;
+    }
+
+    public void ClearUnsavedChanges() => needsSave = false;
 
     /// <summary>No request is running and the user has been inactive for the timeout. Call under <see cref="Sync"/>.</summary>
     public bool IsIdle(TimeSpan idleTimeout) =>
+        idleTimeout != Timeout.InfiniteTimeSpan &&
         ActiveRequests == 0 && Environment.TickCount64 - LastActivity >= idleTimeout.TotalMilliseconds;
 
     /// <summary>

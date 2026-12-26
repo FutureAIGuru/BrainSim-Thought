@@ -214,9 +214,9 @@ To use a different server-controlled catalog, set the **`DemoDirectory`** config
 
 Each session key identifies an independent UKS, including its own initial content. Each request works on its session's UKS by name; there is no ambient selection. Each sandbox has its own lock, so operations in different sandboxes can proceed concurrently. Graph handles are checked against the selected UKS, including batch requests.
 
-Each sandbox may add **1,000 stored Thoughts** by default. Links count too, including automatically created hierarchy and sequence links. The complete XML-loaded or standard initial content is excluded from this allowance. Deleting additions releases capacity; deleting initial content does not grant extra capacity.
+Each sandbox may add **1,000 stored Thoughts** by default (or **unlimited** when `SingleInstance` is `true`). Links count too, including automatically created hierarchy and sequence links. The complete XML-loaded or standard initial content is excluded from this allowance. Deleting additions releases capacity; deleting initial content does not grant extra capacity.
 
-Set **`ThoughtLimitPerUser`** to another positive integer through service configuration or an environment variable. The existing configuration name is retained:
+Set **`ThoughtLimitPerUser`** to `0` (unlimited) or a positive integer through service configuration or an environment variable. The existing configuration name is retained:
 
 ```powershell
 $env:ThoughtLimitPerUser = '2000'

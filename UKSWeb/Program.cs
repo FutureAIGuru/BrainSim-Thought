@@ -48,7 +48,8 @@ open.MapPost  ("/sandboxes",        SandboxEndpoints.CreateSandbox);   // new sa
 
 // Everything else works in the caller's sandbox, named by ?session=ID (see SandboxSessionMiddleware).
 var api = app.MapGroup("/api").RequireSandbox();
-api.MapGet    ("/sandbox",          SandboxEndpoints.GetSandbox);      // status; also the keepalive poll
+api.MapGet("/sandbox", SandboxEndpoints.GetSandbox);      // status; also the keepalive poll
+api.MapPost("/sandbox/save", SandboxEndpoints.SaveSandbox);     // save persistent sandbox to disk (Ctrl+S)
 
 // Knowledge
 api.MapGet    ("/thoughts",         ThoughtEndpoints.GetThoughts);     // read Thoughts: ?include=children,linksTo,history,graph
@@ -77,5 +78,8 @@ api.MapPost   ("/runner/stop",      RunnerEndpoints.Stop);             // end th
 api.MapPost   ("/runner/execute",   RunnerEndpoints.ExecuteInstruction); // execute one instruction (?instruction=)
 api.MapGet    ("/runner/context",   RunnerEndpoints.GetContextCases);  // how a context block's cases score now (?block=)
 api.MapGet    ("/runner/program",   RunnerEndpoints.GetProgram);       // a program's code and context blocks (?task=)
+
+var sandboxSettings = app.Services.GetRequiredService<SandboxSettings>();
+if (sandboxSettings.SingleInstance) app.Services.GetRequiredService<SandboxRegistry>().GetOrCreatePersistent();
 
 await app.RunAsync();

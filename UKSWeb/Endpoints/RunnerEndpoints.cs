@@ -283,7 +283,7 @@ public static class RunnerEndpoints
             sandbox.RunnerLastWaveIds = wave.Select(GraphSnapshot.Id).ToArray();
             sandbox.RunnerLastWave = wave.Select(t => t is SeqElement { VLU: not null } step
                 ? "step: " + ActionEndpoints.Readable(step.VLU) : ActionEndpoints.Readable(t)).ToArray();
-            if (Quota.AddedSoFar(sandbox) < settings.ThoughtLimit) return;
+            if (!Quota.IsReached(sandbox, settings)) return;
             sandbox.RunnerStoppedAtLimit = true;
             runner.Stop();
         };
