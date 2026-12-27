@@ -80,10 +80,30 @@ public partial class UKS
         foreach (Link found in Matching(from, type, to, filterTarget))
         {
             if (!asksPast && found.LinkType?.HasProperty("isHistorical") == true) continue;
+            // An action ([speaker→namedAs.!→??], part of a template's meaning) is no fact.
+            if (found.LinkType?.HasProperty("setRelationship") == true) continue;
             if (ModalitiesOf(found.LinkType).Any(modality => !modalitiesAsked.Contains(modality))) continue;
             if (!answers.Any(answer => Link.SameConnection(answer, found))) answers.Add(found);
         }
         return to is not null && IsWildcard(to) && !asksPast ? Innermost(answers) : answers;
+    }
+
+    // The is-a link that follows from a chain of stored ones (null if none leads there), with the chain as its evidence.
+    private Link? InheritedMembership(Thought from, Thought to)
+    {
+        if (from == to || !from.HasAncestor(to)) return null;
+        var chain = new List<Link>();
+        for (Thought? at = from; at is not null && at != to;)
+        {
+            Thought? next = null;
+            foreach (Thought parent in at.Parents)
+                if (next is null && parent.HasAncestor(to)) next = parent;
+            if (next is not null && GetLink(at, IsAType, next) is Link step) chain.Add(step);
+            at = next;
+        }
+        Link inherited = new(from, IsAType!, to);
+        recordedEvidence.AddOrUpdate(inherited, chain);
+        return inherited;
     }
 
     // The modalities qualifying a relationship type (located.should: should).
@@ -126,10 +146,12 @@ public partial class UKS
             return FindCompound(IsWildcard(from) ? null : from, relationshipType, to is not null && IsWildcard(to) ? null : to, filterTarget, exactly: !hasWildcard);
         if (!hasWildcard)
         {
-            // is-a is not among a Thought's attributes; it is answered from the stored link.
+            // is-a is not among a Thought's attributes; it is answered from the stored link, or by going up the tree:
+            // Fluffy is a dog and a dog is an animal, so Fluffy is an animal.
             if (relationshipType == IsAType)
             {
                 if (GetLink(query) is Link existing) retVal.Add(existing);
+                else if (to is not null && InheritedMembership(from, to) is Link inherited) retVal.Add(inherited);
                 return retVal;
             }
             // Answered from everything known about the subject (inheritance, conflicts, rules whose

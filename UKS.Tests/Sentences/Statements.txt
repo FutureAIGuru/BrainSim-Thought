@@ -1,0 +1,307 @@
+# The report names the template that said the answer.
+Fido is brown.  =>  [fido->is->brown]
+What color is Fido?  =>  Fido is brown.
+
+# Words come from their spelling and learned words can be generated.
+The hungry dog  =>  [dog0->is->hungry]
+
+# A verb with no object is a relationship with no target.
+Fido can read.  =>  [fido->reads.can]
+Can Fido read?  =>  Fido can read.
+Fido sleeps.  =>  [fido->sleeps]
+Does Fido sleep?  =>  Fido sleeps.
+
+# A verb with no object is negated.
+Rover cannot read.  =>  [rover->reads.can.NOT]
+Can Rover read?  =>  No, Rover can not read.  (today: No, rover can not read.)
+
+Rover can't read.  =>  [rover->reads.can.NOT]
+Can Rover read?  =>  No, Rover can not read.  (today: No, rover can not read.)
+
+Rover can not read.  =>  [rover->reads.can.NOT]
+Can Rover read?  =>  No, Rover can not read.  (today: No, rover can not read.)
+
+# A question with no target is answered by any target.
+Fido reads books.  =>  [fido->reads->book]
+Does Fido read?  =>  Fido reads books.  (today: Fido reads a book.)
+
+# The recipient is linked to the event.
+Abrams handed Browne the cigarette.  =>  [abrams->was.hands->cigarette0] [[abrams->was.hands->cigarette0]->recipient->browne]
+
+Abrams handed the cigarette to Browne.  =>  [abrams->was.hands->cigarette0] [[abrams->was.hands->cigarette0]->recipient->browne]
+
+# To a place is still a destination.
+Fido chased the cat to the yard.  =>  [fido->was.chases->cat0] [[fido->was.chases->cat0]->located->yard]
+Fido went to the yard.  =>  [fido->was.goes->yard]
+
+# Initialization replaces the word sequences of a network saved by an earlier version.
+Dogs are animals.  =>  [dog->is-a->animal]
+The dog is chasing the cat.  =>  [dog0->chases.ongoing->cat0]
+
+# Initialization removes positional means from older networks.
+Fido has fur.  =>  [fido->has->fur]
+
+# Section2_noun phrases verbs and possession.
+Fido is a small dog.  =>  [fido->is-a->dog] [fido->is->small]
+
+Dogs are small animals.  =>  [dog->is-a->animal] [dog->is->small]
+
+The dog and the cat are black.  =>  [dog0->is->black] [cat0->is->black]
+
+Fido and Rover are brown.  =>  [fido->is->brown] [rover->is->brown]
+
+# Section6_new words are never learned into closed classes.
+Fido is a big dog.  =>  [fido->is-a->dog] [fido->is->big]
+zib dog  =>  I don't understand. Can you say it another way?
+
+# Section5_queries return existing relationships.
+What is brown?  =>  Fido is brown.
+
+# Section5_negative queries match only an explicit negative.
+Are dogs not cats?  =>  I don't know.
+Dogs are not cats.  =>  [dog->is-a.NOT->cat]
+Are dogs not cats?  =>  Dogs are not cats.
+
+Is Fido not black?  =>  I don't know.
+Fido is not black.  =>  [fido->is.NOT->black]
+Is Fido not black?  =>  Fido is not black.
+
+# Section5_possession query asks without asserting.
+Does Fido have fur?  =>  I don't know.
+Fido has fur.
+Does Fido have fur?  =>  Fido has fur.
+
+# Section6_pigs are learned then described.
+Pigs are animals.  =>  [pig->is-a->animal]
+Pigs are brown.  =>  [pig->is->brown]
+
+# Section6_longer matching phrase decides the word class.
+The hungry dog ate dinner  =>  [dog0->was.eats->dinner]
+
+# Section6_a sentence that is not understood teaches nothing.
+The ball was given to Fido by Rover  =>  I don't understand. Can you say it another way?
+
+# Undo last input undoes the most recent statement.
+Fido is in the yard.
+Rover is a huge dog.  =>  [rover->is-a->dog] [rover->is->huge]
+Fido is in the kitchen.
+undo  =>  Undone: Fido is in the kitchen.
+undo  =>  Undone: Rover is a huge dog.
+undo  =>  Undone: Fido is in the yard.
+undo  =>  Nothing to undo.
+
+# A question leaves the UKS unchanged.
+Where is Fido?  =>  I don't know.
+Is Fido brown?  =>  Fido is brown.
+
+# Section6_the globular cluster classifies both unknown words.
+The globular cluster  =>  [cluster0->is->globular]
+
+# Section7_query results are answered in english.
+Do dogs have a tail?  =>  Dogs have a tail.
+Do cats have fur?  =>  Cats have fur.
+Do dogs have tails?  =>  Dogs have tails.
+Does the dog have a tail?  =>  The dog has a tail.
+Are cats animals?  =>  Cats are animals.
+What is Fido?  =>  Fido is a dog.
+What is a dog?  =>  A dog is an animal.
+Does a dog have a tail?  =>  A dog has a tail.
+What does Fido have?  =>  Fido has a tail. / Fido has 4 legs. / Fido has 4 feet.
+
+# Section8_inflected forms modify the base words meaning.
+The dogs are chasing the cats.  =>  [dog0->chases.ongoing->cat0]
+
+Dogs chased cats.  =>  [dog->was.chases->cat]
+
+Fido eats dinner.  =>  [fido->eats->dinner]
+
+Dogs eat dinner.  =>  [dog->eats->dinner]
+
+# Section9_questions ask what their words supply.
+Dogs chase cats.  =>  [dog->chases->cat]
+Dogs eat dinner.
+Fido is in the yard.
+The cat is in the kitchen.  =>  [cat0->located->kitchen]
+Fido was black.  =>  [fido->was.is->black]
+Fido is chasing the cat.
+Is Fido chasing the cat?  =>  Fido is chasing the cat.
+Was Fido black?  =>  Fido was black.
+Do dogs chase cats?  =>  Dogs chase cats.
+Does Fido chase cats?  =>  Fido chases cats.
+Was Fido brown?  =>  I don't know.
+What do dogs do?  =>  Dogs chase cats. / Dogs eat dinner.  (today: Dogs chase a cat. / Dogs eat dinner.)
+Is Fido black?  =>  I don't know.
+Is Fido brown?  =>  Fido is brown.
+Where are cats?  =>  I don't know.
+What does Fido do?  =>  Fido is chasing the cat. / Fido chases cats. / Fido eats dinner.  (today: Fido is chasing the cat. / Fido chases a cat. / Fido eats dinner.)
+Is Fido in the yard?  =>  Fido is in the yard.
+Is Fido in the house?  =>  No, Fido is in a yard.
+Where is Fido?  =>  Fido is in a yard.
+
+Dogs chase cats.
+Dogs eat dinner.
+Fido is in the yard.
+The cat is in the kitchen.
+Fido was black.
+Fido is chasing the cat.
+Fido was a dog.  =>  I don't understand. Can you say it another way?
+
+# Section10_prepositional phrases place things and events.
+Fido is behind the house.  =>  [fido->located.behind->house]
+
+The dog in the kitchen is brown.  =>  [dog0->is->brown]
+
+The ball is near the bed.  =>  [ball0->located.near->bed]
+
+The cat in the kitchen chased the ball.  =>  [cat0->was.chases->ball0]
+
+# Section10_questions about where.
+Fido is in the yard.
+Fido is in the kitchen.
+The cat is under the table.  =>  [cat0->located.under->table]
+Fido plays fetch outside.
+Is Fido in the kitchen?  =>  Fido is in the kitchen.
+Where is Fido?  =>  Fido is in a kitchen.
+Is Fido in the yard?  =>  No, Fido is in a kitchen.
+Is the cat on the table?  =>  I don't know.
+Where does Fido play fetch?  =>  Fido plays fetch outside.
+Where is the cat?  =>  The cat is under a table.
+
+# Section10_the longest reading that covers the sentence wins.
+The cat is black.
+The cat is in the kitchen.
+Is the cat in the kitchen black?  =>  The cat is black.
+
+# Generated sentences round trip to the same relationship.
+Cats are large.  =>  [cat->is->large]
+
+A cat is large.  =>  [cat->is->large]
+
+Fido chases a cat.  =>  [fido->chases->cat0]
+
+Fido is not black.
+
+Dogs chase animals.  =>  [dog->chases->animal]
+
+A dog chases an animal.  =>  [dog->chases->animal]
+
+A small cat is an animal.  =>  [cat0->is-a->animal]
+
+A small cat is small.  =>  [cat0->is->small]
+
+Cats have 2 tails.  =>  [cat->has.2->tail]
+
+A cat has 2 tails.  =>  [cat->has.2->tail]
+
+Fido is an animal.  =>  [fido->is-a->animal]
+
+The dog is chasing the cat.
+
+The dog is eating dinner.  =>  [dog0->eats.ongoing->dinner]
+
+Cats are not large.  =>  [cat->is.NOT->large]
+
+A cat is not large.  =>  [cat->is.NOT->large]
+
+Fido has 3 legs.  =>  [fido->has.3->leg]
+
+The black dog is black.  =>  [dog0->is->black]
+
+Dogs have tails.  =>  [dog->has->tail]
+
+A dog has a tail.  =>  [dog->has->tail]
+
+Fido ate dinner.  =>  [fido->was.eats->dinner]
+
+Dogs have 4 legs.  =>  [dog->has.4->leg]
+
+A dog has 4 legs.  =>  [dog->has.4->leg]
+
+Rover is a small dog.  =>  [rover->is-a->dog] [rover->is->small]
+
+Rover is small.  =>  [rover->is->small]
+
+Fido has fur.
+
+Fido is not a cat.  =>  [fido->is-a.NOT->cat]
+
+A dog is an animal.  =>  [dog->is-a->animal]
+
+A dog is black.  =>  [dog->is->black]
+
+Dogs are not cats.
+
+A dog is not a cat.  =>  [dog->is-a.NOT->cat]
+
+Cats are animals.  =>  [cat->is-a->animal]
+
+A cat is an animal.  =>  [cat->is-a->animal]
+
+Rover is a big dog.  =>  [rover->is-a->dog] [rover->is->big]
+
+Rover is big.  =>  [rover->is->big]
+
+# Undo removes the record with the fact.
+The cat is hungry.  =>  [cat0->is->hungry]
+undo  =>  Undone: The cat is hungry.
+
+# A composed question is answered.
+Fido is not brown.  =>  [fido->is.NOT->brown]
+Isn't Fido brown?  =>  Fido is not brown.
+Is Fido not brown?  =>  Fido is not brown.
+
+# A composed sentence states its facts.
+Fido isn't brown.  =>  [fido->is.NOT->brown]
+
+No dogs can chase cats.  =>  [dog->chases.can.NOT->cat]
+
+A dog is small and black.  =>  [dog->is->small] [dog->is->black]
+
+Fido cannot chase the cat.  =>  [fido->chases.can.NOT->cat0]
+
+Dogs can't chase cats.  =>  [dog->chases.can.NOT->cat]
+
+Fido did not go outside.  =>  [fido->was.goes.NOT->outside]
+
+Fido does chase cats.  =>  [fido->chases->cat]
+
+Fido chased the cat and the dog.  =>  [fido->was.chases->cat0] [fido->was.chases->dog0]
+
+Fido doesn't chase cats.  =>  [fido->chases.NOT->cat]
+
+Fido goes to the yard.  =>  [fido->goes->yard]
+
+Fido can't chase the cat.  =>  [fido->chases.can.NOT->cat0]
+
+Fido and the cat are in the kitchen.  =>  [fido->located->kitchen] [cat0->located->kitchen]
+
+Dogs don't chase cats.  =>  [dog->chases.NOT->cat]
+
+No cats are dogs.  =>  [cat->is-a.NOT->dog]
+
+Fido has gone outside.  =>  [fido->was.goes->outside]
+
+Fido won't chase the cat.  =>  [fido->chases.will.NOT->cat0]
+
+Fido had a ball.  =>  [fido->was.has->ball0]
+
+Fido should play fetch.  =>  [fido->plays.should->fetch]
+
+Fido is a small brown dog.  =>  [fido->is-a->dog] [fido->is->brown] [fido->is->small]
+
+Fido is not in the kitchen.  =>  [fido->located.NOT->kitchen]
+
+The cat is not chasing Fido.  =>  [cat0->chases.ongoing.NOT->fido]
+
+Fido is going outside.  =>  [fido->goes.ongoing->outside]
+
+No dogs chase cats.  =>  [dog->chases.NOT->cat]
+
+Fido wasn't brown.  =>  [fido->was.is.NOT->brown]
+
+# Generation does not say no for the noun itself.
+Dogs chase cats.
+What do dogs do?  =>  Dogs chase cats.  (today: Dogs chase a cat.)
+
+# An auxiliary takes only an inflected verb.
+The dog is chases the cat.  =>  I don't understand. Can you say it another way?

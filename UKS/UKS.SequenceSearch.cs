@@ -188,8 +188,10 @@ public partial class UKS
     /// Opens a session of pattern span searches with one set of options, during which no stored pattern changes (a
     /// recognition stage reading one input): the options, the wildcards and the states a value seeds are found once.
     /// </summary>
-    internal void BeginSearchSession(Thought searchOptions)
+    /// <param name="patterns">The first elements of the patterns searched, if only some are: no other is ever started.</param>
+    internal void BeginSearchSession(Thought searchOptions, HashSet<SeqElement>? patterns = null)
     {
+        sessionPatterns = patterns;
         optionCache = new Dictionary<string, Thought?>();
         optionCacheFor = searchOptions;
         wildcardCache = null;
@@ -201,6 +203,7 @@ public partial class UKS
     internal void EndSearchSession()
     {
         inSession = false;
+        sessionPatterns = null;
         optionCache = null;
         optionCacheFor = null;
         wildcardCache = null;
@@ -209,6 +212,7 @@ public partial class UKS
     }
 
     private bool inSession;
+    private HashSet<SeqElement>? sessionPatterns;
     private Dictionary<(Thought, string), List<SequenceSearchState>>? seedCache;
 
     // The states a value seeds (read with its modifiers), remembered for the session; each caller gets copies.
@@ -224,11 +228,18 @@ public partial class UKS
     }
 
     // With a pattern class (the search options' patternClass), only the states in a sequence that is a pattern of a
-    // Thought of that class: not every stored sequence holding the value (the inputs kept, the input itself).
+    // Thought of that class: not every stored sequence holding the value (the inputs kept, the input itself). A session
+    // that names its patterns keeps only the states in those.
     private List<SequenceSearchState> OfPatternClass(List<SequenceSearchState> states, Thought searchOptions)
     {
-        if (OptionTarget(searchOptions, "patternClass") is not Thought patternClass) return states;
         var kept = new List<SequenceSearchState>();
+        if (sessionPatterns is not null)
+        {
+            foreach (SequenceSearchState state in states)
+                if (sessionPatterns.Contains(state.FirstMatchElement.FRST ?? state.FirstMatchElement)) kept.Add(state);
+            return kept;
+        }
+        if (OptionTarget(searchOptions, "patternClass") is not Thought patternClass) return states;
         foreach (SequenceSearchState state in states)
         {
             SeqElement head = state.FirstMatchElement.FRST ?? state.FirstMatchElement;
@@ -343,7 +354,12 @@ public partial class UKS
             {
                 if (ReferenceEquals(value, input.VLU) && ModifierOn(input, modifierType) is Thought ownModifier) modifiers.Add(ownModifier);
                 foreach (Link other in others)
-                    if (ReferenceEquals(other.To, value) && ModifierOn(other, modifierType) is Thought modifier) modifiers.Add(modifier);
+                {
+                    // One value may be read with several modifiers ("hit": the past, the past participle or the plural of hits).
+                    if (!ReferenceEquals(other.To, value)) continue;
+                    foreach (Link modifier in other.LinksTo)
+                        if (modifier.LinkType?.Label == modifierType && modifier.To is not null) modifiers.Add(modifier.To);
+                }
             }
             offers.Add((value, modifiers, input, input));
         }

@@ -1,0 +1,292 @@
+# Answers are right and said.
+Fido ate up the dinner.
+What did Fido eat up?  =>  Fido ate up the dinner.
+
+Is an animal a dog?  =>  I don't know.
+What are dogs?  =>  Dogs are animals.
+
+Spot is bigger than Rover.
+Is Spot bigger than Rover?  =>  Spot is bigger than Rover.
+Who is bigger than Rover?  =>  Spot is bigger than Rover.
+
+Spot was bigger than Rover.  =>  [spot->was.big.more->rover]
+Was Spot bigger than Rover?  =>  Spot was bigger than Rover.
+
+The dog does not go to the yard.  =>  [dog0->goes.NOT->yard]
+Does the dog go to the yard?  =>  No, the dog does not go to a yard.
+
+Fido wanted to play.
+What did Fido want?  =>  Fido wanted to play.
+
+Fido did not eat dinner.  =>  [fido->was.eats.NOT->dinner]
+Did Fido eat dinner?  =>  No, Fido did not eat dinner.
+
+I like you.  =>  [speaker->likes->listener]
+Fido is a dog.
+I like Fido.  =>  [speaker->likes->fido]
+He is green.  =>  [fido->is->green]
+Is Fido green?  =>  Fido is green.
+
+Fluffy is a dog.  =>  [fluffy->is-a->dog]
+Is Fluffy an animal?  =>  Fluffy is an animal.
+
+Fido is a dog.
+Who is in the yard?  =>  I don't know.
+He is in the yard.  =>  [fido->located->yard]
+Who is in the yard?  =>  Fido is in the yard.
+
+Fido does not have a ball.  =>  [fido->has.NOT->ball]
+Does Fido have a ball?  =>  No, Fido does not have a ball.
+
+Fido can not have a ball.  =>  [fido->has.can.NOT->ball]
+Can Fido have a ball?  =>  No, Fido can not have a ball.
+
+Fido is hungry because Fido did not eat.  =>  [fido->is->hungry] [fido->was.eats.NOT] [[fido->is->hungry]->BECAUSE->[fido->was.eats.NOT]]
+Why is Fido hungry?  =>  Because Fido did not eat.
+
+# I and you change places.
+I was in the yard.  =>  [speaker->was.located->yard]
+Was I in the yard?  =>  You were in the yard.
+
+You are green.  =>  [listener->is->green]
+Are you green?  =>  I am green.
+
+You like me.  =>  [listener->likes->speaker]
+Do you like me?  =>  I like you.
+
+I like you.
+Do I like you?  =>  You like me.
+
+I think that Rover is hungry.  =>  [speaker->thinks->[rover->is.?->hungry]]
+What do I think?  =>  You think that Rover is hungry.
+
+The cat thinks that Rover is hungry.  =>  [cat0->thinks->[rover->is.?->hungry]]
+What does the cat think?  =>  The cat thinks that Rover is hungry.
+
+I am hungry.  =>  [speaker->is->hungry]
+Am I hungry?  =>  You are hungry.
+
+# First words are answered.
+Thank you.  =>  You are welcome.
+
+I have a cat named George.  =>  [speaker->has->george]
+You have a cat named William.  =>  [listener->has->william]
+William is white.  =>  [william->is->white]
+George is black.  =>  [george->is->black]
+What color is my cat?  =>  George is black.
+
+Fido is a dog.
+His ball is red.  =>  [ball0->is->red]
+What color is Fido's ball?  =>  Fido's ball is red.
+
+Hi, how are you?  =>  I am fine, thank you.
+Who are you?  =>  I am the Brain Simulator. I learn from what you tell me.
+What is your name?  =>  My name is Brainsim.
+What can you do?  =>  You can tell me things, ask me questions, and teach me what I don't know.
+
+My name is Fred.
+What is my name?  =>  Your name is Fred.
+
+The black cat is named Fred.
+What color is Fred?  =>  Fred is black.
+
+My cat is black.  =>  [cat0->is->black]
+Your cat is brown.  =>  [cat1->is->brown]
+What color is my cat?  =>  Your cat is black.
+What color is your cat?  =>  My cat is brown.
+
+Hi, Fido is in the yard.  =>  [fido->located->yard]
+Hello, where is Fido?  =>  Fido is in a yard.
+
+My name is Charles.
+I am hungry.
+Am I hungry?  =>  You are hungry.
+
+The black dog is in the yard.  =>  [dog0->located->yard]
+The black dog's name is Rex.
+Where is Rex?  =>  Rex is in a yard.
+
+Hello.  =>  Hello. Tell me something, or ask me a question.
+
+My cat is George.
+Your cat is William.
+George is black.
+William is white.
+What color is my cat?  =>  George is black.
+What color is your cat?  =>  William is white.
+
+Lucy is a girl.  =>  [lucy->is-a->girl]
+Who is Lucy?  =>  Lucy is a girl.
+
+The black dog is in the yard.
+Its name is Rex.
+Where is Rex?  =>  Rex is in a yard.
+
+The black cat's name is Sterling.
+What color is Sterling?  =>  Sterling is black.
+
+Hello, my name is Charles.
+What is my name?  =>  Your name is Charles.
+
+My name is Charles.
+What is my name?  =>  Your name is Charles.
+
+My name is Charles.
+My name is Mary.
+Who am I?  =>  Your name is Mary.
+
+Your name is BrainSim.
+What is your name?  =>  My name is Brainsim.
+
+Your name is Max.
+What is your name?  =>  My name is Max.
+
+# Requests are answered.
+Fido is a dog.
+Rover is a dog.
+Spot is a dog.
+Name 2 dogs.  =>  Fido and Rover.
+
+Spot is in the yard.  =>  [spot->located->yard]
+Tell me about the yard.  =>  Spot is in the yard.
+
+Lucy is a girl.
+Lucy chased Fido yesterday.  =>  [lucy->was.chases->fido] [[lucy->was.chases->fido]->atTime->yesterday]
+What do you know about Lucy?  =>  Lucy is a girl. Lucy chased Fido yesterday.
+
+Fido is a dog.
+Rover is a dog.
+Name 5 dogs.  =>  I only know Fido and Rover.
+
+Describe a dog.  =>  A dog is an animal. A dog has a tail. A dog has 4 legs. A dog has 4 feet.
+
+Fido is a dog.
+Rover is a dog.
+Spot is a dog.
+Name a dog.  =>  Fido.
+
+Fido is a dog.
+Rover is a dog.
+Spot is a dog.
+Name some dogs.  =>  Fido, Rover and Spot.
+
+Name some animals.  =>  Dogs and cats.
+
+Name a cat.  =>  I don't know any.
+
+Tell me about unicorns.  =>  I don't know.
+
+Tell me about dogs.  =>  Dogs are animals. Dogs have a tail. Dogs have 4 legs. Dogs have 4 feet.
+
+# Everyday questions are answered.
+Fido put the ball in the yard.  =>  [fido->was.puts->ball0] [[fido->was.puts->ball0]->located->yard]
+Who put the ball in the yard?  =>  Fido put the ball in the yard.
+
+Rover hit the ball with the bat.  =>  [rover->was.hits->ball0] [[rover->was.hits->ball0]->with->bat0]
+What did Rover hit the ball with?  =>  Rover hit the ball with the bat.
+What did Rover hit?  =>  Rover hit the ball.
+
+Fido is in the yard.
+What did Fido do?  =>  I don't know.
+
+Fido went to the yard.
+What did Fido do?  =>  Fido went to a yard.
+
+I hit the ball.  =>  [speaker->was.hits->ball0]
+What did I hit?  =>  You hit the ball.
+
+Dogs hit the ball.  =>  [dog->was.hits->ball0]
+Did dogs hit the ball?  =>  Dogs hit the ball.
+
+Lucy has a red ball.  =>  [lucy->has->ball0]
+What color is Lucy's ball?  =>  Lucy's ball is red.
+Does Lucy have a ball?  =>  Lucy has a red ball.
+What does Lucy have?  =>  Lucy has a red ball.
+Does Lucy have a blue ball?  =>  I don't know.
+Does Rover have a red ball?  =>  I don't know.
+Who has a red ball?  =>  Lucy has a red ball.
+What color is the ball?  =>  The ball is red.
+
+Rover can hit the ball.  =>  [rover->hits.can->ball0]
+Can Rover hit the ball?  =>  Rover can hit the ball.
+
+Rover did not hit the ball.  =>  [rover->was.hits.NOT->ball0]
+Did Rover hit the ball?  =>  No, Rover did not hit the ball.  (today: No, rover did not hit the ball.)
+
+A dog has a wet nose.  =>  [dog->has->nose0]
+Fido is a dog.
+Does Fido have a nose?  =>  Fido has a wet nose.
+
+Fido chased the cat.
+Did Fido chase a cat?  =>  Fido chased the cat.
+What did Fido do?  =>  Fido chased the cat.
+
+Fido is a dog.
+There are 5 dogs.  =>  [world->has.5->dog]
+How many dogs are there?  =>  There are 5 dogs.
+
+Fido is a dog.
+Rover is a dog.
+Spot is a dog.
+How many dogs are there?  =>  There are 3 dogs.
+
+Fido has a red ball.  =>  [fido->has->ball0]
+Lucy has a red ball.
+Lucy's ball is in the yard.  =>  [ball1->located->yard]
+Is Fido's ball in the yard?  =>  I don't know.
+
+Lucy has a red ball.
+Lucy has a red ball.
+How many balls does Lucy have?  =>  Lucy has 2 balls.
+
+A dog has a brown tail.  =>  [dog->has->tail0]
+Does a dog have a brown tail?  =>  A dog has a brown tail.
+
+A beagle is a dog.  =>  [beagle->is-a->dog]
+Fido is a dog.
+How many dogs do you know?  =>  There is 1 dog.
+
+Lucy does not have a ball.  =>  [lucy->has.NOT->ball]
+Does Lucy have a ball?  =>  No, Lucy does not have a ball.
+
+Fido should be outside.
+Where should Fido be?  =>  Fido should be outside.
+Where is Fido?  =>  I don't know.
+
+Lucy has a red ball.
+Lucy has a blue ball.  =>  [lucy->has->ball1]
+How many balls does Lucy have?  =>  Lucy has 2 balls.
+
+How many cats are there?  =>  I don't know.
+How many legs does Fido have?  =>  Fido has 4 legs.
+
+Rover is a dog.
+Fido chased Rover.
+Did Fido chase a dog?  =>  Fido chased Rover.
+
+Rover has hit the ball.  =>  [rover->was.hits->ball0]
+What did Rover hit?  =>  Rover hit the ball.
+
+A dog has a wet nose.
+Does a dog have a wet nose?  =>  A dog has a wet nose.
+
+# An apostrophe ends a possessive.
+Felix is a cat.
+Felix' ball is brown.  =>  [ball0->is->brown]
+What color is Felix's ball?  =>  Felix's ball is brown.
+What color is Felix' ball?  =>  Felix's ball is brown.
+
+Fido is 'brown'.  =>  [fido->is->brown]
+What color is Fido?  =>  Fido is brown.
+
+# Counting stores nothing.
+Rover is a dog.
+How many dogs are there?  =>  There are 2 dogs.
+Spot is a dog.
+How many dogs are there?  =>  There are 3 dogs.
+
+# A request stores nothing.
+Fido is a dog.
+Tell me about Fido.  =>  Fido is a dog. Fido is brown. Fido is small. Fido has a tail. Fido has 4 legs. Fido has 4 feet.
+Name some dogs.  =>  Fido.
+Hello.  =>  Hello. Tell me something, or ask me a question.

@@ -81,7 +81,7 @@ public static class ClassAgents
 
     /// <summary>
     /// Where a Thought links by one type to several targets with a common ancestor, adds a counted link
-    /// to that ancestor (Fido has paw, has paw → Fido has.2 paw). Only ancestors under Unknown count.
+    /// to that ancestor (Fido has paw, has paw → Fido has.2 paw). Only ancestors under Object or Unknown count.
     /// </summary>
     /// <returns>The links added.</returns>
     public static IReadOnlyList<Thought> AddCounts(this UKS store)
@@ -89,6 +89,10 @@ public static class ClassAgents
         List<Thought> added = new();
         Thought? isA = store.Labeled("is-a");
         Thought? unknown = store.Labeled("Unknown");
+        Thought? objects = store.Labeled("Object");
+        // Knowledge of things: a class under one of the two roots, not a root itself.
+        bool IsCounted(Thought kind) => kind != unknown && kind != objects &&
+            (unknown is not null && kind.HasAncestor(unknown) || objects is not null && kind.HasAncestor(objects));
         foreach (Thought t in AllThoughts(store))
         {
             for (int j = 0; j < t.LinksTo.Count; j++)
@@ -105,7 +109,7 @@ public static class ClassAgents
 
                 foreach ((Thought ancestor, int count) in ancestorCounts)
                 {
-                    if (unknown is null || !ancestor.HasAncestor(unknown) || ancestor == unknown || count < 2) continue;
+                    if (count < 2 || !IsCounted(ancestor)) continue;
                     string countedLabel = linkType.Label + "." + count;
                     if (store.Labeled(countedLabel) is Thought existingType && store.GetLink(t, existingType, ancestor) is not null) continue;
                     Thought countedType = store.GetOrAddThought(countedLabel, linkType.Parents[0])!;
@@ -115,6 +119,22 @@ public static class ClassAgents
             }
         }
         return added;
+    }
+
+    /// <summary>
+    /// The count of one kind of thing when it is asked for: how many a Thought links to by one type (Lucy has ball0,
+    /// has ball1 → Lucy has.2 ball), or how many of the things given. Unlike AddCounts, which looks for repetition, it
+    /// counts one as well.
+    /// </summary>
+    /// <returns>The counted link, or null if there is nothing to count.</returns>
+    public static Link? AddCount(this UKS store, Thought source, Thought linkType, Thought kind, IEnumerable<Thought>? things = null)
+    {
+        things ??= source.LinksTo.Where(link => link.LinkType == linkType).Select(link => link.To!);
+        var counted = new HashSet<Thought>();
+        foreach (Thought thing in things)
+            if (thing is not null && thing != kind && thing.HasAncestor(kind)) counted.Add(thing);
+        if (counted.Count == 0) return null;
+        return store.AddStatement(source, store.GetOrAddThought($"{linkType.Label}.{counted.Count}"), kind);
     }
 
     /// <summary>

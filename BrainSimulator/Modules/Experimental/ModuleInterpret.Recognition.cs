@@ -35,6 +35,8 @@ public sealed partial class ModuleInterpret
         // Stage 2 (RECOGNITION.md): every template walked from every word until nothing new is found; a
         // sentence template reads the whole sentence, or, if nothing does, a clause of it (the stage's
         // passes); a lone unknown word is guessed last.
+        // First the sentence's language, from its words: only that language's templates are tried.
+        sentenceLanguage = OnlyLanguageOf(sentenceThought);
         Dictionary<SeqElement, Thought> read = [];
         AsRecord(() =>
         {
@@ -94,8 +96,10 @@ public sealed partial class ModuleInterpret
     {
         Accepts = Accepts,
         Prefer = ordered => Preferred(ordered),
-        // A template kept for saying only (saysOnly: what nested templates now read) is not walked.
-        Reads = template => !template.HasProperty("saysOnly"),
+        // A template kept for saying only (saysOnly: what nested templates now read) is not walked, nor one of another
+        // language than the sentence's (OnlyLanguageOf).
+        Reads = template => (sentenceLanguage is null || LanguageOf(template) is not Thought language ||
+            ReferenceEquals(language, sentenceLanguage)) && !template.HasProperty("saysOnly"),
         // A match's meaning is bound when it is recognized (design review D6).
         Bind = BindAtRecord,
         // A template that fits every word but means nothing doesn't settle a sentence ("This afternoon, Fido went to the
@@ -960,6 +964,7 @@ public sealed partial class ModuleInterpret
                     // A question word (its class asksForValue) is the query variable: "Who is outside?".
                     return FilledValues(word, element, match).Select(value => WithSubjectFrom(value, element, pattern, start, last, match)).Select(value =>
                         element.VLU.HasProperty("introducesReferent") ? Introduced(value, IsPluralIn(element, start, last, match)) :
+                        element.VLU.HasProperty("seeksReferent") ? Sought(value) :
                         element.VLU.HasProperty("unasserted") ? Unasserted(value) :
                         element.VLU.HasProperty("heldPossible") ? (ReportAsserts(pattern, start, last, match) ? value : Possible(value)) :
                         element.VLU.HasProperty("describesAsKind") ? AsKind(value) :

@@ -23,7 +23,7 @@ namespace BrainSimulator.Modules;
 /// stem as its plural form (w:chase). Here such a verb's stem is that plural form, and its third
 /// person singular is the entry itself.
 /// </remarks>
-public sealed class ModuleInflect : ModuleBase
+public sealed partial class ModuleInflect : ModuleBase
 {
     private Thought? spelled;
     private Thought? wordRoot;
@@ -58,8 +58,9 @@ public sealed class ModuleInflect : ModuleBase
     /// <summary>
     /// The knowledge files loaded, in order, from UKSContent. WordNetWords.txt (common WordNet words:
     /// spellings and classes, no meanings) takes the UKS a minute or more to load.
+    /// Left out for now (2026-12-26): it froze the app for a minute when the module was first opened.
     /// </summary>
-    public string[] KnowledgeFiles = [.. CoreFiles, "WordNetWords.txt"];
+    public string[] KnowledgeFiles = [.. CoreFiles /*, "WordNetWords.txt" */];
 
     // Called both after a network loads (UKSInitializedNotification) and on the first Fire
     // (Initialize). Each file is imported once per store: a marker Thought (loaded_WordNetWords,

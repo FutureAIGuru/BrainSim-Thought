@@ -1,0 +1,78 @@
+# A conjoined statement is undone whole.
+Fido is a dog and Fido is green.  =>  [fido->is-a->dog] [fido->is->green] [[fido->is-a->dog]->conjoinedWith->[fido->is->green]]
+undo  =>  Undone: Fido is a dog and Fido is green.
+
+# Each clause can be asked about afterwards.
+Fido is green and Fido is outside.  =>  [fido->is->green] [fido->located->outside] [[fido->is->green]->conjoinedWith->[fido->located->outside]]
+Is Fido green?  =>  Fido is green.
+Where is Fido?  =>  Fido is outside.
+
+# Three clauses joined by and are all stated.
+Fido is green and Fido is outside and Fido is black.  =>  [[fido->is->green]->conjoinedWith->[fido->located->outside]] [fido->is->black] [[[fido->is->green]->conjoinedWith->[fido->located->outside]]->conjoinedWith->[fido->is->black]]
+
+# Any number of clauses can be joined by and.
+Fido is green and Fido is outside and Fido is black and Fido is hungry.  =>  [[[fido->is->green]->conjoinedWith->[fido->located->outside]]->conjoinedWith->[fido->is->black]] [fido->is->hungry] [[[[fido->is->green]->conjoinedWith->[fido->located->outside]]->conjoinedWith->[fido->is->black]]->conjoinedWith->[fido->is->hungry]]
+
+# A conditional is a rule that answers once its condition holds.
+Fido is green if Fido is outside.  =>  [[fido->is.?->green]->IF->[fido->located.?->outside]]
+Is Fido green?  =>  I don't know. Fido is green if Fido is outside, but I don't know whether Fido is outside.
+Fido is outside.
+Is Fido green?  =>  Fido is green, because Fido is outside.
+
+If Fido is outside, Fido is green.  =>  [[fido->is.?->green]->IF->[fido->located.?->outside]]
+Is Fido green?  =>  I don't know. Fido is green if Fido is outside, but I don't know whether Fido is outside.
+Fido is outside.
+Is Fido green?  =>  Fido is green, because Fido is outside.
+
+# In a condition and joins the conditions.
+Fido is green if Fido is outside and Fido is black.  =>  [[fido->is.?->green]->IF->[[fido->located.?->outside]->AND->[fido->is.?->black]]]
+Fido is outside.
+Is Fido green?  =>  I don't know. Fido is green if Fido is outside and Fido is black, but I don't know whether Fido is black.
+Fido is black.
+Is Fido green?  =>  Fido is green, because Fido is outside and Fido is black.
+
+# A contradicted condition is given as the reason.
+Fido is green if Fido is outside.
+Fido is inside.
+Is Fido green?  =>  I don't know. Fido is green if Fido is outside, but Fido is inside.
+
+# A question no rule bears on is plainly not known.
+Fido is green if Fido is outside.
+Is Fido black?  =>  I don't know.
+
+# An unknown word in a clause is read as it is alone.
+Fido is green and Fido is hungry.  =>  [fido->is->green] [fido->is->hungry] [[fido->is->green]->conjoinedWith->[fido->is->hungry]]
+
+# A question can be asked on an assumption.
+Fido is green if Fido is outside.
+Is Fido green if Fido is outside?  =>  Fido is green if Fido is outside.
+Is Fido green if Fido is inside?  =>  I don't know. Fido is green if Fido is outside, but Fido is inside.
+Is Fido black if Fido is outside?  =>  I don't know.
+
+# A pronoun in a rule refers to the subject of the sentence.
+Fido is green if he is outside.  =>  [[fido->is.?->green]->IF->[fido->located.?->outside]]
+
+# A pronoun can refer to the previous sentence.
+Rover is a dog.
+He is black.  =>  [rover->is->black]
+Is he black?  =>  Rover is black.
+
+# A pronoun with nothing to refer to says so.
+He is black.  =>  I don't know what the pronoun refers to.
+
+# A rule with two results is a rule for each.
+Fido is green and Fido is black if Fido is outside.  =>  [[fido->is.?->green]->IF->[fido->located.?->outside]] [[fido->is.?->black]->IF->[fido->located.?->outside]]
+Fido is outside.
+Is Fido black?  =>  Fido is black, because Fido is outside.
+
+# A rule is undone whole.
+Fido is green if Fido is outside.
+undo  =>  Undone: Fido is green if Fido is outside.
+Fido is outside.
+Is Fido green?  =>  I don't know.
+
+# Without the comma a condition first is not understood.
+If Fido is outside Fido is green.  =>  I don't understand. Can you say it another way?
+
+# A sentence read whole is not split into clauses.
+Fido and Rover are dogs.  =>  [fido->is-a->dog] [rover->is-a->dog]

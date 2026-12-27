@@ -1,0 +1,303 @@
+# A new sentence is never taken as an explanation.
+Fido pursued the cat.
+Fido chased the cat.  =>  [fido->was.chases->cat0]
+The dog pursued Rover.
+
+# Added input explains the sentence waiting.
+Fido pursued the cat.
++ Fido chased the cat.  =>  Thanks, I understand now.
+The dog pursued Rover.  =>  [dog0->was.chases->rover]
+
+# Added input that explains nothing leaves the sentence waiting.
+Fido pursued the cat.
++ Rover is brown.  =>  That doesn't explain "Fido pursued the cat.". Can you say it another way?
++ Fido chased the cat.  =>  Thanks, I understand now.
+
+# Added input with nothing waiting says so.
+Fido is a dog.
++ Rover is brown.  =>  Nothing is waiting for an explanation or an answer. A new sentence goes in the input box.
+
+# Relationships are added input.
+[fido->is->brown]  =>  Relationships explain or correct the last input: type them in the Added box.
+Fido pursued the cat.
++ [fido->was.chases->cat]  =>  Thanks, I understand now.
+
+# An answer with a reason teaches that a comparison chains.
+Spot and Rover are dogs.  =>  [spot->is-a->dog] [rover->is-a->dog]
+Spot is bigger than Rover.  =>  [spot->big.more->rover]
+Rover is bigger than Fido.  =>  [rover->big.more->fido]
+Is Spot bigger than Fido?  =>  I don't know.
++ Yes, because Spot is bigger than Rover and Rover is bigger than Fido.  =>  Thanks, I'll remember that.
+Is Spot bigger than Fido?  =>  Spot is bigger than Fido.
+Fido is bigger than Max.  =>  [fido->big.more->max]
+Is Rover bigger than Max?  =>  Rover is bigger than Max.
+
+# An answer that does not follow is stored as told.
+Spot is bigger than Rover.
+Is Rover bigger than Fido?  =>  I don't know.
++ Yes.  =>  Thanks, I'll remember that.
+
+# A no is corrected.
+Fido is in the kitchen.  =>  [fido->located->kitchen]
+Is Fido in the yard?  =>  No, Fido is in a kitchen.
++ Yes, Fido is in the yard.  =>  Thanks, I'll remember that.
+Where is Fido?  =>  Fido is in a yard.
+
+# What cannot be done at all cannot be done to anything.
+Fido can't read.  =>  [fido->reads.can.NOT]
+Can Fido read books?  =>  No, Fido can not read.
+
+# A no with a reason is learned from.
+Can Spot read books?  =>  I don't know.
++ No, because Spot can't read.  =>  Thanks, I'll remember that.
+Can Spot read books?  =>  No, Spot can not read.  (today: No, spot can not read.)
+Can Rover read books?  =>  I don't know.
++ No.  =>  Thanks, I'll remember that.
+Can Rover read books?  =>  No, Rover can not read books.
+
+# An answer without a reply word leaves the question open.
+Spot is bigger than Rover.
+Is Rover bigger than Spot?  =>  I don't know.
++ Spot is brown.  =>  Thanks, I'll remember that.
+
+# An empty added input drops the sentence waiting.
+Fido pursued the cat.
++  =>  OK, never mind.
+
+# Containment is learned without moving anything.
+Fido is in the doghouse.  =>  [fido->located->doghouse]
+Is Fido in the yard?  =>  No, Fido is in a doghouse.
++ Yes, because Fido is in the doghouse and the doghouse is in the yard.  =>  Thanks, I'll remember that.
+Is Fido in the yard?  =>  Fido is in the yard.
+Where is Fido?  =>  Fido is in a doghouse.
+Fido is in the yard.  =>  I already know that.
+Fido is in the kitchen.
+
+# A number of things is having them.
+Does Fido have 3 legs?  =>  No, Fido has 4 legs.
+Does a dog have legs?  =>  A dog has legs.
+Does Fido have legs?  =>  Fido has legs.
+
+# A report is asked by who and by what.
+Fido believes Rover is hungry.  =>  [fido->believes->[rover->is.?->hungry]]
+What does Fido believe?  =>  Fido believes that Rover is hungry.
+Who believes Rover is hungry?  =>  Fido believes that Rover is hungry.
+
+Fido believed that Rover is hungry.  =>  [fido->was.believes->[rover->is.?->hungry]]
+What did Fido believe?  =>  Fido believed that Rover is hungry.
+What does Fido believe?  =>  I don't know.
+
+Fido knows Rover is hungry.  =>  [rover->is->hungry] [fido->knows->[rover->is->hungry]]
+What does Fido know?  =>  Fido knows that Rover is hungry.
+Who knows Rover is hungry?  =>  Fido knows that Rover is hungry.
+
+Fido knew that Rover is hungry.  =>  [rover->is->hungry] [fido->was.knows->[rover->is->hungry]]
+What did Fido know?  =>  Fido knew that Rover is hungry.
+What does Fido know?  =>  I don't know.
+
+Fido thinks Rover is hungry.  =>  [fido->thinks->[rover->is.?->hungry]]
+What does Fido think?  =>  Fido thinks that Rover is hungry.
+Who thinks Rover is hungry?  =>  Fido thinks that Rover is hungry.
+
+Fido thought that Rover is hungry.  =>  [fido->was.thinks->[rover->is.?->hungry]]
+What did Fido think?  =>  Fido thought that Rover is hungry.
+What does Fido think?  =>  I don't know.
+
+Fido imagines Rover is hungry.  =>  [fido->imagines->[rover->is.?->hungry]]
+What does Fido imagine?  =>  Fido imagines that Rover is hungry.
+Who imagines Rover is hungry?  =>  Fido imagines that Rover is hungry.
+
+Fido imagined that Rover is hungry.  =>  [fido->was.imagines->[rover->is.?->hungry]]
+What did Fido imagine?  =>  Fido imagined that Rover is hungry.
+What does Fido imagine?  =>  I don't know.
+
+# A denied report is about the reporter.
+Fido does not think that Rover is hungry.  =>  [fido->thinks.NOT->[rover->is.?->hungry]]
+Is Rover hungry?  =>  I don't know.
+Does Fido think that Rover is hungry?  =>  No, Fido does not think that Rover is hungry.
+
+Fido does not know that Rover is hungry.  =>  [rover->is->hungry] [fido->knows.NOT->[rover->is->hungry]]
+Is Rover hungry?  =>  Rover is hungry.
+Does Fido know that Rover is hungry?  =>  No, Fido does not know that Rover is hungry.
+
+# A vaguer statement is known already.
+Fido has legs.  =>  I already know that.
+How many legs does Fido have?  =>  Fido has 4 legs.
+
+# The past is asked from the place too.
+Fido is in the kitchen.
+Fido is in the yard.  =>  [fido->located->yard]
+Fido is in the doghouse.
+Who was in the kitchen?  =>  Fido was in the kitchen.
+
+# A deleted sentence leaves only what it stated.
+Is Fido a dog?  =>  Fido is a dog.
+
+# A conjoined phrase is explained by a statement about each.
+Fido and Rover are dogs too.  =>  I don't understand. Can you say it another way?
++ Fido and Rover are dogs.  =>  Thanks, I understand now. (I'm still learning sentences like this one.)
+Fido and Kenny are animals too.  =>  OK. (I'm still learning sentences like this one.)
+
+# The added box says why an explanation is not taken.
+Fido and Rover are glorpy too.  =>  I don't understand. Can you say it another way?
++ Fido and Spot are dogs  =>  Your explanation mentions dog, which isn't in the sentence. Can you say it another way?
+
+# What is thought is one possibility whoever thinks it.
+Fido thinks Rover is thirsty.  =>  [fido->thinks->[rover->is.?->thirsty]]
+Spot thinks that Rover is thirsty.  =>  [spot->thinks->[rover->is.?->thirsty]]
+Is Rover thirsty?  =>  I don't know.
+Does Fido think that Rover is thirsty?  =>  Fido thinks that Rover is thirsty.
+What does Spot think?  =>  Spot thinks that Rover is thirsty.
+Who is thirsty?  =>  I don't know.
+Who thinks Rover is thirsty?  =>  Fido thinks that Rover is thirsty. / Spot thinks that Rover is thirsty.
+Rover is thirsty.  =>  [rover->is->thirsty]
+Is Rover thirsty?  =>  Rover is thirsty.
+
+# The cat chased is one cat.
+Fido chased the cat.
+The cat is black.  =>  [cat0->is->black]
+Did Fido chase the cat?  =>  Fido chased the black cat.
+What did Fido chase?  =>  Fido chased the black cat.
+
+# The cat is still the class where no cat is meant.
+The cat is an animal.  =>  [cat0->is-a->animal]
+Fido chased the cat.
+The cat is a mammal.  =>  [cat0->is-a->mammal]
+
+# One name can name two things.
+Felix is a cat.  =>  [felix->is-a->cat]
+Horses eat hay.  =>  Did you mean "houses"?
++ no
+The brown horse is named Felix.
+Felix ate the hay.  =>  [felix1->was.eats->hay0]
+Felix is hungry.  =>  [felix1->is->hungry]
+
+# A thing named with a known name is the known thing.
+Felix is a cat.
+The black cat is hungry.  =>  [cat0->is->hungry]
+The black cat is named Felix.
+
+# What is known decides which Felix is meant.
+Felix is a cat.
+Horses eat hay.  =>  Did you mean "houses"?
++ no
+Cats chase mice.  =>  [cat->chases->mice]
+The brown horse is named Felix.
+Felix chased the mouse.  =>  [felix->was.chases->mouse0]
+
+# It is what is known to do what is said.
+Balls roll.  =>  [ball->roll]
+Fido chased the ball.  =>  [fido->was.chases->ball0]
+It rolled.  =>  [ball0->was.roll]
+The cat chased the mouse.  =>  [cat0->was.chases->mouse0]
+It was hungry.  =>  [mouse0->was.is->hungry]
+
+# With is said of the event unless the thing is known to have it.
+Cats have collars.  =>  [cat->has->collar]
+Fido saw the cat with the collar.  =>  [fido->was.sees->cat0]
+Fido chased the dog with the stick.  =>  [fido->was.chases->dog0] [[fido->was.chases->dog0]->with->stick0]
+
+# What a relationship expects decides which meaning of a noun.
+Fido is in the pen.  =>  [fido->located->pen0]
+
+# A symmetric relationship is learned.
+Fido is near Rover.  =>  [fido->located.near->rover]
+Is Rover near Fido?  =>  I don't know.
++ Yes, because Fido is near Rover.  =>  Thanks, I'll remember that.
+Spot is near Fido.  =>  [spot->located.near->fido]
+Is Fido near Spot?  =>  Fido is near Spot.
+
+# An inverse is learned.
+Spot is bigger than Rover.
+Is Rover smaller than Spot?  =>  I don't know.
++ Yes, because Spot is bigger than Rover.  =>  Thanks, I'll remember that.
+Fido is bigger than Spot.  =>  [fido->big.more->spot]
+Is Spot smaller than Fido?  =>  Fido is bigger than Spot.
+
+# One relationship implying another is learned.
+Fido chased Rover.  =>  [fido->was.chases->rover]
+Did Fido see Rover?  =>  I don't know.
++ Yes, because Fido chased Rover.  =>  Thanks, I'll remember that.
+Spot chased Fido.  =>  [spot->was.chases->fido]
+Did Spot see Fido?  =>  Spot saw Fido.
+
+# Values that exclude each other are learned.
+Is Fido black?  =>  I don't know.
++ No, because Fido is brown.  =>  Thanks, I'll remember that.
+Rover is white.  =>  [rover->is->white]
+Is Rover black?  =>  No, Rover is white.
+
+# A reason about the thing asked is a rule.
+Fido is inside.  =>  [fido->located->inside]
+Is Fido green?  =>  I don't know.
++ Yes, because Fido is outside.  =>  Thanks, I'll remember that.
+Fido is inside.
+Is Fido green?  =>  I don't know. Fido is green if Fido is outside, but Fido is inside.
+Fido is outside.
+Is Fido green?  =>  Fido is green, because Fido is outside.
+
+# A word can be told to mean another.
+Pursue means chase.
+Fido pursued Rover.  =>  [fido->was.chases->rover]
+Doggy means dog.
+Spot is a doggy.  =>  [spot->is-a->dog]
+A beagle is a kind of dog.  =>  [beagle->is-a->dog]
+
+# A learned verb is an action.
+Fido glorps the cat.  =>  [fido->glorps->cat0]
+What does Fido do?  =>  Fido glorps the cat.
+
+# The same reason for two things is a rule about their kind.
+Rover is a dog.
+Is Fido green?  =>  I don't know.
++ Yes, because Fido is outside.  =>  Thanks, I'll remember that.
+Is Rover green?  =>  I don't know.
++ Yes, because Rover is outside.  =>  Thanks, I'll remember that.
+Spot is a dog.  =>  [spot->is-a->dog]
+Spot is outside.  =>  [spot->located->outside]
+Is Spot green?  =>  Spot is green.
+Spot is inside.  =>  [spot->located->inside]
+Is Spot green?  =>  I don't know.
+
+# A place is not a recipient.
+Fido came to the yard.  =>  [fido->was.comes] [[fido->was.comes]->located->yard]
+Fido handed the ball to Rover.  =>  [fido->was.hands->ball0] [[fido->was.hands->ball0]->recipient->rover]
+
+# Two predicates share their subject.
+Fido chased the cat and ate dinner.  =>  [fido->was.chases->cat0] [fido->was.eats->dinner]
+Rover is small and chases cats.  =>  [rover->is->small] [rover->chases->cat]
+
+# Extraposed and noun complement clauses.
+It is true that Fido is green.  =>  [fido->is->green]
+It is likely that Rover is brown.  =>  [[rover->is.?->brown]->hasLikelihood->likely]
+Rover knows the fact that Spot is black.  =>  [spot->is->black] [rover->knows->[spot->is->black]]
+
+# A told reason answers why.
+Fido is green because Fido is outside.  =>  [fido->is->green] [fido->located->outside] [[fido->is->green]->BECAUSE->[fido->located->outside]]
+Why is Fido green?  =>  Because Fido is outside.
+Rover said Spot is brown.  =>  [rover->was.says->[spot->is.?->brown]]
+What did Rover say?  =>  Rover said that Spot is brown.
+
+# A negated modal is said.
+Fido can't read.
+Can Fido read?  =>  No, Fido can not read.
+
+# A report is asked.
+Rover said Fido is brown.  =>  [rover->was.says->[fido->is.?->brown]]
+Did Rover say Fido is brown?  =>  Rover said that Fido is brown.
+Who said Fido is brown?  =>  Rover said that Fido is brown.
+Did Spot say Fido is brown?  =>  I don't know.
+
+# A particle modifies its verb.
+Fido ate up the dinner.  =>  [fido->was.eats.up->dinner0]
+Rover chased the cat away.  =>  [rover->was.chases.away->cat0]
+Spot ran away.  =>  [spot->was.runs.away]
+
+# A manner adverb says how an event was done.
+Fido ran happily.  =>  [fido->was.runs] [[fido->was.runs]->manner->happy]
+Rover chased the cat happily.  =>  [rover->was.chases->cat0] [[rover->was.chases->cat0]->manner->happy]
+
+# A counterfactual is a rule.
+If Fido were outside, Fido would be green.  =>  [[fido->is.?->green]->IF->[fido->located.?->outside]]
+Fido is outside.
+Is Fido green?  =>  Fido is green, because Fido is outside.

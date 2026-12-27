@@ -250,6 +250,9 @@ public class InterpretGridExperiment
 
     private static bool Expected(string answer, string expect, string answerWord)
     {
+        // A relationship is no sentence, and neither is knowing something there are no words for.
+        if (answer.Contains('→') || answer.Contains("can't put it into words")) return false;
+        if (answer.Contains(" gone a ") || answer.Contains(" gone the ")) return false;
         if (expect == "yes") return !answer.StartsWith("No") && !answer.StartsWith("I ");
         if (expect == "no") return answer.StartsWith("No");
         string word = expect == "~subject" ? answerWord : expect[1..];

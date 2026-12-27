@@ -1,0 +1,13 @@
+# Spanish inflection rules for ModuleInterpret (Language = "ES"), in the form of Inflections.txt, which is loaded
+# first and defines what these use. Only noun plurals so far.
+
+# Plurals: perro -> perros; animal -> animales; jardín -> jardines.
+[sPluralES->is-a->inflectionRule]
+[sPluralES->formsInflection->plural]
+[sPluralES->formEnding->^s]
+[esAfterConsonantES->is-a->sPluralES]
+[esAfterConsonantES->baseEnding->^??.consonant]
+[esAfterConsonantES->formEnding->^??.consonant e s]
+[inesAfterInES->is-a->esAfterConsonantES]
+[inesAfterInES->baseEnding->^í n]
+[inesAfterInES->formEnding->^i n e s]

@@ -1,0 +1,149 @@
+# A taught statement shape reads new sentences.
+Fido became hungry.  =>  Did you mean "because"?
++ no  =>  I don't understand. Can you say it another way?
++ Fido is hungry.  =>  Thanks, I understand now. (I'm still learning sentences like this one.)
+The cat became sleepy.  =>  OK. (I'm still learning sentences like this one.)
+
+Fido feels happy.  =>  I don't understand.
++ Fido is happy.  =>  Thanks, I understand now. (I'm still learning sentences like this one.)
+Rover feels sad.  =>  OK. (I'm still learning sentences like this one.)
+
+Fido never chases cats.  =>  I don't understand. Can you say it another way?
++ [fido->chases.not->cat]  =>  Thanks, I understand now. (I'm still learning sentences like this one.)
+Rover never chases dogs.  =>  OK. (I'm still learning sentences like this one.)
+
+Cats are animals too.  =>  I don't understand. Can you say it another way?
++ Cats are animals.  =>  Thanks, I understand now. (I'm still learning sentences like this one.)
+Dogs are animals too.  =>  OK. (I'm still learning sentences like this one.)
+
+Fido is one of the dogs.  =>  [fido->is-a->dog]
+Fido is a dog.
+
+Fido pursued the cat.
++ [fido->was.chases->cat]  =>  Thanks, I understand now.
+The dog pursued Rover.
+
+Fido is taller than the cat.  =>  I don't understand. Can you say it another way?
++ [fido->taller->cat]  =>  Thanks, I understand now. (I'm still learning sentences like this one.)
+The dog is taller than Rover.  =>  OK. (I'm still learning sentences like this one.)
+
+Fido then Rover chased the cat.  =>  I don't understand. Can you say it another way?
++ Fido chased the cat. Rover chased the cat.  =>  Thanks, I understand now. (I'm still learning sentences like this one.)
+The dog then the cat chased Fido.  =>  OK. (I'm still learning sentences like this one.)
+
+# New verbs need no teaching.
+The cat fears Fido.  =>  [cat0->fears->fido]
+The dog fears the cat.  =>  [dog0->fears->cat0]
+
+Fido wants a ball.  =>  [fido->wants->ball0]
+Rover wants a bone.  =>  [rover->wants->bone0]
+
+# A taught question shape answers new questions.
+Fido is outside.
+Where does Fido tend to be?  =>  I don't understand. Can you say it another way?
++ [fido->located->??]  =>  Thanks, I understand now. Fido is outside.
+Rover is inside.  =>  [rover->located->inside]
+Where does Rover tend to be?  =>  Rover is inside.
+
+# A blank line drops the sentence waiting to be explained.
+The cat chased Fido then Rover.  =>  I don't understand. Can you say it another way?
++  =>  OK, never mind.
+The cat chased Fido.  =>  [cat0->was.chases->fido]
+
+# A sentence can be explained with relationships.
+The cat chased Fido then Rover.  =>  I don't understand. Can you say it another way?
++ [cat->was.chases->fido] [cat->was.chases->rover]  =>  Thanks, I understand now. (I'm still learning sentences like this one.)
+The dog chased Fido then Rover.  =>  OK. (I'm still learning sentences like this one.)
+
+The cat chased Fido then Rover.  =>  I don't understand. Can you say it another way?
++ [cat->was.chases.!->fido] [cat->was.chases.!->rover]  =>  Thanks, I understand now. (I'm still learning sentences like this one.)
+The dog chased Fido then Rover.  =>  OK. (I'm still learning sentences like this one.)
+
+# Unusable relationships say so and the sentence still waits.
+The cat chased Fido then Rover.  =>  I don't understand. Can you say it another way?
++ [cat->was.chases->fido] cat  =>  Expected a relationship like [fido->is-a->dog] at "cat".
++ [cat->was.chases->fido] [cat->was.chases->rover]  =>  Thanks, I understand now. (I'm still learning sentences like this one.)
+
+The cat chased Fido then Rover.  =>  I don't understand. Can you say it another way?
++ [cat->was.chases fido]  =>  Expected "->" at "]".
++ [cat->was.chases->fido] [cat->was.chases->rover]  =>  Thanks, I understand now. (I'm still learning sentences like this one.)
+
+The cat chased Fido then Rover.  =>  I don't understand. Can you say it another way?
++ [cat->was.chases->fiddo]  =>  Your explanation mentions fiddo, which isn't in the sentence. Can you say it another way?
++ [cat->was.chases->fido] [cat->was.chases->rover]  =>  Thanks, I understand now. (I'm still learning sentences like this one.)
+
+# Several sentences in one input are read in turn.
+The cat chased Fido. The cat chased Rover.  =>  OK. OK.
+
+# The same words repunctuated are read as new not as an explanation.
+the cat chased fido the cat chased rover  =>  I don't understand. Can you say it another way?
+the cat chased fido. the cat chased rover  =>  OK. OK.
+
+# The learned template generalizes and grows stronger with use.
+The cat chased Fido then Rover.  =>  I don't understand. Can you say it another way?
++ The cat chased Fido. The cat chased Rover.  =>  [cat0->was.chases->fido] [cat0->was.chases->rover]  (today: Thanks, I understand now. (I'm still learning sentences like this one.))
+The dog chased Fido then the cat.  =>  OK. (I'm still learning sentences like this one.)
+Fido chased the cat then the dog.  =>  OK. (I'm still learning sentences like this one.)
+The cat chased the dog then Fido.  =>  [cat0->was.chases->dog0] [cat0->was.chases->fido] [[cat0->was.chases->dog0]->conjoinedWith->[cat0->was.chases->fido]]
+
+# An explanation that leaves something out says what.
+The cat chased Fido then Rover.  =>  I don't understand. Can you say it another way?
++ The cat chased Fido.  =>  Your explanation doesn't mention "rover". Can you say it another way?
++ The cat chased Fido. The cat chased Rover.  =>  [cat0->was.chases->fido] [cat0->was.chases->rover]  (today: Thanks, I understand now. (I'm still learning sentences like this one.))
+
+# An input that is not an explanation is read as new.
+The cat chased Fido then Rover.  =>  I don't understand. Can you say it another way?
+Dogs have tails.
+
+The cat chased Fido then Rover.  =>  I don't understand. Can you say it another way?
+Is Fido brown?  =>  Fido is brown.
+
+# Undo forgets the learned template and what it stated.
+The cat chased Fido then Rover.  =>  I don't understand. Can you say it another way?
++ The cat chased Fido. The cat chased Rover.  =>  [cat0->was.chases->fido] [cat0->was.chases->rover]  (today: Thanks, I understand now. (I'm still learning sentences like this one.))
+undo  =>  Undone: The cat chased Fido then Rover. (explained as: The cat chased Fido. The cat chased Rover.)
+The cat chased Fido then Rover.  =>  I don't understand. Can you say it another way?
+
+# A question read wrongly can be corrected with relationships.
+Fido is outside.
+Rover is inside.
+Where does Fido live?  =>  Did you mean "like"?
++ no  =>  I don't know.
++ [fido->located->??]  =>  Thanks, I understand now. Fido is outside.
+Where does Rover live?  =>  Rover is inside.
+
+Fido is outside.
+Rover is inside.
+Where does Fido live?  =>  Did you mean "like"?
++ no  =>  I don't know.
++ [Fido->located.?->??]  =>  Thanks, I understand now. Fido is outside.
+Where does Rover live?  =>  Rover is inside.
+
+# A question can be explained by a question.
+Fido is outside.
+Fido is where?  =>  I don't understand. Can you say it another way?
++ Where is Fido?  =>  Thanks, I understand now. Fido is outside.
+
+# A kept statement is undone before it is corrected.
+Fido is green.
++ [fido->is->brown]  =>  "Fido is green." stated something. Undo it first, then give the relationships again.
+undo  =>  Undone: Fido is green.
++ [fido->is->brown]  =>  Your explanation mentions brown, which isn't in the sentence. Can you say it another way?
+
+# A yes no question can be explained with relationships.
+Fido is outside.
+Does Fido live outside?  =>  Did you mean "like"?
++ no  =>  I don't know.
++ [fido->located->outside]  =>  Thanks, I understand now. Fido is outside.
+Does Fido live inside?  =>  No, Fido is outside.
+
+# An unmentioned word can say the relationship type.
+Fido pursued the cat.
++ [fido->was.chases->cat]  =>  Thanks, I understand now.
+The dog pursued Fido.  =>  [dog0->was.chases->fido]
+
+# An unpunctuated question is explained by an unpunctuated question.
+Fido is in the yard.
+where is fido now  =>  I don't understand. Can you say it another way?
++ where is fido  =>  Thanks, I understand now. Fido is in a yard.
+where is fido now  =>  Fido is in a yard.

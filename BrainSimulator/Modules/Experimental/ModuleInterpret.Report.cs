@@ -34,7 +34,9 @@ public sealed partial class ModuleInterpret
             element.VLU.Label + " (" + string.Join(", ", WordProperties(element)) + ")" +
             "    " + string.Join(", ", TemplatesCovering(element).Select(template => template.Label))));
         string meaningText = string.Join("\n", meanings.Select(meaning => meaning.ToString()));
-        string report = words + "\n\nWord attachments\n" + attachments + "\n\n" + templateText +
+        string languageText = "\nLanguage: " + (sentenceLanguage is null ? "not settled by the words: every language's templates tried"
+            : sentenceLanguage.Label + " (only its templates tried)");
+        string report = words + languageText + "\n\nWord attachments\n" + attachments + "\n\n" + templateText +
             "\n\nMeanings\n" + meaningText;
         if (readings.Count > 1)
             report += "\n\nCompeting readings (the strongest is acted on)\n" +

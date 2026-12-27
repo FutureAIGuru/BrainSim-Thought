@@ -1,0 +1,92 @@
+# A new referent is the weakest reading of a description.
+Fido is a dog.  =>  [fido->is-a->dog]
+Fido is black.  =>  [fido->is->black]
+The black dog is hungry.  =>  [fido->is->hungry]
+The cold dog is hungry.  =>  [dog0->is->hungry]
+The black dog is sleepy.  =>  [fido->is->sleepy]
+
+# A name makes the described thing the one the name means.
+The black dog.  =>  [dog0->is->black]
+The black dog is named Rover.
+What color is Rover?  =>  Rover is black.
+
+The black dog.
+The black dog is called Rover.
+What color is Rover?  =>  Rover is black.
+
+The black dog.
+The black dog is Rover.
+What color is Rover?  =>  Rover is black.
+
+The black dog.
+the black dog is named rover
+What color is Rover?  =>  Rover is black.
+
+# Undo takes the name back.
+The black dog.
+The black dog is named Rover.
+undo  =>  Undone: The black dog is named Rover.
+
+# A name in use or a thing without a description is not named.
+Fido is a dog.
+The black dog.
+The black dog is Fido.
+Fido is called Spot.  =>  I can only name something I know by a description, like "the black dog".
+
+# A possessive picks out the thing owned.
+Fido's collar is red.  =>  [collar0->is->red]
+What color is Fido's collar?  =>  Fido's collar is red.
+
+# An unknown owner takes the possessive.
+Spot's ball is red.  =>  [ball0->is->red]
+
+# A plural possessive is read.
+The dogs' bowl is small.  =>  [bowl0->is->small]
+
+# A singular owner of plural things owns a group.
+The dog's cats are small.  =>  [cat0->is->small]
+Are the dog's cats small?  =>  Fido's cats are small.
+
+# A groups parts are its own.
+The dogs' feet were cold.  =>  [foot0->was.is->cold]
+Were the dogs' feet cold?  =>  The dogs' feet were cold.
+
+# A capitalized word within the sentence is a name.
+Fido chases Rover.  =>  [fido->chases->rover]
+
+# An unpunctuated question is a question if its explanation asks.
+Fido is outside.  =>  [fido->located->outside]
+does fido live outside  =>  Did you mean "like"?
++ no  =>  I don't know.
++ [fido->located.?->outside]  =>  Thanks, I understand now. Fido is outside.
+
+# A question about nothing known is not answered and makes nothing.
+Is the black dog brown?  =>  I don't know.
+
+# A description the whole class has tells nothing apart.
+Dogs are black.  =>  [dog->is->black]
+The black dog is big.  =>  [fido->is->big]
+
+# A noun phrase can contain another of the same template.
+The cat in the kitchen in the house is black.  =>  [cat0->is->black]
+
+# A plural names a kind found again by the singular.
+Black dogs are big.  =>  [dog0->is->big]
+A black dog is friendly.  =>  [dog0->is->friendly]
+
+# When several fit it asks which.
+Rover is a dog.  =>  [rover->is-a->dog]
+Rover is brown.  =>  [rover->is->brown]
+The brown dog is big.  =>  I can't tell which dog you mean: fido or rover.
+
+# Undo forgets the dog that was introduced.
+The black dog is brown.  =>  [dog0->is->brown]
+undo  =>  Undone: The black dog is brown.
+
+# A named thing can be the one described.
+The brown dog is big.  =>  [fido->is->big]
+
+# The same description finds the same dog.
+The black dog is brown.
+The black dog is big.
+Is the black dog brown?  =>  The black dog is brown.

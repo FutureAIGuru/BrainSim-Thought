@@ -272,8 +272,28 @@ public partial class Thought
         get
         {
             if (Store.IsAType is not Thought isA) return [];
-            lock (_linksTo) return _linksTo.Where(x => x.LinkType == isA).Select(x => x.To).OfType<Thought>().ToList();
+            var parents = new List<Thought>();
+            AddParentsTo(parents, isA);
+            return parents;
         }
+    }
+
+    // Parents and the ancestor checks are asked thousands of times for each thing recognized, so they are written as
+    // loops over one list: they made most of the garbage of reading a sentence.
+    private void AddParentsTo(List<Thought> parents, Thought isA)
+    {
+        lock (_linksTo)
+            foreach (Link link in _linksTo)
+                if (link.LinkType == isA && link.To is Thought parent && !parents.Contains(parent)) parents.Add(parent);
+    }
+
+    // This Thought and every ancestor, nearest first, each once.
+    private List<Thought> SelfAndAncestors()
+    {
+        var reached = new List<Thought> { this };
+        if (Store.IsAType is Thought isA)
+            for (int next = 0; next < reached.Count; next++) reached[next].AddParentsTo(reached, isA);
+        return reached;
     }
 
     /// <summary>The direct children: sources of is-a links to this Thought.</summary>
@@ -307,18 +327,13 @@ public partial class Thought
     {
         get
         {
-            var queue = new Queue<Thought>(Parents);
-            var seen = new HashSet<Thought>();
-
-            while (queue.Count > 0)
+            if (Store.IsAType is not Thought isA) yield break;
+            var reached = new List<Thought>();
+            AddParentsTo(reached, isA);
+            for (int next = 0; next < reached.Count; next++)
             {
-                var parent = queue.Dequeue();
-                if (parent is null || !seen.Add(parent)) continue;
-
-                yield return parent;
-
-                foreach (var gp in parent.Parents)
-                    queue.Enqueue(gp);
+                yield return reached[next];
+                reached[next].AddParentsTo(reached, isA);
             }
         }
     }
@@ -351,7 +366,7 @@ public partial class Thought
     public bool HasAncestor(ThoughtRef ancestor)
     {
         Thought? t = ancestor.Find(Store);
-        return t is not null && (t == this || Ancestors.Contains(t));
+        return t is not null && (t == this || SelfAndAncestors().Contains(t));
     }
 
     /// <summary>
@@ -372,8 +387,11 @@ public partial class Thought
     {
         Thought? t = property.Find(Store);
         if (t is null || Store.HasPropertyType is not Thought hasProperty) return false;
-        bool HasItself(Thought thought) => thought.LinksTo.FirstOrDefault(x => x.LinkType == hasProperty && x.To == t) is not null;
-        return HasItself(this) || Ancestors.Any(HasItself);
+        foreach (Thought thought in SelfAndAncestors())
+            lock (thought._linksTo)
+                foreach (Link link in thought._linksTo)
+                    if (link.LinkType == hasProperty && link.To == t) return true;
+        return false;
     }
 
     private float _weight = 1;

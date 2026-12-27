@@ -8,6 +8,7 @@ askToRephraseState|Je ne comprends pas. Pouvez-vous le dire autrement ?
 rephraseAfterProblemState|{problemPart} Pouvez-vous le dire autrement ?
 stillLearningState|(J'apprends encore les phrases comme celle-ci.)
 notKnownState|Je ne sais pas.
+unsayableState|J'en sais quelque chose, mais je ne peux pas encore le dire.
 neverMindState|D'accord, tant pis.
 noSentenceState|Entrez une phrase.
 nothingToUndoState|Rien à annuler.
@@ -23,6 +24,7 @@ nothingToExplainState|Les relations expliquent une phrase que je n'ai pas compri
 nothingToAddState|Rien n'attend d'explication ni de réponse. Une nouvelle phrase va dans la zone de saisie.
 notAnExplanationState|Cela n'explique pas « {sentencePart} ». Pouvez-vous le dire autrement ?
 answerYesOrNoState|Répondez à « {sentencePart} » par oui ou non, puis, si vous voulez, « parce que » et la raison.
+sayWhatIsTrueState|Quelle est la réponse à « {sentencePart} » ?
 rememberState|Merci, je m'en souviendrai.
 reasonNotReadState|Je ne comprends pas la raison « {sentencePart} ».
 relationshipsAreAddedState|Les relations expliquent ou corrigent la dernière saisie : tapez-les dans la zone Ajout.
@@ -47,3 +49,4 @@ senseTakenState|(J'ai compris {namePart} comme le {kindPart}.)
 reportState|{reporterPart} {verbPart} que {clausePart}.
 deniedReportState|{reporterPart} ne {verbPart} pas que {clausePart}.
 deniedPastReportState|{reporterPart} ne {verbPart} pas que {clausePart}.
+listState|{firstPart}, {restPart}

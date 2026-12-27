@@ -57,6 +57,8 @@ public sealed partial class ModuleInterpret
 
     #region Approximate reading
 
+    private bool tryingEdits;  // while ReadApproximately reads an edited sentence
+
     /// <summary>
     /// Reads a sentence no template reads as written, with the fewest edits that make it readable: a word that
     /// may be extra skipped ("Yes, Fido is green": a reply word, punctuation, a pronoun, or a word said twice),
@@ -85,6 +87,7 @@ public sealed partial class ModuleInterpret
             string read = "";
             bool variantKept = false, accepted = false;
             relaxDeterminers = variant.Relaxed;
+            tryingEdits = true;
             stoodBare.Clear();
             try
             {
@@ -103,7 +106,7 @@ public sealed partial class ModuleInterpret
                     return accepted && variantKept;
                 });
             }
-            finally { relaxDeterminers = false; }
+            finally { relaxDeterminers = false; tryingEdits = false; }
             if (!accepted)
             {
                 corrections.Clear();
@@ -193,18 +196,17 @@ public sealed partial class ModuleInterpret
     private List<Thought> OmissibleWords() =>
         theUKS.Labeled("wordType")?.Descendants
             .Where(word => word.GetTargetOfFirstLinkOfType(spelled) is not null && !word.HasAncestor(wordForm) &&
-                word.HasProperty("mayBeOmitted") && InLanguage(word))
+                word.HasProperty("mayBeOmitted") && MayBeIn(word, currentLanguage))
             .Distinct().ToList() ?? [];
 
     // A sentence's tokens as typed (Tokens without lowercasing: a capital still marks a name).
     private static List<string> RawTokens(string sentence)
     {
         var tokens = new List<string>();
-        foreach (string token in sentence.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        foreach (var (word, comma) in CleanedTokens(sentence))
         {
-            string word = Cleaned(token);
             if (word.Length > 0) tokens.Add(word);
-            if (token.TrimEnd('"', '\'', ')', ']', '}').EndsWith(',')) tokens.Add(",");
+            if (comma) tokens.Add(",");
         }
         return tokens;
     }

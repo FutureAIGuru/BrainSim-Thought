@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UKS;
+using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
 
@@ -59,25 +60,40 @@ public sealed partial class ModuleInterpret
             // A plain pronoun is never the source of its own relationship ("The cat chased it": not the cat).
             var own = meanings.SelectMany(meaning => SourcesOf(meaning, standIn)).ToHashSet();
             antecedent = meanings.SelectMany(meaning => Subjects(meaning, standIn))
-                .FirstOrDefault(candidate => candidate is not null && !own.Contains(candidate));
+                .FirstOrDefault(candidate => candidate is not null && !own.Contains(candidate) && CanBeReferredTo(candidate) &&
+                    !Mentions(candidate, standIn));  // "His ball is red": he is not the ball
+            // "Suzie has a cat. It is black.": the cat just told of, not Suzie, if the pronoun is one for things.
+            if (antecedent is null && SaysThing(standIn))
+                antecedent = recentInstances.FirstOrDefault(thing => lastThings.Contains(thing) && !own.Contains(thing));
             // From the sentence before: of the things it was about, the one known to do what is said here ("Fido chased the
             // ball. It rolled away.": balls roll), else its subject.
             if (antecedent is null)
             {
                 var uses = new List<Link>();
                 foreach (Thought meaning in meanings) CollectUses(meaning, standIn, uses);
-                var candidates = lastThings.Where(thing => !own.Contains(thing)).ToList();
+                var candidates = lastThings.Where(thing => !own.Contains(thing) && CanBeReferredTo(thing)).ToList();
                 antecedent = BestKnownFit(candidates, uses, standIn);
-                if (antecedent is null && lastSubject is not null && !own.Contains(lastSubject)) antecedent = lastSubject;
+                if (antecedent is null && lastSubject is not null && !own.Contains(lastSubject) && CanBeReferredTo(lastSubject)) antecedent = lastSubject;
                 antecedent ??= candidates.FirstOrDefault();
             }
             if (antecedent is null) throw new FormatException(Reply("noAntecedentState"));
             Thought replacement = antecedent;
             meanings = meanings.Select(meaning => Substituted(meaning, standIn, replacement)).ToList();
+            if (subject is not null) subject = Substituted(subject, standIn, replacement);
         }
+        if (subject is not null && !CanBeReferredTo(subject)) subject = null;
         lastSubject = subject ?? antecedent ?? lastSubject;
         return meanings;
     }
+
+    // Whether the sentence's pronoun is one for things ("it", "its").
+    private bool SaysThing(Thought standIn) => lastWordsRead.Any(word =>
+        word.HasProperty("standsForThing") && ReferenceEquals(word.GetTargetOfFirstLinkOfType(means!), standIn));
+
+    // Whether "he" or "it" can be this: not what a question asks for ("Who is in the yard?" is no one yet), nor the one
+    // speaking or listening ("I like Fido. He is brown.").
+    private bool CanBeReferredTo(Thought thing) => !IsOpen(thing) &&
+        !ReferenceEquals(thing, theUKS.Labeled("speaker")) && !ReferenceEquals(thing, theUKS.Labeled("listener"));
 
     // What a meaning is about, outermost first: the source of a relationship, and of a relationship
     // nested in it ([[fido->is->cold]->IF->[he->...]] is about fido). A described referent is itself

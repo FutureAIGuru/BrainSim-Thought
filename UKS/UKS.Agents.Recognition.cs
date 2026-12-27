@@ -617,10 +617,16 @@ public static class RecognitionAgents
             .Where(entry => entry.pattern is not null && rules.Reads?.Invoke(entry.template) != false).Select(entry => (entry.template, entry.pattern!))
             .OrderByDescending(entry => entry.template.Weight).ToList();
         var reads = new HashSet<Thought>(ReferenceEqualityComparer.Instance);
-        foreach (var (template, _) in templates) reads.Add(template);
+        var patterns = new HashSet<SeqElement>(ReferenceEqualityComparer.Instance);
+        foreach (var (template, pattern) in templates)
+        {
+            reads.Add(template);
+            patterns.Add(pattern.FRST ?? pattern);
+        }
         Thought options = SearchOptionsOf(store, stage);
-        // No template changes while an input is recognized: the search reads its options, wildcards and seeds once.
-        store.BeginSearchSession(options);
+        // No template changes while an input is recognized: the search reads its options, wildcards and seeds once, and
+        // starts only the templates the host reads (WalkRules.Reads).
+        store.BeginSearchSession(options, patterns);
         try { RecognizeBySearching(store, first, stage, rules, lookForClauses, templates, reads, options); }
         finally { store.EndSearchSession(); }
     }
@@ -906,7 +912,8 @@ public static class RecognitionAgents
         public Func<Thought, IEnumerable<Thought>>? ClassesOf { get; init; }
         public Func<Thought, Thought, bool>? FitsClass { get; init; }
         public Func<IOrderedEnumerable<Thought>, IEnumerable<Thought>>? Prefer { get; init; }
-        // Whether recognition walks a template at all (a host may keep some templates for saying only).
+        // Whether recognition walks a template at all (a host may keep some templates for saying only, or read only
+        // those of the input's language). Asked once per template and input.
         public Func<Thought, bool>? Reads { get; init; }
         // Called when a match is recorded or found again, with every walk the search found for it (a host binds its
         // meaning then).
@@ -1184,7 +1191,8 @@ public static class RecognitionAgents
         if (ReferenceEquals(value, input.VLU) && input.GetTargetOfFirstLinkOfType(modifierLink) is Thought own) yield return own;
         if (stage.Values.ValueLink is not Thought valueLink) yield break;
         foreach (Link link in input.LinksTo.Where(link => ReferenceEquals(link.LinkType, valueLink) && ReferenceEquals(link.To, value)))
-            if (link.GetTargetOfFirstLinkOfType(modifierLink) is Thought modifier) yield return modifier;
+            foreach (Link modifier in link.LinksTo)
+                if (ReferenceEquals(modifier.LinkType, modifierLink) && modifier.To is not null) yield return modifier.To;
     }
 
     /// <summary>

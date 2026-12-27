@@ -1,0 +1,61 @@
+# An undone statement keeps its record.
+Fido is green.  =>  [fido->is->green]
+undo  =>  Undone: Fido is green.
+
+# Deleting sentences leaves no readings.
+Fido is a dog.
+What is a dog?  =>  A dog is an animal.
+Fido chased the cat in the yard.
+In the yard, Fido, Rover and Spot barked.  =>  [fido->was.barks] [[fido->was.barks]->located->yard] [rover->was.barks] [[rover->was.barks]->located->yard] [spot->was.barks] [[spot->was.barks]->located->yard]
+Fdio is brown.  =>  OK. (I read "fdio" as "fido".)
+Fido Fido is brown.  =>  OK. (I read it as "Fido is brown".)
+Wug the of glorped.  =>  I don't understand. Can you say it another way?
+Is Fido a dog?  =>  Fido is a dog.
+
+# A noun read standing bare is learned to stand bare.
+Fido is in yard.  =>  OK. (I read it as "Fido is in yard".)
+Rover is in yard.  =>  [rover->located->yard]
+
+# An unpunctuated question is read with edits.
+what is cat  =>  Cat is an animal...  (today: I know something about that, but I can't put it into words yet. (I read it as "What is cat".))
+what is cat  =>  Cat is an animal.
+
+# A sentence nothing reads is read with edits.
+Fido went the yard.  =>  OK. (I read it as "Fido went to the yard".)
+
+Fido is in the the yard.  =>  OK. (I read it as "Fido is in the yard".)
+
+Dog chase cat.  =>  OK. (I read it as "Dog chase cat".)
+
+Cat black.  =>  OK. (I read it as "Cat is black".)
+
+Yes, Fido is green.  =>  OK. (I read it as "Fido is green".)
+
+# An edited question is a question.
+Fido brown?  =>  Fido is brown. (I read it as "Is Fido brown".)
+
+# A new verb is learned with its forms.
+Fido trusts the cat.  =>  [fido->trusts->cat0]
+Does Fido trust the cat?  =>  Fido trusts the cat.
+Fido trusted the ball.  =>  [fido->was.trusts->ball0]
+Did Fido trust the ball?  =>  Fido trusted the ball.
+
+# A new verb explained as a known relationship becomes a way of saying it.
+Fido pursued the cat.
++ Fido chased the cat.  =>  Thanks, I understand now.
+The dog pursued Rover.
+
+# A new verb with another guess is not taken.
+Please close the door.  =>  I don't understand. Can you say it another way?
+
+The cat climbed the fence quickly.  =>  I don't understand. Can you say it another way?
+
+Fido found a bone.  =>  [fido->was.finds->bone0]
+
+# A sentence about something else is not an explanation.
+Mom gave Tim a cake.  =>  I don't understand. Can you say it another way?
+Fido found the ball.  =>  [fido->was.finds->ball0]
+
+# An edit is learned and fades.
+Fido is is green.  =>  OK. (I read it as "Fido is green".)
+Fido is brown.

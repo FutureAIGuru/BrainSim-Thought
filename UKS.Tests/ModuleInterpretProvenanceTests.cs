@@ -27,7 +27,7 @@ public class ModuleInterpretProvenanceTests
         var (store, module) = FreshInterpreter();
         module.Input("The cat is hungry.", rememberUnknownWords: true);
 
-        Link fact = store.GetLink(store.Labeled("cat"), store.Labeled("is"), store.Labeled("hungry"));
+        Link fact = store.GetLink(store.Labeled("cat0"), store.Labeled("is"), store.Labeled("hungry"));
         Assert.NotNull(fact);
         Thought sentence = Assert.IsAssignableFrom<Thought>(fact.GetTargetOfFirstLinkOfType("readFrom"));
         Assert.True(sentence.HasAncestor("Sentence"));
@@ -41,7 +41,7 @@ public class ModuleInterpretProvenanceTests
         var (store, module) = FreshInterpreter();
         module.Input("The cat is black.", rememberUnknownWords: true);
 
-        Link fact = store.GetLink(store.Labeled("cat"), store.Labeled("is"), store.Labeled("black"));
+        Link fact = store.GetLink(store.Labeled("cat0"), store.Labeled("is"), store.Labeled("black"));
         var sentence = (Thought)fact.GetTargetOfFirstLinkOfType("readFrom");
         Assert.Null(sentence.GetTargetOfFirstLinkOfType("guessedWord"));
     }
@@ -53,7 +53,7 @@ public class ModuleInterpretProvenanceTests
         module.Input("The cat is hungry.", rememberUnknownWords: true);
         module.UndoLastInput();
 
-        Assert.Null(store.GetLink(store.Labeled("cat"), store.Labeled("is"), store.Labeled("hungry")));
+        Assert.Null(store.Labeled("cat0"));
         Assert.DoesNotContain(store.Labeled("Sentence")?.Descendants ?? [], sentence => sentence.GetTargetOfFirstLinkOfType("readBy") is not null);
     }
 }

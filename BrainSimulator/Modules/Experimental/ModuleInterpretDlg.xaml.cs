@@ -37,10 +37,11 @@ public partial class ModuleInterpretDlg : ModuleBaseDlg
 
     private void ShowExpecting()
     {
-        bool expecting = ((ModuleInterpret)ParentModule).WaitsForAddedInput;
+        var module = (ModuleInterpret)ParentModule;
+        bool expecting = module.WaitsForAddedInput || module.TakesAnAnswer;
         AddedInput.Background = expecting ? expectingInput : SystemColors.WindowBrush;
         AddedInput.ToolTip = expecting
-            ? "Waiting for what you add: an explanation, the answer to the question (\"yes, because ...\"), or yes/no. Enter: add it. Empty: never mind."
+            ? "Waiting for what you add: an explanation, the answer to the question (\"Fido is brown\", \"yes, because ...\"), or yes/no. Enter: add it. Empty: never mind."
             : "Enter: an explanation (sentences or [a->b->c] relationships) of the sentence waiting, a correction, or yes/no. Empty: never mind.";
     }
 

@@ -21,20 +21,6 @@ public class ModuleInterpretHistoryTests
         return (store, module);
     }
 
-    private static string Ask(ModuleInterpret module, params string[] inputs)
-    {
-        foreach (string input in inputs) module.Input(input, rememberUnknownWords: true);
-        return module.Answer;
-    }
-
-    [Fact]
-    public void WhatColorAsksForAnAnswerOfThatClass()
-    {
-        var (_, module) = FreshInterpreter();
-        Assert.Equal("Fido is brown.", Ask(module, "Fido is brown.", "Fido is hungry.", "What color is Fido?"));
-        Assert.Equal("I don't know.", Ask(module, "What color was Fido?"));
-    }
-
     [Fact]
     public void ThePastTenseIsTheHistoryMarker()
     {
@@ -43,30 +29,6 @@ public class ModuleInterpretHistoryTests
         Link fact = store.GetLink(store.Labeled("fido"), store.Labeled("was.located"), store.Labeled("yard"));
         Assert.NotNull(fact);
         Assert.True(fact.LinkType.HasProperty("isHistorical"));
-    }
-
-    // Displaced locations are remembered in order: newest first.
-    [Theory]
-    [InlineData("Where is Fido?", "Fido is outside.")]
-    [InlineData("Where was Fido?", "Fido was in a kitchen.\nFido was in a yard.")]
-    [InlineData("Where was Fido before?", "Fido was in a kitchen.")]
-    [InlineData("Was Fido in the yard?", "Fido was in the yard.")]
-    [InlineData("Was Fido in the doghouse?", "I don't know.")]
-    public void ARememberedPlaceAnswersAQuestionAboutThePast(string question, string answer)
-    {
-        var (_, module) = FreshInterpreter();
-        Assert.Equal(answer, Ask(module, "Fido is in the yard.", "Fido is in the kitchen.", "Fido is outside.", question));
-    }
-
-    // A told past has no place in the remembered order, and is not the present.
-    [Theory]
-    [InlineData("Where is Fido?", "Fido is in a kitchen.")]
-    [InlineData("Where was Fido?", "Fido was in a yard.")]
-    [InlineData("Where was Fido before?", "Fido was in a yard.")]
-    public void AToldPlaceAnswersOnlyAQuestionAboutThePast(string question, string answer)
-    {
-        var (_, module) = FreshInterpreter();
-        Assert.Equal(answer, Ask(module, "Fido is in the kitchen.", "Fido was in the yard.", question));
     }
 
     // A saved network's chases.past becomes was.chases, and the tenses add was.

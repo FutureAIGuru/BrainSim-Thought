@@ -1,0 +1,45 @@
+# A story opening introduces what follows.
+There was once a little girl named Sue.  =>  [sue->is-a->girl] [sue->is->little]
+
+Once upon a time, there was a big dog.  =>  [dog0->is-a->dog] [dog0->is->big]
+
+One day, Fido chased the cat.  =>  [fido->was.chases->cat0]
+
+There was a cat in the doghouse.  =>  [cat0->was.located->doghouse]
+
+One day a dog barked.  =>  [dog0->was.barks]
+
+A boy named Tim chased the cat.  =>  [tim->was.chases->cat0]
+
+There was a little girl.  =>  [girl0->is-a->girl] [girl0->is->little]
+
+All of a sudden, Fido barked.  =>  [fido->was.barks]
+
+Of course, Fido is outside.  =>  [fido->located->outside]
+
+# A named girl is known by her name.
+Once upon a time, there was a little girl named Lucy.  =>  [lucy->is-a->girl] [lucy->is->little]
+What is Lucy?  =>  Lucy is a girl.
+
+# An idiom is read as one unit.
+The ball is on top of the box.  =>  [ball0->located.on->box0]
+
+Fido kicks the ball.  =>  [fido->kicks->ball0]
+
+Fido sat in front of the doghouse.  =>  [fido->was.sits] [[fido->was.sits]->located.inFrontOf->doghouse]
+
+Fido kicked the bucket.  =>  [fido->was.dies]
+
+Fido is next to the cat.  =>  [fido->located.near->cat0]
+
+Fido is in front of the doghouse.  =>  [fido->located.inFrontOf->doghouse]
+
+# An infinitive complement is nested and not stated.
+Fido likes to sleep.  =>  [fido->likes->[fido->sleeps]]
+
+# A verb stored by its stem is read and said by rule.
+Fido wanted the ball.  =>  [fido->was.wants->ball0]
+Fido wants the ball.  =>  [fido->wants->ball0]
+Did Fido want the ball?  =>  Fido wanted the ball.
+What does Fido want?  =>  Fido wants the ball.
+Fido wanted to play.  =>  [fido->was.wants->[fido->plays]]

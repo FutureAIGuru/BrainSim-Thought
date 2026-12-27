@@ -58,6 +58,53 @@ public sealed partial class ModuleInterpret
         return value is Link ? value : new Link(value, type, null);
     }
 
+    // "a ball", "a red ball" in a question ("Does Lucy have a red ball?": a role that seeksReferent): any such thing.
+    private Thought Sought(Thought value)
+    {
+        Thought type = theUKS.GetOrAddThought("soughtAs", "referentDescriptor")!;
+        if (IsReferentDescriptor(value)) return new Link(((Link)value).From, type, ((Link)value).To);
+        return value is Link ? value : new Link(value, type, null);
+    }
+
+    private bool IsSought(Thought? meaning) => IsReferentDescriptor(meaning) && ((Link)meaning!).LinkType!.Label == "soughtAs";
+
+    // What a question finds of the kind sought that fits its description. If nothing, what was denied of the kind, or of what
+    // fits, answers it ("No, Lucy does not have a ball.").
+    private List<Link> AnyFitting(Thought from, Thought type, Link sought)
+    {
+        var fitting = new List<Link>();
+        if (Description(sought, question: true, out Thought? kindOf) is not { } described || kindOf is null) return fitting;
+        var constraints = described.Select(part => (Type: Ordinary(part.Type), part.Target, part.Reversed)).ToList();
+        // "a ball" may be answered as it is asked ("A dog has a tail."), with the rules and reasons that bear on it.
+        if (described.Count == 0)
+        {
+            fitting = Execute([new Link(from, type, kindOf)]);
+            if (fitting.Count > 0 || refutation is not null) return fitting;
+        }
+        Link? denied = null;
+        foreach (Link found in Execute([new Link(from, type, theUKS.GetOrAddThought($"??.{kindOf.Label}"))]))
+        {
+            if (found.To is not Thought thing) continue;
+            bool fits = Satisfies(thing, kindOf, constraints);
+            if (!found.LinkType!.HasAncestor("not") || type.HasAncestor("not")) { if (fits) fitting.Add(found); }
+            else if (ReferenceEquals(thing, kindOf) || fits && constraints.Count > 0) denied ??= found;
+        }
+        if (fitting.Count == 0 && !IsOpen(from)) refutation ??= denied;
+        return fitting;
+    }
+
+    // One thing, not a kind or a group: made as one from a description, or with no kinds or members and no common noun ("beagle").
+    private bool IsOneThing(Thought thing)
+    {
+        if (thing is Link || IsOpen(thing) || HasOwnProperty(thing, theUKS.GetOrAddThought("isAnonymousClass", "Property")!) ||
+            HasOwnProperty(thing, theUKS.GetOrAddThought("isGroup", "Property")!)) return false;
+        if (HasOwnProperty(thing, theUKS.GetOrAddThought("isInstance", "Property")!)) return true;
+        if (thing.Children.Any()) return false;
+        foreach (Link meaning in thing.LinksFrom)
+            if (meaning.LinkType == means && meaning.From?.HasAncestor("commonNoun") == true) return false;
+        return true;
+    }
+
     // Whether a word filling an element in a match is plural.
     private bool IsPluralIn(SeqElement element, SeqElement start, SeqElement last, Thought match)
     {
@@ -178,7 +225,10 @@ public sealed partial class ModuleInterpret
             List<(Thought Type, Thought? Target, bool Reversed)> names = constraints.Where(part => part.Type.Label == "namedAs").ToList();
             Thought introduced = Described(kindOf, theUKS.GetOrAddThought(isGroup ? "isGroup" : "isInstance", "Property")!,
                 constraints.Except(names).ToList());
-            foreach (var (_, word, _) in names) Name(introduced, word!);
+            // Named as something known ("I have a dog named Fido"), it is that thing (merged), or a second one of the name.
+            foreach (var (_, word, _) in names)
+                if (Name(introduced, word!) is { To: Thought named } naming && naming.LinkType == means) introduced = named;
+            if (!isGroup) RememberInstance(introduced);
             return introduced;
         }
 
@@ -211,30 +261,35 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private List<ReferentReading> ReferentReadings(Thought kindOf, List<(Thought Type, Thought? Target, bool Reversed)> constraints, bool kind, bool isGroup, bool question)
     {
-        bool Satisfies(Thought thought)
-        {
-            List<Link> attributes = theUKS.GetAttributes(thought).ToList();
-            // A description with the thing as its target ("the cat Fido chased"): the source's stored relationship.
-            return constraints.All(constraint => constraint.Reversed
-                ? theUKS.GetAttributes(constraint.Target!).Any(attribute => attribute.LinkType == constraint.Type && attribute.To == thought)
-                : IsInverted(constraint.Type)
-                ? StoredDescription(thought, kindOf, constraint.Type, constraint.Target) is not null
-                : attributes.Any(attribute => attribute.LinkType == constraint.Type && attribute.To == constraint.Target));
-        }
-        // The class satisfies the description: it tells nothing apart, and is the class, or one of it already meant ("the
-        // cat with the collar" when cats have collars; Instances). In an action a new one is made (Execute, InstanceInAction).
-        if (constraints.Count > 0 && Satisfies(kindOf))
-            return [new ReferentReading(!kind && !isGroup && InstanceOf(kindOf) is Thought meant ? meant : kindOf, 1)];
+        // The class satisfies the description, so it tells nothing apart: a kind is the class; one thing is the one already
+        // meant ("the cat with the collar" when cats have collars), else a new one; a question with none is about the class.
+        bool fitsTheClass = constraints.Count > 0 && Satisfies(kindOf, kindOf, constraints);
+        if (fitsTheClass && kind) return [new ReferentReading(kindOf, 1)];
+        if (fitsTheClass && !isGroup && !constraints.Any(constraint => IsInverted(constraint.Type)) && InstanceOf(kindOf) is Thought meant)
+            return [new ReferentReading(meant, 1)];
 
         Thought anonymousClass = theUKS.GetOrAddThought("isAnonymousClass", "Property");
         Thought group = theUKS.GetOrAddThought("isGroup", "Property");
         IEnumerable<Thought> found = kind
-            ? kindOf.Children.Where(child => HasOwnProperty(child, anonymousClass) && Satisfies(child)).Take(1)
+            ? kindOf.Children.Where(child => HasOwnProperty(child, anonymousClass) && Satisfies(child, kindOf, constraints)).Take(1)
             : kindOf.Descendants.Where(thought => thought is not Link && !thought.Children.Any() &&
-                !HasOwnProperty(thought, anonymousClass) && HasOwnProperty(thought, group) == isGroup && Satisfies(thought)).Distinct();
+                !HasOwnProperty(thought, anonymousClass) && HasOwnProperty(thought, group) == isGroup && Satisfies(thought, kindOf, constraints)).Distinct();
         var readings = found.Select(thought => new ReferentReading(thought, 1)).ToList();
         if (!question) readings.Add(new ReferentReading(null, NewReferentWeight));
+        else if (readings.Count == 0 && fitsTheClass) readings.Add(new ReferentReading(kindOf, 1));
         return readings;
+    }
+
+    // Whether a thing of a kind fits a description.
+    private bool Satisfies(Thought thing, Thought kindOf, List<(Thought Type, Thought? Target, bool Reversed)> constraints)
+    {
+        List<Link> attributes = theUKS.GetAttributes(thing).ToList();
+        // A description with the thing as its target ("the cat Fido chased"): the source's stored relationship.
+        return constraints.All(constraint => constraint.Reversed
+            ? theUKS.GetAttributes(constraint.Target!).Any(attribute => attribute.LinkType == constraint.Type && attribute.To == thing)
+            : IsInverted(constraint.Type)
+            ? StoredDescription(thing, kindOf, constraint.Type, constraint.Target) is not null
+            : attributes.Any(attribute => attribute.LinkType == constraint.Type && attribute.To == constraint.Target));
     }
 
     // How strongly an unknown description is read as something new: the weight of newReferentReading.
@@ -262,7 +317,10 @@ public sealed partial class ModuleInterpret
 
     // The stored link saying that a thing has a description (inverted: from the owner).
     private Link? StoredDescription(Thought thing, Thought kindOf, Thought type, Thought? target) =>
-        IsInverted(type) && target is not null ? theUKS.GetLink(target, Possession(target, kindOf, type), thing) : theUKS.GetLink(thing, type, target);
+        IsInverted(type) && target is not null
+            // "Lucy's ball" is also the one "Lucy has a red ball" told of.
+            ? theUKS.GetLink(target, Possession(target, kindOf, type), thing) ?? theUKS.GetLink(target, theUKS.Labeled("has"), thing)
+            : theUKS.GetLink(thing, type, target);
 
     // A class's name in the plural ("dogs"), else its name.
     private string PluralName(Thought kindOf) =>
@@ -380,7 +438,9 @@ public sealed partial class ModuleInterpret
     {
         if (concept.Parents.FirstOrDefault() is not Thought kindOf) yield break;
         bool isGroup = HasOwnProperty(concept, theUKS.GetOrAddThought("isGroup", "Property"));
-        Thought? articleChoice = theUKS.Labeled(isGroup || HasOwnProperty(concept, theUKS.GetOrAddThought("isInstance", "Property")) ? "the" : "a");
+        // "Lucy has a red ball" introduces the ball, though it is one thing.
+        bool isPossessed = factSaid is not null && ReferenceEquals(factSaid.To, concept) && !isGroup && factSaid.LinkType!.HasAncestor("has");
+        Thought? articleChoice = theUKS.Labeled(isPossessed ? "a" : isGroup || HasOwnProperty(concept, theUKS.GetOrAddThought("isInstance", "Property")) ? "the" : "a");
         Thought? Slot(Thought phrase) => phrase.LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To;
         // Phrases with an article first: "the black dog", "a black dog", before "black dog".
         var phrases = phraseClass.Children.Where(InLanguage).Where(phrase => phrase.HasProperty("describesReferent") &&
@@ -391,10 +451,22 @@ public sealed partial class ModuleInterpret
         Thought? ownedBy = theUKS.Labeled("owned-by");
         var owned = ownedBy is null ? new List<Link>() : concept.LinksFrom
             .Where(link => link.LinkType is Thought type && type != isA && link.From is not Link &&
-                ReferenceEquals(type, Possession(link.From, kindOf, ownedBy)))
-            .Select(link => new Link(concept, ownedBy, link.From)).ToList();
+                !(isPossessed && ReferenceEquals(link.From, factSaid!.From)) &&  // not "A dog has a dog's tail"
+                (ReferenceEquals(type, Possession(link.From, kindOf, ownedBy)) || ReferenceEquals(type, theUKS.Labeled("has")) && IsParticular(link.From)))
+            .Select(link => new Link(concept, ownedBy, SaidBack(link.From))).ToList();  // my cat: "your cat"
         // A word no fact binds (the possessive marker) is a free choice, tried after phrases without one.
-        foreach (Link fact in owned.Concat(concept.LinksTo.Where(link => link.LinkType != isA && link.LinkType?.Label != "hasProperty")).ToList())
+        List<Link> descriptions = concept.LinksTo.Where(link => link.LinkType != isA && link.LinkType?.Label != "hasProperty").ToList();
+        // Asked about as "the ball", the subject is said so. What is said of it doesn't describe it too: "The ball is red", not "The red
+        // ball is red"; nor does another description take the place of the one it was made with.
+        bool byClass = isAnswer && calledByClass.Contains(concept) && ReferenceEquals(factSaid?.From, concept);
+        if (isAnswer && factSaid is not null && ReferenceEquals(factSaid.From, concept) &&
+            HasOwnProperty(concept, theUKS.GetOrAddThought("isInstance", "Property")!))
+        {
+            if (owned.Count == 0 && ReferenceEquals(descriptions.FirstOrDefault()?.To, factSaid.To)) byClass = true;
+            descriptions.RemoveAll(link => ReferenceEquals(link.To, factSaid.To));
+        }
+        if (byClass) { owned.Clear(); descriptions.Clear(); }
+        foreach (Link fact in owned.Concat(descriptions).ToList())
         foreach (bool allowChoices in new[] { false, true })
         foreach (Thought phrase in phrases)
         {

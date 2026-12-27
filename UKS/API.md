@@ -222,7 +222,7 @@ Totals by name: Core 105, Internal 45, Delete 17, Agent 13, Undocumented 11, Mov
 | `BalanceTree` | Agent | ClassAgents | done |
 | `BeginTransaction` | Internal | TryChange, ChangeUndoably and UndoLast are the public undo | done |
 | `BubbleAttributes` | Agent | ClassAgents | done |
-| `BubbleSharedSequences` | Agent | SequenceAgents | done |
+| `BubbleSharedSequences` | Agent | SequenceAgents; since 2026-12-26 bubbles the change between related sequences (dog, dogs), with `ApplyBubbledSequence` and `GetBubbledSequence` | done |
 | `CanUndo` | Core |  | |
 | `ChangeUndoably` | Core |  | |
 | `CharacterPrefix` | Move | letters are language content: word module; deferred (see Open) |  |
@@ -286,7 +286,6 @@ Totals by name: Core 105, Internal 45, Delete 17, Agent 13, Undocumented 11, Mov
 | `LinkCount` | Core |  | |
 | `LinksAreExclusive` | Core | public (decided) | done |
 | `LoadUKSfromXMLFile` | Core | renamed LoadXml | done |
-| `MaterializeCommonSequence` | Agent | SequenceAgents, internal (its pattern type is internal; only tests call it) | done |
 | `ProcessSingleLine` | Core |  | |
 | `ProcessSingleLineWithNesting` | Core |  | |
 | `PromoteToSeqElement` | Internal |  | done |

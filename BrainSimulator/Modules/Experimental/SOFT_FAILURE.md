@@ -72,8 +72,7 @@ dog", "Mom made a cake", "Look at the cat", "Please close the door" all win as `
   `Fit` scores a reading by what its relationship types expect.
 - **Learning by credit**: templates have weights, a captured template starts plastic at 0.25,
   `Credit` strengthens the winning match tree (RECOGNITION.md phase 8). Prune isn't built.
-- **Sequence discovery** (`UKS/UKS.Agents.Sequences.cs`, `SequenceAgents.DiscoverSequenceTemplates`,
-  `BubbleSharedSequences`): from a population of sequences, find templates (fixed elements plus class
+- **Sequence discovery** (`UKS/UKS.Agents.Sequences.cs`, `SequenceAgents.DiscoverSequenceTemplates`): from a population of sequences, find templates (fixed elements plus class
   wildcards, each wildcard a class of the observed fillers), keeping every member as an `evidence` link.
   Used by ModuleText's phrase templates (`Tests/ModuleTextSequenceBubbleEvaluationTests.cs`).
 - **Learning by repetition** (`ModuleVisualInput.ObservePhraseMeanings`): each heard word gets a plastic

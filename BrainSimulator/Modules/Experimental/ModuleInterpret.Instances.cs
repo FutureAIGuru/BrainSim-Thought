@@ -9,20 +9,25 @@ using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
 
-// Instances (repairs batch, 2026-12-23): "Fido chased the cat" is about one cat, not about cats. A definite noun phrase
-// with no description ("the cat") reads as its class, as before; before the winner's meanings are acted on, the class is
-// replaced by an instance where one is meant (WithInstances, like WithAntecedents for pronouns):
-//  - in an action ([fido->was.chases.!->cat]), the instance of the class mentioned most recently, else the only one,
-//    else a new one (cat0); a question makes none and keeps the class;
-//  - in any other relationship ("The cat is black"), an instance only if there is one: told nothing about one cat,
-//    "the cat" is still the class;
-//  - never in an is-a or a statement about words ("The cat is an animal" is about cats).
+// Instances (2026-12-23; one rule since 2026-12-26): "the cat" is about one cat, not about cats. A noun phrase with no
+// description reads as its class; before the winner's meanings are acted on, the class is replaced by what is meant
+// (WithInstances, like WithAntecedents for pronouns):
+//  - "the cat": the instance of the class mentioned most recently, else the only one, else a new one (cat0), whatever is
+//    said of it; a question makes none and keeps the class. Not where a word is meant ("the plural of cat").
+//  - "the cats": a group (groupDescribedAs, as "my cats", "the black cats" are): what is said of it is said of each known
+//    member (InGroups); with fewer than two known, of an unnamed group.
+//  - "a cat": a new one where something particular is told ("I have a cat", "Fido chased a cat", "A cat chased Fido");
+//    else the kind ("A cat has a tail", "Fido is a cat", "Fido does not have a cat", any question).
+//  - "cats": the kind.
 // Only things made by reading (isInstance) are candidates; a named thing is meant by its name. A place ("the yard") is
 // a location concept itself, not a class of places, and is left as it is.
 public sealed partial class ModuleInterpret
 {
     // The instances read most recently, newest first (made, found by a description, or meant by "the").
     private readonly List<Thought> recentInstances = new();
+
+    // The instances the current sentence calls by their class alone ("the ball").
+    private readonly List<Thought> calledByClass = new();
 
     private void RememberInstance(Thought thing)
     {
@@ -37,6 +42,7 @@ public sealed partial class ModuleInterpret
     private List<Thought> WithInstances(List<Thought> meanings, Thought winner, out string note)
     {
         note = "";
+        calledByClass.Clear();
         bool question = meanings.Any(IsQuery);
         var classes = new List<Thought>();
         foreach (Thought match in RecognitionAgents.MatchTree(winner))
@@ -45,21 +51,165 @@ public sealed partial class ModuleInterpret
         {
             var uses = new List<Link>();
             foreach (Thought meaning in meanings) CollectUses(meaning, kindOf, uses);
-            if (uses.Count == 0 || uses.Any(use => !MayBeInstance(use))) continue;
-            bool inAction = uses.Any(IsAction);
+            if (uses.Count == 0 || uses.Any(use => !MayBeInstance(use, kindOf))) continue;
             Thought? instance = InstanceOf(kindOf);
-            if (instance is null && inAction && !question)
+            if (instance is null && !question)
                 instance = Described(kindOf, theUKS.GetOrAddThought("isInstance", "Property")!, []);
             if (instance is null) continue;
             RememberInstance(instance);
+            calledByClass.Add(instance);
             note += $"\nthe {Name(kindOf)} → {instance.Label}";
             var replaced = new List<Thought>();
             foreach (Thought meaning in meanings) replaced.Add(SubstitutedOutsideDescriptors(meaning, kindOf, instance));
             meanings = replaced;
         }
+        foreach (Thought match in RecognitionAgents.MatchTree(winner))
+        {
+            if (NounPhraseClass(match) is not Thought kindOf) continue;
+            if (IsPlural(match))
+            {
+                // "the dogs": in a question about no group and no dog known, dogs.
+                if (!MatchStart(match)!.VLU.HasProperty("isDefinite")) continue;
+                var uses = new List<Link>();
+                foreach (Thought meaning in meanings) CollectUses(meaning, kindOf, uses);
+                if (uses.Count == 0 || uses.Any(use => !MayBeInstance(use, kindOf))) continue;
+                var group = new Link(kindOf, theUKS.GetOrAddThought("groupDescribedAs", "referentDescriptor")!, null);
+                if (question && GroupMembers(group).Count == 0 && Referent(group, question: true) is null) continue;
+                calledByClass.AddRange(GroupReferents(group));
+                meanings = meanings.Select(meaning => SubstitutedOutsideDescriptors(meaning, kindOf, group)).ToList();
+            }
+            else if (!question && ReferenceEquals(MatchStart(match)!.VLU.GetTargetOfFirstLinkOfType(means), theUKS.Labeled("a")))
+            {
+                Thought? made = null;
+                meanings = meanings.Select(meaning => WithNewThing(meaning, kindOf, ref made)).ToList();
+                if (made is not null) note += $"\na {Name(kindOf)} → {made.Label}";
+            }
+        }
         if (note != "") note = "\n\nInstances" + note;
         return meanings;
     }
+
+    private bool IsPlural(Thought match)
+    {
+        for (SeqElement? word = MatchStart(match); word is not null; word = word.NXT)
+        {
+            if (ReferenceEquals(InflectionOf(word), plural)) return true;
+            if (ReferenceEquals(word, EndOf(match))) break;
+        }
+        return false;
+    }
+
+    // "a cat" in what is stated of something particular: a new cat, in place of the class or of a described kind ("a black cat").
+    // Only in what is stated itself, not in a rule, a report or what is wanted.
+    private Thought WithNewThing(Thought meaning, Thought kindOf, ref Thought? made)
+    {
+        if (!IsNestedWrite(meaning) || ActionFor((Link)meaning) == "ruleAction") return meaning;
+        var statement = (Link)meaning;
+        Thought type = theUKS.GetPlainLinkType(statement.LinkType) ?? statement.LinkType!;
+        Thought? from = statement.From is null ? null : WithNewThing(statement.From, kindOf, ref made);
+        Thought? to = statement.To is null ? null : WithNewThing(statement.To, kindOf, ref made);
+        if (ReferenceEquals(from, kindOf) && TellsWhatHappened(type)) from = made ??= NewOne(kindOf);
+        else if (ReferenceEquals(to, kindOf) && !ReferenceEquals(from, kindOf) && IsParticular(from) && ToldOfOne(from!, type, kindOf))
+            to = made ??= NewOne(kindOf);
+        return ReferenceEquals(from, statement.From) && ReferenceEquals(to, statement.To) ? meaning : new Link(from, statement.LinkType, to);
+    }
+
+    private Thought NewOne(Thought kindOf)
+    {
+        Thought made = Described(kindOf, theUKS.GetOrAddThought("isInstance", "Property")!, []);
+        RememberInstance(made);
+        return made;
+    }
+
+    // A relationship with no denial or modality ("does not have", "can chase").
+    private bool IsPlainlyTold(Thought type) =>
+        !HasPart(type, "NOT") && !type.Label.Split('.').Any(part => theUKS.Labeled(part)?.HasAncestor("modality") == true);
+
+    // "A cat chased Fido", "A cat is in the yard", "A cat is chasing Fido": one cat did; "A cat has a tail", "A cat chases mice": cats do.
+    private bool TellsWhatHappened(Thought type) => IsPlainlyTold(type) && !type.HasAncestor(isA!) &&
+        (HasPart(type, "was") || HasPart(type, "ongoing") || HasPart(type, "located") || HasPart(type, "namedAs"));
+
+    // "I have a cat", "Fido chased a cat": one cat, unless having one is only what is known of the owner's kind ("Fido has a tail").
+    private bool ToldOfOne(Thought from, Thought type, Thought kindOf)
+    {
+        if (!IsPlainlyTold(type)) return false;
+        if (IsAction(new Link(from, type, kindOf))) return true;
+        if (!type.HasAncestor("has") && !ReferenceEquals(type, theUKS.Labeled("has")) && !ReferenceEquals(type, theUKS.Labeled("owns"))) return false;
+        foreach (Link known in theUKS.GetAttributes(from))
+            if (ReferenceEquals(known.To, kindOf) && known.LinkType?.HasAncestor("has") == true && theUKS.GetLink(from, known.LinkType, kindOf) is null) return false;
+        return true;
+    }
+
+    // One thing, not a kind: known as one, the one speaking or listening, or described as one ("my cat").
+    private bool IsParticular(Thought? thing) => thing is not null && (IsReferentDescriptor(thing)
+        ? ((Link)thing).LinkType!.Label is "oneDescribedAs" or "introducedAs" : thing is not Link && !IsOpen(thing) && (!CanBeReferredTo(thing) || IsOneThing(thing)));
+
+    #region Groups
+
+    /// <summary>
+    /// The known things a group's description picks out ("my dogs", "the black dogs", "the dogs"): what is said of the group is
+    /// said of each. A search each time, so a dog told of later is one of my dogs from then on, but nothing said before is true of it.
+    /// </summary>
+    private List<Thought> GroupMembers(Link group)
+    {
+        var members = new List<Thought>();
+        if (Description(group, question: true, out Thought? kindOf) is not { } described || kindOf is null) return members;
+        var constraints = described.Select(part => (Type: Ordinary(part.Type), part.Target, part.Reversed)).ToList();
+        foreach (Thought thing in kindOf.Descendants.Distinct())
+            if (IsOneThing(thing) && Satisfies(thing, kindOf, constraints)) members.Add(thing);
+        return members;
+    }
+
+    // The first group described in a relationship that is stated or asked, at any depth.
+    private Link? GroupIn(Thought? part)
+    {
+        if (part is not Link relationship) return null;
+        if (IsReferentDescriptor(relationship)) return relationship.LinkType!.Label == "groupDescribedAs" ? relationship : null;
+        if (IsProposition(relationship)) return null;
+        return GroupIn(relationship.From) ?? GroupIn(relationship.To);
+    }
+
+    /// <summary>
+    /// What is said or asked of a group, acted on for each known member. Told of fewer than two, it is told of an unnamed group
+    /// (and of the one, if it is the owner's: "my dogs"). A yes/no question is answered yes if it holds of every member, and no
+    /// if it is known not to of one. Null if there is no group, or none of it is known: it is then acted on as it is.
+    /// </summary>
+    private List<Link>? InGroups(Link action, bool question)
+    {
+        if (GroupIn(action) is not Link group || ActionFor(action) is "namingAction" or "ruleAction" or "assumingAction") return null;
+        List<Thought> members = GroupMembers(group);
+        if (members.Count == 0) return null;
+        var results = new List<Link>();
+        if (!question)
+        {
+            bool owned = group.To is Link { LinkType: Thought type } && IsInverted(Ordinary(type));
+            if (members.Count == 1 && !owned) return null;
+            foreach (Thought member in members) results.AddRange(Execute([Substituted(action, group, member)]));
+            if (members.Count == 1 && Resolved(group, question: false) is Thought unnamed) results.AddRange(Execute([Substituted(action, group, unnamed)]));
+            return results;
+        }
+        // Told of the group before its members were known.
+        if (GroupReferents(group) is { Count: 1 } known && Execute([Substituted(action, group, known[0])]) is { Count: > 0 } told) return told;
+        refutation = null;
+        bool isYesNo = !IsOpen(action.From) && !IsOpen(action.To);
+        bool ofEach = true;
+        foreach (Thought member in members)
+        {
+            List<Link> found = Execute([Substituted(action, group, member)]);
+            if (isYesNo && refutation is not null) return [];
+            if (found.Count == 0) ofEach = false;
+            results.AddRange(found);
+        }
+        return isYesNo && !ofEach ? [] : results;
+    }
+
+    private List<Thought> GroupReferents(Link group)
+    {
+        try { return Referent(group, question: true) is Thought known ? [known] : []; }
+        catch (UnclearReferentException) { return []; }
+    }
+
+    #endregion
 
     // In an action, a "the" descriptor (one thing) resolved to its class, because the class has the description, is a new
     // instance of it: an action is done by or to one thing.
@@ -73,20 +223,19 @@ public sealed partial class ModuleInterpret
     }
 
     // The class a match means if it is a definite noun phrase with no description and a singular head ("the cat").
-    private Thought? DefiniteClassOf(Thought match)
+    private Thought? DefiniteClassOf(Thought match) =>
+        NounPhraseClass(match) is Thought kindOf && MatchStart(match)!.VLU.HasProperty("isDefinite") && !IsPlural(match) ? kindOf : null;
+
+    // The class a match means if it is a noun phrase with an article and no description ("the cat", "a cat", "the cats").
+    private Thought? NounPhraseClass(Thought match)
     {
         Thought template = TemplateOf(match);
         Thought? nounPhrase = theUKS.Labeled("nounPhrase");
         if (nounPhrase is null || !template.HasAncestor(nounPhrase) || template.HasProperty("describesReferent") ||
             template.HasProperty("distributes") || template.HasProperty(isWildcard)) return null;
-        if (!MatchStart(match)!.VLU.HasProperty("isDefinite")) return null;
+        if (!MatchStart(match)!.VLU.HasAncestor("article")) return null;
         // "that Fido": a proper noun names one thing, never a class.
         if (EndOf(match).VLU.HasAncestor("properNoun")) return null;
-        for (SeqElement? word = MatchStart(match)!; word is not null; word = word.NXT)
-        {
-            if (ReferenceEquals(InflectionOf(word), plural)) return null;
-            if (ReferenceEquals(word, EndOf(match))) break;
-        }
         Thought? meaning = null;
         foreach (Link link in match.LinksTo)
             if (link.LinkType == means && link.To is Thought value && value is not Link) { meaning = value; break; }
@@ -120,14 +269,15 @@ public sealed partial class ModuleInterpret
         CollectUses(relationship.To, thing, uses);
     }
 
-    // Is-a is about the class; so is a statement about words.
-    private bool MayBeInstance(Link use)
+    // Not where a class is meant (what something is) or a word ("the plural of the cat").
+    private bool MayBeInstance(Link use, Thought kindOf)
     {
         Thought? type = use.LinkType is null ? null : Unmooded(use.LinkType);
-        if (type is null || type.HasAncestor(isA) || ReferenceEquals(type, isA)) return false;
-        return type.GetTargetOfFirstLinkOfType("expectsSource")?.HasAncestor(wordRoot) != true &&
-            type.GetTargetOfFirstLinkOfType("expectsTarget")?.HasAncestor(wordRoot) != true &&
-            type.GetTargetOfFirstLinkOfType("expectsSource") != wordRoot && type.GetTargetOfFirstLinkOfType("expectsTarget") != wordRoot;
+        if (type is null) return false;
+        bool isSource = ReferenceEquals(use.From, kindOf);
+        if (type.HasAncestor(isA!) || ReferenceEquals(type, isA)) return isSource;
+        Thought? expected = type.GetTargetOfFirstLinkOfType(isSource ? "expectsSource" : "expectsTarget");
+        return expected is null || !ReferenceEquals(expected, wordRoot) && !expected.HasAncestor(wordRoot!);
     }
 
     // An action: a relationship type under action, or one learned from a new verb.

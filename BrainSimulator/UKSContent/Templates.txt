@@ -100,7 +100,17 @@
 # color is Fido?"), and the answer says the number the relationship carries ("A dog has 4 legs.").
 [howManyPossessionQueryTemplate->is-a->template]
 [howManyPossessionQueryTemplate->hasWords->^??.quantityQuestionPhrase ??.noun.askedRole ??.frontingAuxiliary ??.nounPhrase.subjectRole ??.possessionVerb]
-[howManyPossessionQueryTemplate->means->[??.nounPhrase.subjectRole->has.?->??.noun.askedRole]]
+[howManyPossessionQueryTemplate->means->[??.nounPhrase.subjectRole->has.number.?->??.noun.askedRole]]
+# "How many dogs are there?", "How many dogs do you know?": how many the world has. has.number is answered by
+# the count told, else by the count agent (countingAction). "There are 3 dogs" tells one, and says the answer.
+[howManyExistQueryTemplate->is-a->template]
+[howManyExistQueryTemplate->hasWords->^??.quantityQuestionPhrase ??.noun.askedRole ??.copula w:there]
+[howManyExistQueryTemplate->means->[world->has.number.?->??.noun.askedRole]]
+[howManyKnownQueryTemplate->wordOrderOf->howManyExistQueryTemplate]
+[howManyKnownQueryTemplate->hasWords->^??.quantityQuestionPhrase ??.noun.askedRole w:does w:you w:knows]
+[quantityExistentialTemplate->is-a->template]
+[quantityExistentialTemplate->hasWords->^w:there ??.copula ??.numberWord ??.noun.complementRole]
+[quantityExistentialTemplate->means->[world->has.!->??.noun.complementRole]]
 
 # "A dog has 4 legs" (quantityPredicate, below): one template for every number. A number word lends its meaning to the
 # relationship of its reading (Recognition: Lent), so has.! + 4 = has.4.!, the type the UKS
@@ -345,20 +355,22 @@
 # the verb), "did not chase the cat", "has a ball", "has 4 legs" (the number lends its meaning: has.4), "went outside",
 # "goes to the yard" (destinationPhrase is a locative adverb).
 # An action can be placed ("chased the cat in the yard"); a state or a possession is not an event placed so.
-[eventPredicate->is-a->predicate]
+# verbPredicate: what do and a modal can negate ("does not have a ball", "did not go to the yard", "can not read").
+[verbPredicate->is-a->predicate]
+[eventPredicate->is-a->verbPredicate]
 [intransitivePredicate->is-a->eventPredicate]
 [intransitivePredicate->hasWords->^??.actionVerb]
 [intransitivePredicate->means->[subjectRole->??.actionVerb]]
 [actionPredicate->is-a->eventPredicate]
 [actionPredicate->hasWords->^??.actionVerb ??.nounPhrase.complementRole]
 [actionPredicate->means->[subjectRole->??.actionVerb->??.nounPhrase.complementRole]]
-[possessionPredicate->is-a->predicate]
+[possessionPredicate->is-a->verbPredicate]
 [possessionPredicate->hasWords->^??.possessionVerb ??.nounPhrase.complementRole]
 [possessionPredicate->means->[subjectRole->??.possessionVerb->??.nounPhrase.complementRole]]
-[quantityPredicate->is-a->predicate]
+[quantityPredicate->is-a->verbPredicate]
 [quantityPredicate->hasWords->^??.possessionVerb ??.numberWord ??.noun.complementRole]
 [quantityPredicate->means->[subjectRole->has.!->??.noun.complementRole]]
-[motionPredicate->is-a->predicate]
+[motionPredicate->is-a->verbPredicate]
 [motionPredicate->hasWords->^??.motionVerb ??.locativeAdverb]
 [motionPredicate->means->[subjectRole->??.motionVerb->??.locativeAdverb]]
 # "chased the cat in the yard", "plays fetch outside": a place after a predicate places the event, the relationship
@@ -448,6 +460,9 @@
 [frontedQuestion->hasWords->^??.questionComplement ??.copula ??.nounPhrase.subjectRole]
 [frontedQuestion->means->??.questionComplement]
 [frontedQuestion->hasProperty->asksQuestion]
+# "Where should Fido be?", "What color can the ball be?"
+[frontedModalQuestion->wordOrderOf->frontedQuestion]
+[frontedModalQuestion->hasWords->^??.questionComplement ??.modalAuxiliary ??.nounPhrase.subjectRole ??.copula]
 
 # The clauses. compoundTemplate is one, so "A and B and C" nests, and in "A if B and C" the
 # condition is "B and C". A rule is not a clause: "if" joins most loosely. The conjoined-subject
@@ -564,6 +579,21 @@
 [nounPhrase1->is-a->determinedNounPhrase]
 [nounPhrase2->is-a->determinedNounPhrase]
 [possessivePhrase->is-a->determinedNounPhrase]
+# "my cat", "your black cat", "his ball": like "Fido's cat", the one its owner has (the determiner names the owner).
+[possessorRole->is-a->templateRole]
+[ownThingPhrase->is-a->nounPhrase]
+[ownThingPhrase->is-a->determinedNounPhrase]
+[ownThingPhrase->hasWords->^??.possessiveDeterminer.possessorRole ??.noun]
+[ownThingPhrase->means->??.noun]
+[ownThingPhrase->means->[??.noun->owned-by.!->??.possessiveDeterminer.possessorRole]]
+[ownThingPhrase->hasProperty->describesReferent]
+[ownDescribedThingPhrase->is-a->nounPhrase]
+[ownDescribedThingPhrase->is-a->determinedNounPhrase]
+[ownDescribedThingPhrase->hasWords->^??.possessiveDeterminer.possessorRole ??.adjective ??.noun]
+[ownDescribedThingPhrase->means->??.noun]
+[ownDescribedThingPhrase->means->[??.noun->owned-by.!->??.possessiveDeterminer.possessorRole]]
+[ownDescribedThingPhrase->means->[??.noun->is.!->??.adjective]]
+[ownDescribedThingPhrase->hasProperty->describesReferent]
 # With no relative pronoun only a participle makes one ("the dog chasing the cat"): "Rover said Fido is green" is not
 # about a Rover who said Fido.
 [subjectRelativePhrase->is-a->nounPhrase]
@@ -685,13 +715,13 @@
 # Saying a negated modal (repairs batch): "Fido can not read" for reads.can.NOT, both modifiers lent (Generation).
 # Reading has its own ways (negatedAuxiliary + auxiliaryVerb), so it is said only.
 [negatedModalPredicate->is-a->predicate]
-[negatedModalPredicate->hasWords->^??.modalAuxiliary ??.negationWord ??.eventPredicate]
-[negatedModalPredicate->means->??.eventPredicate]
+[negatedModalPredicate->hasWords->^??.modalAuxiliary ??.negationWord ??.verbPredicate]
+[negatedModalPredicate->means->??.verbPredicate]
 [negatedModalPredicate->hasProperty->saysOnly]
 # The same with do: "Fido does not hand the ball to the cat" for hands.NOT.
 [negatedDoPredicate->is-a->predicate]
-[negatedDoPredicate->hasWords->^??.doAuxiliary ??.negationWord ??.eventPredicate]
-[negatedDoPredicate->means->??.eventPredicate]
+[negatedDoPredicate->hasWords->^??.doAuxiliary ??.negationWord ??.verbPredicate]
+[negatedDoPredicate->means->??.verbPredicate]
 [negatedDoPredicate->hasProperty->saysOnly]
 # "do" comes right after the subject, never after another auxiliary ("can do not bark").
 [doAuxiliary->followsWord->noun]
@@ -911,3 +941,115 @@
 [parentheticalReport->hasWords->^??.clause.reportedRole w:comma ??.nounPhrase.subjectRole ??.reportingVerb]
 [parentheticalReport->means->[??.nounPhrase.subjectRole->??.reportingVerb->??.clause.reportedRole]]
 [parentheticalReport->hasProperty->readsOnly]
+# First words (2026-12-25; BasicWords, ModuleInterpret.Requests.cs): requests, asked (.?) so nothing is stored.
+# "Hello", "Thank you", "Who are you?": answered by the reply the expression's meaning isAnsweredBy.
+[socialTemplate->is-a->template]
+[socialTemplate->hasWords->^??.socialExpression]
+[socialTemplate->means->[??.socialExpression->respondsTo.?->??]]
+[socialTemplate->hasProperty->readsOnly]
+# "Hello, my name is Charles", "Hi, is Fido a dog?", "Hi, how are you?": the greeting adds nothing to what it is said before.
+[greetedRole->is-a->templateRole]
+[socialFirstTemplate->is-a->template]
+[socialFirstTemplate->hasWords->^??.socialExpression w:comma ??.clauseOrQuestion.greetedRole]
+[socialFirstTemplate->means->??.clauseOrQuestion.greetedRole]
+[socialFirstTemplate->hasProperty->readsOnly]
+[socialFirstBareTemplate->wordOrderOf->socialFirstTemplate]
+[socialFirstBareTemplate->hasWords->^??.socialExpression ??.clauseOrQuestion.greetedRole]
+[socialPairTemplate->is-a->template]
+[socialPairTemplate->hasWords->^??.socialExpression w:comma ??.socialExpression.greetedRole]
+[socialPairTemplate->means->[??.socialExpression.greetedRole->respondsTo.?->??]]
+[socialPairTemplate->hasProperty->readsOnly]
+# "Tell me about Fido", "Describe a dog", "What do you know about dogs?"
+[describingTemplate->is-a->template]
+[describingTemplate->hasWords->^??.describingWord ??.nounPhrase.complementRole]
+[describingTemplate->means->[??.nounPhrase.complementRole->describedBy.?->??]]
+[describingTemplate->hasProperty->readsOnly]
+# "Name a dog", "Name some animals", "What dogs do you know?"; "Name 3 animals" (the number lends itself: listedBy.3).
+[listingTemplate->is-a->template]
+[listingTemplate->hasWords->^??.listingWord ??.nounPhrase.complementRole]
+[listingTemplate->means->[??.nounPhrase.complementRole->listedBy.?->??]]
+[listingTemplate->hasProperty->readsOnly]
+[knownListingTemplate->wordOrderOf->listingTemplate]
+[knownListingTemplate->hasWords->^??.valueQuestionWord ??.nounPhrase.complementRole w:does w:you w:knows]
+[countedListingTemplate->is-a->template]
+[countedListingTemplate->hasWords->^??.listingWord ??.numberWord ??.noun.complementRole]
+[countedListingTemplate->means->[??.noun.complementRole->listedBy.?->??]]
+[countedListingTemplate->hasProperty->readsOnly]
+# "Who is Lucy?": a name asks what the one named is (as "What is Fido?").
+[whoIsTemplate->is-a->template]
+[whoIsTemplate->hasWords->^w:who ??.copula ??.properNoun]
+[whoIsTemplate->means->[??.properNoun->is-a.?->??]]
+# "My name is Charles", "Your name is BrainSim", "His name is Rover": whose name it is, the possessive determiner means
+# (BasicWords: my, the speaker; your, the listener; his, what a pronoun would). "The black dog's name is Rover" is
+# "The black dog is named Rover" in another word order.
+[ownNameTemplate->is-a->template]
+[ownNameTemplate->is-a->clause]
+[ownNameTemplate->hasWords->^??.possessiveDeterminer.subjectRole w:name w:is ??.noun.nameRole]
+[ownNameTemplate->means->[??.possessiveDeterminer.subjectRole->namedAs.!->??.noun.nameRole]]
+[ownNameTemplate->hasProperty->readsOnly]
+[possessedNameTemplate->wordOrderOf->namingTemplate]
+[possessedNameTemplate->hasWords->^??.nounPhrase.subjectRole ??.possessiveMarker w:name w:is ??.noun.nameRole]
+# "What is my name?", "What is your name?"; "Who am I?" is a phrase of its own.
+[whatNameQuestion->is-a->template]
+[whatNameQuestion->is-a->questionClause]
+[whatNameQuestion->hasWords->^w:what w:is ??.possessiveDeterminer.subjectRole w:name]
+[whatNameQuestion->means->[??.possessiveDeterminer.subjectRole->namedAs.?->??]]
+[whatNameQuestion->hasProperty->readsOnly]
+[ownNameQuestion->is-a->template]
+[ownNameQuestion->is-a->questionClause]
+[ownNameQuestion->hasWords->^??.ownNameQuestionPhrase]
+[ownNameQuestion->means->[??.ownNameQuestionPhrase->namedAs.?->??]]
+[ownNameQuestion->hasProperty->readsOnly]
+# "a ball", "a red ball", where "a" itself matters: any one of its kind in a question, a new one where it is introduced. The
+# word is named (w:a), so these are preferred to a noun phrase with any article.
+[indefinitePhrase->is-a->template]
+[describedIndefinite->is-a->indefinitePhrase]
+[aNoun->is-a->indefinitePhrase]
+[aNoun->hasWords->^w:a ??.noun]
+[aNoun->means->??.noun]
+[anNoun->wordOrderOf->aNoun]
+[anNoun->hasWords->^w:an ??.noun]
+[aDescribedNoun->is-a->describedIndefinite]
+[aDescribedNoun->hasWords->^w:a ??.adjective ??.noun]
+[aDescribedNoun->means->??.noun]
+[aDescribedNoun->means->[??.noun->is.!->??.adjective]]
+[aDescribedNoun->hasProperty->describesReferent]
+[anDescribedNoun->wordOrderOf->aDescribedNoun]
+[anDescribedNoun->hasWords->^w:an ??.adjective ??.noun]
+# "Does Lucy have a ball?", "Did Fido chase a black cat?", "Who has a red ball?": the noun phrase names what is asked for (soughtRole
+# seeksReferent, as introducedRole introduces one), so any ball answers, and the answer says which.
+[soughtRole->is-a->templateRole]
+[soughtRole->hasProperty->seeksReferent]
+[soughtPredicate->is-a->template]
+[soughtPredicate->hasProperty->meansRelationship]
+[soughtPossession->is-a->soughtPredicate]
+[soughtPossession->hasWords->^??.possessionVerb ??.indefinitePhrase.soughtRole]
+[soughtPossession->means->[subjectRole->??.possessionVerb->??.indefinitePhrase.soughtRole]]
+[soughtAction->is-a->soughtPredicate]
+[soughtAction->hasWords->^??.actionVerb ??.indefinitePhrase.soughtRole]
+[soughtAction->means->[subjectRole->??.actionVerb->??.indefinitePhrase.soughtRole]]
+[soughtQuestion->is-a->template]
+[soughtQuestion->hasWords->^??.auxiliary ??.nounPhrase.subjectRole ??.soughtPredicate]
+[soughtQuestion->means->??.soughtPredicate]
+[soughtQuestion->hasProperty->asksQuestion]
+[soughtSubjectQuestion->is-a->template]
+[soughtSubjectQuestion->hasWords->^??.thingQuestionWord.subjectRole ??.soughtPredicate]
+[soughtSubjectQuestion->means->??.soughtPredicate]
+[soughtSubjectQuestion->hasProperty->asksQuestion]
+# "Which cat has a ball?"
+[soughtWhichQuestion->is-a->template]
+[soughtWhichQuestion->hasWords->^w:which ??.noun.askedRole.subjectRole ??.soughtPredicate]
+[soughtWhichQuestion->means->??.soughtPredicate]
+[soughtWhichQuestion->hasProperty->asksQuestion]
+# "Lucy has a red ball", "I have a red ball": one new ball (introducedRole, as in "There is a ball"), so "the ball" is that one.
+# "Lucy has a ball" says only that she has one. Only for an owner that is one thing: "A dog has a wet nose" is about a kind of nose.
+[ownsOneTemplate->is-a->template]
+[ownsOneTemplate->is-a->clause]
+[ownsOneTemplate->hasWords->^??.properNoun.subjectRole w:has ??.describedIndefinite.introducedRole]
+[ownsOneTemplate->means->[??.properNoun.subjectRole->has.!->??.describedIndefinite.introducedRole]]
+[ownsOneTemplate->hasProperty->readsOnly]
+[pronounOwnsOneTemplate->is-a->template]
+[pronounOwnsOneTemplate->is-a->clause]
+[pronounOwnsOneTemplate->hasWords->^??.pronoun.subjectRole w:has ??.describedIndefinite.introducedRole]
+[pronounOwnsOneTemplate->means->[??.pronoun.subjectRole->has.!->??.describedIndefinite.introducedRole]]
+[pronounOwnsOneTemplate->hasProperty->readsOnly]

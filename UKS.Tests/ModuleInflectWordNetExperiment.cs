@@ -7,7 +7,7 @@ using Xunit.Abstractions;
 namespace UKS.Tests;
 
 /// <summary>
-/// ModuleInflect with its default knowledge, including WordNetWords.txt (common WordNet words). An
+/// ModuleInflect with its core knowledge and WordNetWords.txt (common WordNet words). An
 /// experiment more than a test: it prints what each spelling is read as, and how long loading and
 /// analyzing take. Slow (the load takes a minute or more), so it runs only with INFLECT_WORDNET=1.
 /// </summary>
@@ -22,7 +22,7 @@ public class ModuleInflectWordNetExperiment
         if (Environment.GetEnvironmentVariable("INFLECT_WORDNET") != "1") return;
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInflect { theUKS = store };
+        var module = new ModuleInflect { theUKS = store, KnowledgeFiles = [.. ModuleInflect.CoreFiles, "WordNetWords.txt"] };
         var watch = System.Diagnostics.Stopwatch.StartNew();
         module.Initialize();
         output.WriteLine($"load: {watch.Elapsed.TotalSeconds:F0} s");

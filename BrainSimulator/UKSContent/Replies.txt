@@ -8,6 +8,7 @@ askToRephraseState|I don't understand. Can you say it another way?
 rephraseAfterProblemState|{problemPart} Can you say it another way?
 stillLearningState|(I'm still learning sentences like this one.)
 notKnownState|I don't know.
+unsayableState|I know something about that, but I can't put it into words yet.
 neverMindState|OK, never mind.
 noSentenceState|Enter a sentence.
 nothingToUndoState|Nothing to undo.
@@ -23,6 +24,7 @@ nothingToExplainState|Relationships explain a sentence I didn't understand, and 
 nothingToAddState|Nothing is waiting for an explanation or an answer. A new sentence goes in the input box.
 notAnExplanationState|That doesn't explain "{sentencePart}". Can you say it another way?
 answerYesOrNoState|Please answer "{sentencePart}" with yes or no, then, if you like, "because" and the reason.
+sayWhatIsTrueState|What is the answer to "{sentencePart}"? Tell me in a sentence.
 rememberState|Thanks, I'll remember that.
 reasonNotReadState|I don't understand the reason "{sentencePart}".
 relationshipsAreAddedState|Relationships explain or correct the last input: type them in the Added box.
@@ -47,3 +49,14 @@ senseTakenState|(I took {namePart} to be the {kindPart}.)
 reportState|{reporterPart} {verbPart} that {clausePart}.
 deniedReportState|{reporterPart} does not {verbPart} that {clausePart}.
 deniedPastReportState|{reporterPart} did not {verbPart} that {clausePart}.
+greetingState|Hello. Tell me something, or ask me a question.
+farewellState|Goodbye.
+thankedState|You are welcome.
+wellState|I am fine, thank you.
+identityState|I am the Brain Simulator. I learn from what you tell me.
+capabilitiesState|You can tell me things, ask me questions, and teach me what I don't know.
+yourNameState|Your name is {namePart}.
+myNameState|My name is {namePart}.
+listState|{firstPart}, {restPart}
+fewerKnownState|I only know {listPart}.
+noneKnownState|I don't know any.

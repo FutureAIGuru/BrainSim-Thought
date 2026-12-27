@@ -39,35 +39,6 @@ public class ModuleInterpretSpellingTests
         Assert.True(Score("fio") is > 0 and < 0.9f);   // a letter missing
     }
 
-    [Fact]
-    public void AClearMisspellingIsReadAsTheWordItIsCloseTo()
-    {
-        var (store, module) = FreshInterpreter();
-        module.Input("Fido is a dog.", rememberUnknownWords: true);
-
-        module.Input("Fdio is a cat.", rememberUnknownWords: true);
-
-        Assert.Equal("OK. (I read \"fdio\" as \"fido\".)", module.Answer);
-        Assert.NotNull(store.GetLink(store.Labeled("fido"), store.Labeled("is-a"), store.Labeled("cat")));
-        Assert.Null(store.Labeled("w:fdio"));
-    }
-
-    [Fact]
-    public void AMisspelledRegularPluralIsReadAsThePluralOfTheWordItIsCloseTo()
-    {
-        // Regular plurals are not stored, so "anaimals" is looked up by its singular, "anaimal".
-        var (store, module) = FreshInterpreter();
-
-        module.Input("Dogs are anaimals.", rememberUnknownWords: true);
-        Assert.Equal("Did you mean \"animals\"?", module.Answer);
-
-        string report = module.Input("yes", rememberUnknownWords: true);
-        Assert.Equal("OK. (I read \"anaimals\" as \"animals\".)", module.Answer);
-        Assert.Contains("anaimals → w:animal + plural (a misspelling of the regular plural animals, by the rule sDefault)", report);
-        Assert.NotNull(store.GetLink(store.Labeled("dog"), store.Labeled("is-a"), store.Labeled("animal")));
-        Assert.Null(store.Labeled("w:anaimals"));
-    }
-
     // The dialog shows Yes/No buttons while AsksYesOrNo: only "Did you mean ...?" is such a question.
     [Fact]
     public void AsksYesOrNoHoldsWhileADidYouMeanQuestionWaits()
@@ -84,46 +55,5 @@ public class ModuleInterpretSpellingTests
         Assert.True(module.AsksYesOrNo);
         module.Input("", rememberUnknownWords: true);
         Assert.False(module.AsksYesOrNo); // a blank line drops the question
-    }
-
-    [Fact]
-    public void ADoubtfulMisspellingIsAskedAboutAndYesReadsItThatWay()
-    {
-        var (store, module) = FreshInterpreter();
-
-        module.Input("Teh dog is brown.", rememberUnknownWords: true);
-        Assert.Equal("Did you mean \"the\"?", module.Answer);
-        Assert.Null(store.Labeled("w:teh")); // nothing learned while asking (only the sentence's record stays)
-
-        module.Input("yes", rememberUnknownWords: true);
-        Assert.Equal("OK. (I read \"teh\" as \"the\".)", module.Answer);
-        Assert.Null(store.Labeled("w:teh"));
-    }
-
-    [Fact]
-    public void NoTakesTheSpellingAsANewWord()
-    {
-        var (store, module) = FreshInterpreter();
-
-        module.Input("Fido is a dgo.", rememberUnknownWords: true);
-        Assert.Equal("Did you mean \"dog\"?", module.Answer);
-
-        module.Input("No.", rememberUnknownWords: true);
-        Assert.Equal("OK.", module.Answer);
-        Assert.NotNull(store.Labeled("w:dgo"));
-    }
-
-    [Fact]
-    public void AnythingButYesOrNoIsReadAsNewInput()
-    {
-        var (store, module) = FreshInterpreter();
-
-        module.Input("Teh dog is brown.", rememberUnknownWords: true);
-        module.Input("The dog is black.", rememberUnknownWords: true);
-
-        Assert.Equal("OK.", module.Answer);
-        module.Input("yes", rememberUnknownWords: true); // the question is no longer open
-        Assert.Null(store.Labeled("w:teh"));
-        Assert.NotEqual("OK. (I read \"teh\" as \"the\".)", module.Answer);
     }
 }

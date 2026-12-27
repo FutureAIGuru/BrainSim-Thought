@@ -106,24 +106,40 @@ w:snows = snows < Action
 ## adjective
 w:big = big < size < Abstract
 w:black = black < color < Abstract
+w:blue = blue < color < Abstract
 w:brown = brown < color < Abstract
 w:clean = clean < condition < Abstract
 w:cold = cold < condition < Abstract
+w:gray = gray < color < Abstract
 w:green = green < color < Abstract
 w:happy = happy < condition < Abstract
 w:large = large < size < Abstract
 w:obvious = obvious < condition < Abstract
 w:old = old < age < Abstract
+w:orange = orange < color < Abstract
+w:pink = pink < color < Abstract
+w:purple = purple < color < Abstract
+w:red = red < color < Abstract
 w:small = small < size < Abstract
 w:soft = soft < condition < Abstract
 w:sudden = sudden < Abstract
+w:white = white < color < Abstract
+w:yellow = yellow < color < Abstract
 wf:affamé = hungry < condition < Abstract
+wf:blanc = white < color < Abstract
+wf:bleu = blue < color < Abstract
 wf:brun = brown < color < Abstract
 wf:grand = large < size < Abstract
+wf:gris = gray < color < Abstract
+wf:jaune = yellow < color < Abstract
 wf:mouillé = wet < condition < Abstract
 wf:noir = black < color < Abstract
+wf:orange = orange < color < Abstract
 wf:petit = small < size < Abstract
+wf:rose = pink < color < Abstract
+wf:rouge = red < color < Abstract
 wf:vert = green < color < Abstract
+wf:violet = purple < color < Abstract
 
 ## adjective, timeDeterminer
 w:next = next < Abstract
@@ -139,6 +155,12 @@ wf:le = the < groupRelationship < Abstract
 wf:les = the < groupRelationship < Abstract
 wf:un = a < groupRelationship < Abstract
 wf:une = a < groupRelationship < Abstract
+ws:el = the < groupRelationship < Abstract
+ws:la = the < groupRelationship < Abstract
+ws:las = the < groupRelationship < Abstract
+ws:los = the < groupRelationship < Abstract
+ws:un = a < groupRelationship < Abstract
+ws:una = a < groupRelationship < Abstract
 
 ## assertingAdjective
 w:certain = certain < likelihood < Abstract
@@ -161,12 +183,20 @@ w:fact = fact < Abstract
 ## complementNoun, countNoun
 w:idea = idea < Abstract
 
+## conditionAdjective
+ws:hambriento = hungry < condition < Abstract
+ws:mojado = wet < condition < Abstract
+
+## conditionCopula
+ws:está = is < LinkType
+
 ## conjunction
 w:nor =
 w:or =
 w:then =
 w:yet =
 wf:et =
+ws:y =
 
 ## copula
 w:is = is < LinkType
@@ -194,6 +224,7 @@ w:leg = leg < bodyPart < Object  | has foot
 w:minute = minute < Abstract
 w:number = number < Abstract  | isExclusive
 w:picture = picture < Object
+w:question = question < Abstract
 w:table = table < location < Object
 w:tail = tail < bodyPart < Object
 w:time = time < Abstract
@@ -203,10 +234,17 @@ w:window = window < Object
 w:yard = yard < location < Object
 
 ## countNoun, feminineGender
+wf:couleur = color < Abstract
 wf:cuisine = kitchen < location < Object
 wf:maison = house < location < Object
+wf:niche = doghouse < location < Object
 wf:patte = leg < bodyPart < Object  | has foot
 wf:queue = tail < bodyPart < Object
+ws:casa = house < location < Object
+ws:caseta = doghouse < location < Object
+ws:cocina = kitchen < location < Object
+ws:cola = tail < bodyPart < Object
+ws:pata = leg < bodyPart < Object  | has foot
 
 ## countNoun, masculineGender
 wf:animal = animal < Object
@@ -214,6 +252,12 @@ wf:chat = cat < animal < Object  | has tail; has.4 leg; has fur
 wf:chien = dog < animal < Object  | has tail; has.4 leg
 wf:jardin = yard < location < Object
 wf:oiseau = bird < animal < Object
+ws:animal = animal < Object
+ws:color = color < Abstract
+ws:gato = cat < animal < Object  | has tail; has.4 leg; has fur
+ws:jardín = yard < location < Object
+ws:perro = dog < animal < Object  | has tail; has.4 leg
+ws:pájaro = bird < animal < Object
 
 ## definingWord
 w:means =
@@ -237,6 +281,9 @@ w:that =
 
 ## demonstrative, timeDeterminer
 w:this =
+
+## describingWord
+w:describe = description < functionMeaning < languageElement
 
 ## directionWord
 w:into =
@@ -309,6 +356,10 @@ w:singular = hasSingular < hasInflection < wordLink < languageLink < LinkType  |
 w:likely = likely < likelihood < Abstract
 w:possible = possible < likelihood < Abstract
 
+## listingWord
+w:list = listing < functionMeaning < languageElement
+w:name = listing < functionMeaning < languageElement
+
 ## locativeAdverb
 w:here = here < location < Object
 w:inside = inside < location < Object
@@ -316,6 +367,8 @@ w:outside = outside < location < Object
 w:there = there < location < Object
 wf:dedans = inside < location < Object
 wf:dehors = outside < location < Object
+ws:dentro = inside < location < Object
+ws:fuera = outside < location < Object
 
 ## massNoun
 w:dinner = dinner < Object
@@ -384,25 +437,37 @@ w:has = has < LinkType  | isTransitive
 w:having = having < functionMeaning < languageElement
 
 ## phraseWord
+w:fine =
 w:kind =
 w:of =
+w:thank =
 w:upon =
+wf:c'est =
+wf:de =
 wf:est-ce =
 wf:que =
+wf:quelle =
+wf:quoi =
+ws:de =
+ws:qué =
+
+## phraseWord, quantifier
+w:more =
 
 ## placeQuestionWord
 w:where = where < queryMeaning < languageElement
 
 ## possessionVerb
 wf:a = has < LinkType  | isTransitive
+ws:tiene = has < LinkType  | isTransitive
 
 ## possessiveDeterminer
-w:his =
-w:its =
-w:my =
-w:our =
-w:their =
-w:your =
+w:his = pronounAntecedent < functionMeaning < languageElement
+w:its = pronounAntecedent < functionMeaning < languageElement
+w:my = speaker < Abstract
+w:our = speaker < Abstract
+w:their = pronounAntecedent < functionMeaning < languageElement
+w:your = listener < Abstract  | namedAs w:brainsim
 
 ## possessiveDeterminer, pronoun
 w:her = pronounAntecedent < functionMeaning < languageElement
@@ -447,6 +512,7 @@ w:within = located.within < located+within < LinkType
 w:without = without < prepositionRelationship < LinkType
 wf:dans = located < LinkType  | expectsTarget location
 wf:sous = located.under < located+under < LinkType
+ws:en = located < LinkType  | expectsTarget location
 
 ## pronoun
 w:he = pronounAntecedent < functionMeaning < languageElement
@@ -465,11 +531,12 @@ w:themselves = reflexiveAntecedent < functionMeaning < languageElement
 w:they = pronounAntecedent < functionMeaning < languageElement
 w:us = speaker < Abstract
 w:we = speaker < Abstract
-w:you = listener < Abstract
-w:yourself = listener < Abstract
+w:you = listener < Abstract  | namedAs w:brainsim
+w:yourself = listener < Abstract  | namedAs w:brainsim
 
 ## properNoun
 w:abrams = abrams < person < Object
+w:brainsim = listener < Abstract  | namedAs w:brainsim
 w:browne = browne < person < Object
 w:fido = fido < dog < animal < Object  | is brown; is small
 w:june = june < timePoint < Abstract
@@ -495,7 +562,6 @@ w:enough =
 w:few =
 w:less =
 w:many = many < number+groupRelationship < Abstract
-w:more =
 w:most =
 w:much =
 w:several =
@@ -509,6 +575,7 @@ w:when = when < queryMeaning < languageElement
 w:whose =
 w:why = why < queryMeaning < languageElement
 wf:où = where < queryMeaning < languageElement
+ws:dónde = where < queryMeaning < languageElement
 
 ## questionWord, relativePronoun
 w:which =
@@ -523,6 +590,17 @@ w:who = who < queryMeaning < languageElement
 w:yes = affirmative < answerMeaning < languageElement
 wf:non = negative < answerMeaning < languageElement
 wf:oui = affirmative < answerMeaning < languageElement
+ws:no = negative < answerMeaning < languageElement
+ws:sí = affirmative < answerMeaning < languageElement
+
+## socialExpression
+w:bye = farewell < functionMeaning < languageElement  | isAnsweredBy farewellState
+w:goodbye = farewell < functionMeaning < languageElement  | isAnsweredBy farewellState
+w:hello = greeting < functionMeaning < languageElement  | isAnsweredBy greetingState
+w:help = askingHelp < functionMeaning < languageElement  | isAnsweredBy capabilitiesState
+w:hey = greeting < functionMeaning < languageElement  | isAnsweredBy greetingState
+w:hi = greeting < functionMeaning < languageElement  | isAnsweredBy greetingState
+w:thanks = thanking < functionMeaning < languageElement  | isAnsweredBy thankedState
 
 ## subordinator
 w:after = AFTER < ClauseType+LinkType < LinkType
@@ -538,6 +616,7 @@ w:when_clause = atTime < LinkType
 w:whether =
 w:while = while < LinkType
 wf:si =
+ws:si =
 
 ## thingQuestionWord
 w:whom =
@@ -562,103 +641,190 @@ w:tomorrow = tomorrow < timePoint < Abstract
 w:tonight = tonight < timePoint < Abstract
 w:yesterday = yesterday < timePoint < Abstract
 
+## traitAdjective
+ws:amarillo = yellow < color < Abstract
+ws:azul = blue < color < Abstract
+ws:blanco = white < color < Abstract
+ws:grande = large < size < Abstract
+ws:gris = gray < color < Abstract
+ws:marrón = brown < color < Abstract
+ws:morado = purple < color < Abstract
+ws:naranja = orange < color < Abstract
+ws:negro = black < color < Abstract
+ws:pequeño = small < size < Abstract
+ws:rojo = red < color < Abstract
+ws:rosa = pink < color < Abstract
+ws:verde = green < color < Abstract
+
+## traitCopula
+ws:es = is < LinkType
+
 ## unknownWordType
+w:acuerdo =
 w:added =
 w:affirmé =
+w:afirmó =
+w:ahora =
 w:ainsi =
 w:ajout =
+w:algo =
 w:annuler =
 w:annulez-le =
 w:annulé =
 w:answer =
+w:aprendiendo =
+w:así =
 w:aucune =
 w:autrement =
+w:añadido =
 w:box =
+w:brain =
 w:cela =
 w:celle-ci =
 w:ces =
 w:chose =
 w:choses =
 w:comme =
+w:como =
 w:comprends =
 w:compris =
 w:comprise =
+w:con =
 w:connais =
+w:conozco =
 w:correct =
+w:corrigen =
 w:corrigent =
+w:cosas =
+w:cuadro =
+w:cuál =
 w:d'abord =
 w:d'accord =
 w:d'explication =
-w:de =
+w:dar =
+w:decir =
+w:decirlo =
 w:dernière =
+w:descripción =
 w:description =
+w:deshacer =
+w:deshecho =
+w:deshágalo =
 w:deux =
 w:dire =
+w:dé =
 w:déjà =
 w:encore =
+w:entendido =
+w:entendí =
 w:enter =
+w:entiendo =
+w:entrada =
 w:entrez =
+w:esas =
+w:escriba =
+w:escríbalas =
+w:eso =
+w:espera =
+w:esta =
+w:estoy =
 w:explain =
 w:explanation =
+w:explica =
+w:explicación =
+w:explican =
 w:expliquent =
 w:faire =
 w:first =
+w:frase =
+w:frases =
 w:give =
+w:gracias =
+w:hacer =
+w:hay =
 w:i'll =
 w:i'm =
+w:importa =
 w:input =
 w:j'ai =
 w:j'apprends =
+w:j'en =
 w:je =
 w:l'ai =
+w:learn =
 w:learning =
+w:leerla =
+w:leído =
 w:lire =
+w:lo =
 w:lu =
+w:luego =
 w:m'en =
 w:maintenant =
 w:mais =
+w:manera =
 w:mean =
+w:mencionan =
 w:mention =
 w:mentionnent =
 w:merci =
 w:mind =
+w:motivo =
 w:n'ai =
 w:n'attend =
 w:n'explique =
-w:name =
+w:nada =
 w:ne =
 w:new =
 w:ni =
+w:ninguna =
+w:nombre =
 w:nommer =
 w:nouvelle =
+w:nueva =
+w:o =
 w:ok =
+w:otra =
 w:ou =
 w:par =
 w:parce =
 w:pas =
+w:pendiente =
+w:pero =
 w:peux =
 w:phrase =
 w:phrases =
 w:pis =
 w:please =
+w:por =
+w:porque =
 w:pourquoi =
 w:pouvez-vous =
+w:primero =
 w:pronom =
+w:pronombre =
 w:pronoun =
+w:puede =
+w:puedo =
 w:puis =
 w:qu'une =
 w:quel =
 w:quelque =
 w:quels =
-w:quoi =
+w:quiere =
 w:raison =
 w:rapporte =
 w:reason =
+w:recordaré =
 w:redonnez =
 w:refers =
+w:refiere =
+w:relaciones =
 w:relations =
 w:relationships =
 w:remember =
+w:responda =
+w:respuesta =
 w:rien =
 w:répondez =
 w:réponse =
@@ -668,20 +834,30 @@ w:se =
 w:sentence =
 w:sentences =
 w:seule =
+w:simulator =
+w:sola =
+w:solo =
 w:souviendrai =
 w:stated =
+w:sé =
 w:tant =
 w:tapez-les =
-w:thanks =
 w:things =
+w:todavía =
 w:toujours =
 w:type =
 w:undo =
 w:undone =
 w:va =
+w:vez =
 w:voulez =
 w:vouliez-vous =
 w:vous =
 w:waiting =
+w:welcome =
+w:words =
+w:ya =
 w:zone =
+w:¿ =
 w:à =
+w:última =

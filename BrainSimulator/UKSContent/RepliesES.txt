@@ -1,0 +1,52 @@
+# Spanish replies (ModuleInterpret.Replies.cs, Language = "ES"): a state, a bar, and how the reply meaning it is
+# written; {role} marks where a sentence, word or name is put in.
+
+understoodState|De acuerdo.
+notUnderstoodState|No entiendo.
+alreadyKnownState|Ya lo sé.
+askToRephraseState|No entiendo. ¿Puede decirlo de otra manera?
+rephraseAfterProblemState|{problemPart} ¿Puede decirlo de otra manera?
+stillLearningState|(Todavía estoy aprendiendo frases como esta.)
+notKnownState|No lo sé.
+unsayableState|Sé algo de eso, pero todavía no puedo decirlo.
+neverMindState|De acuerdo, no importa.
+noSentenceState|Escriba una frase.
+nothingToUndoState|Nada que deshacer.
+undoneState|Deshecho: {sentencePart}
+suggestionState|¿Quiere decir «{wordPart}»?
+correctionsState|(He leído {listPart}.)
+correctionState|«{typedPart}» como «{wordPart}»
+approximateReadingState|(Lo he leído como «{sentencePart}».)
+nowUnderstoodState|Gracias, ahora entiendo.
+stillNotReadState|Todavía no puedo leerla así.
+undoFirstState|«{sentencePart}» afirmó algo. Deshágalo primero y luego dé las relaciones otra vez.
+nothingToExplainState|Las relaciones explican una frase que no entendí, y no hay ninguna pendiente.
+nothingToAddState|Nada espera una explicación ni una respuesta. Una frase nueva va en el cuadro de entrada.
+notAnExplanationState|Eso no explica «{sentencePart}». ¿Puede decirlo de otra manera?
+answerYesOrNoState|Responda a «{sentencePart}» con sí o no y, si quiere, el motivo.
+sayWhatIsTrueState|¿Cuál es la respuesta a «{sentencePart}»?
+rememberState|Gracias, lo recordaré.
+reasonNotReadState|No entiendo el motivo «{sentencePart}».
+relationshipsAreAddedState|Las relaciones explican o corrigen la última entrada: escríbalas en el cuadro Añadido.
+notMentionedState|Esas relaciones no mencionan nada de «{sentencePart}». ¿Puede decirlo de otra manera?
+unclearUnitState|No sé qué «{wordPart}» quiere decir.
+noAntecedentState|No sé a qué se refiere el pronombre.
+unclearGroupState|No sé a qué {kindPart} se refiere.
+unclearReferentState|No sé a qué {kindPart} se refiere: {listPart}.
+nameInUseState|Ya conozco a {namePart}; todavía no puedo hacer de dos cosas una sola.
+cannotNameState|Solo puedo dar nombre a algo que conozco por una descripción, como «el perro negro».
+kindNameInUseState|Ya conozco un {namePart}.
+becauseState|{resultPart}, porque {conditionPart}.
+reasonState|Porque {conditionPart}.
+noReasonState|{resultPart}, pero no sé por qué.
+ruleState|{resultPart} si {conditionPart}
+butState|{rulePart}, pero {factPart}.
+notKnownWhetherState|no sé si {clausePart}
+refutedState|No, {clausePart}.
+andState|{firstPart} y {restPart}
+orState|{firstPart} o {restPart}
+senseTakenState|(He entendido {namePart} como el {kindPart}.)
+reportState|{reporterPart} {verbPart} que {clausePart}.
+deniedReportState|{reporterPart} no {verbPart} que {clausePart}.
+deniedPastReportState|{reporterPart} no {verbPart} que {clausePart}.
+listState|{firstPart}, {restPart}

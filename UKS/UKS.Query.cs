@@ -373,13 +373,17 @@ public partial class UKS
         if (entailment.Answering.TryGetValue(type, out var known)) return known;
         (Thought, List<Link>)? found = null;
         if (entailment.Rules.Count > 0 && PartsOf(asked) is List<Thought> askedParts)
-            foreach (var (parts, used) in Entailments(type, entailment.Rules))
+        {
+            // The type itself, part by part: was.chases is a kind of was.Action ("What did Fido do?").
+            if (PartsOf(type) is { Count: > 1 } own && Answers(own, askedParts)) found = (type, []);
+            else foreach (var (parts, used) in Entailments(type, entailment.Rules))
             {
                 if (!Answers(parts, askedParts)) continue;
                 string label = TypeLabel(parts);
                 if ((Labeled(label) ?? GetOrAddThought(label)) is Thought entailedType) found = (entailedType, used);
                 break;
             }
+        }
         entailment.Answering[type] = found;
         return found;
     }

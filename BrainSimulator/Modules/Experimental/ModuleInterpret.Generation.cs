@@ -34,10 +34,44 @@ public sealed partial class ModuleInterpret
         // Only ordinary relationships are stated. A query (.?) or write (.!) action is not a fact.
         if (fact.LinkType.HasProperty(setRelationship) || fact.LinkType.HasProperty("isPossible")) return null;
 
+        fact = (Link)SaidBack(fact);
+        factSaid = fact;
+        isAnswer = question is not null;
         questionNouns = NounsOf(question);
+        // Each language has its own use of articles: answering in another than the question's, only the number is kept.
+        articlesAreFree = !ReferenceEquals(AnswerLanguage, currentLanguage);
+        // "Dogs are animals", not "Dogs are an animal": what they are is said in their number.
+        if (ReferenceEquals(fact.LinkType, isA) && fact.To is not null && questionNouns.TryGetValue(fact.From!, out var asked) && asked.Plural)
+        {
+            if (questionNouns.TryAdd(fact.To, (null, true))) articleIsFree = fact.To;
+        }
+        // "How many dogs" is asked in the plural, but there may be 1 dog: the number decides.
+        if (fact.To is not null && fact.LinkType!.HasAncestor("number")) questionNouns.Remove(fact.To);
         clausesSaid = new();
+        spelledByRule = new();
         try { return Generate(fact) ?? GenerateWithLentInflection(fact) ?? GenerateWithLentMeaning(fact) ?? GenerateWithWordPhrases(fact); }
-        finally { questionNouns = null; clausesSaid = null; }
+        finally { questionNouns = null; articleIsFree = null; articlesAreFree = false; clausesSaid = null; factSaid = null; spelledByRule = null; }
+    }
+
+    // What the inflection rules have spelled for the sentence being made: the arrangements tried ask for the same forms
+    // again and again, and saying a fact changes no rule.
+    private Dictionary<(string, Thought, Thought?), (string Spelling, string Rule)?>? spelledByRule;
+
+    // The fact the sentence being made says, which decides how a thing in it is described (ExpressReferent).
+    private Link? factSaid;
+    private bool isAnswer;
+
+    // What was told by "I" is said back as "you", and the other way round: the one speaking and the one listening change
+    // places between an input and its answer, at any depth.
+    private Thought SaidBack(Thought part)
+    {
+        if (theUKS.Labeled("speaker") is not Thought speaker || theUKS.Labeled("listener") is not Thought listener) return part;
+        if (ReferenceEquals(part, speaker)) return listener;
+        if (ReferenceEquals(part, listener)) return speaker;
+        if (part is not Link relationship) return part;
+        Thought? from = relationship.From is null ? null : SaidBack(relationship.From);
+        Thought? to = relationship.To is null ? null : SaidBack(relationship.To);
+        return ReferenceEquals(from, relationship.From) && ReferenceEquals(to, relationship.To) ? part : new Link(from, relationship.LinkType, to);
     }
 
     // The relationship a fact's auxiliaries modify: the event something is attached to ([[fido->hands.NOT->ball]->recipient->cat]
@@ -137,6 +171,7 @@ public sealed partial class ModuleInterpret
             if (Generate(fact) is string sentence) return sentence;
             string[] parts = EventOf(fact).LinkType!.Label.Split('.');
             if (parts.Length < 2) return null;
+            if (GenerateWithTenseAndModifiers(fact, parts) is string past) return past;
             foreach (string part in parts)
             {
                 if (theUKS.Labeled(part) is not Thought modifier || !modifier.LinksFrom.Any(link => link.LinkType?.Label == "modifiesRelationship")) continue;
@@ -164,6 +199,37 @@ public sealed partial class ModuleInterpret
         }
         finally { wordPhraseFactType = null; }
     }
+
+    // A tense and modifiers lent together: was.eats.NOT is eats, said with "did not" (the auxiliary takes the tense, so the
+    // verb is plain).
+    private string? GenerateWithTenseAndModifiers(Link fact, string[] parts)
+    {
+        foreach (Thought inflection in inflectionRoot?.Descendants.ToList() ?? [])
+        {
+            // Not a participle: it needs its own auxiliary ("has eaten"), so "not" would find no place.
+            if (inflection.GetTargetOfFirstLinkOfType(followsWord!) is not null) continue;
+            if (AddedMeaning(inflection) is not Thought tense || !parts.Contains(tense.Label, StringComparer.OrdinalIgnoreCase)) continue;
+            var lent = new List<Thought>();
+            var rest = new List<string>();
+            foreach (string part in parts)
+            {
+                if (part.Equals(tense.Label, StringComparison.OrdinalIgnoreCase)) continue;
+                if (theUKS.Labeled(part) is Thought modifier && IsModifierOfRelationships(modifier)) lent.Add(modifier);
+                else rest.Add(part);
+            }
+            if (lent.Count == 0 || theUKS.Labeled(string.Join(".", rest)) is not Thought core) continue;
+            (lentInflection, lentModifiers) = (inflection, lent);
+            try
+            {
+                if (Generate(WithEventType(fact, core)) is string sentence) return sentence;
+            }
+            finally { (lentInflection, lentModifiers) = (null, null); }
+        }
+        return null;
+    }
+
+    // Whether some word lends a relationship this ("not", "can", "up").
+    private static bool IsModifierOfRelationships(Thought part) => part.LinksFrom.Any(link => link.LinkType?.Label == "modifiesRelationship");
 
     // What the words that modify the relationship add ("can", "not"), one each.
     private List<Thought> ModifiersOf(List<Thought> words) => words.SelectMany(word => WordClasses(word)
@@ -205,16 +271,26 @@ public sealed partial class ModuleInterpret
                 !ElementClasses(element).All(elementClass => elementClass.HasProperty(closedClass)))) continue;
             if (concept is null ? slotIsElement : !slotIsElement && !Expresses(slot, concept)) continue;
             Thought? Bound(Thought value) => slotIsElement && ReferenceEquals(value, slot) ? concept : null;
-            // A phrase standing for the class by its head has a word of the class ("is going" is no possession verb).
+            // A phrase standing for the class by its head has a head of the class: "is going" is no possession verb, nor is
+            // "has gone", whose "has" is the auxiliary.
             foreach (List<Thought> words in ExpressTemplate(pattern, phrase, Bound, allowChoices: true))
-                if (phrase.HasAncestor(wordClass) || words.Any(word => WordClasses(word).Contains(wordClass)))
-                    yield return words;
+            {
+                bool standsForClass = phrase.HasAncestor(wordClass);
+                foreach (Thought word in words)
+                    if (WordClasses(word) is var classes && classes.Contains(wordClass) &&
+                        !elements.Any(element => !ReferenceEquals(element, head) && ElementClasses(element).Any(classes.Contains))) standsForClass = true;
+                if (standsForClass) yield return words;
+            }
         }
     }
 
     // What the question being answered said about each noun concept: its article (null for none)
     // and whether it was plural.
     private Dictionary<Thought, (Thought? Article, bool Plural)>? questionNouns;
+
+    // The nouns whose number is settled but not their article: all of them, or the one said to be what the question's is.
+    private bool articlesAreFree;
+    private Thought? articleIsFree;
 
     private Dictionary<Thought, (Thought? Article, bool Plural)> NounsOf(Thought? sentence)
     {
@@ -459,6 +535,7 @@ public sealed partial class ModuleInterpret
     {
         bool asked = questionNouns?.ContainsKey(concept) == true;
         var (askedArticle, askedPlural) = asked ? questionNouns![concept] : (null, false);
+        bool asksArticle = asked && !articlesAreFree && !ReferenceEquals(articleIsFree, concept);
         foreach (Thought wordClass in ElementClasses(element))
         {
             if (wordClass.HasAncestor(wordType))
@@ -487,7 +564,7 @@ public sealed partial class ModuleInterpret
             // A phrase needing free choices is offered only if no phrase can do without them.
             // Another noun: "a" first, else bare; "the" last, for a noun that can take neither (a common
             // noun not known to be countable, "the barn").
-            Thought?[] articleChoices = asked ? [askedArticle] : [theUKS.Labeled("a"), theUKS.Labeled("the")];
+            Thought?[] articleChoices = asksArticle ? [askedArticle] : [theUKS.Labeled("a"), theUKS.Labeled("the")];
             bool offered = false;
             foreach (bool allowChoices in new[] { false, true })
             {
@@ -499,7 +576,7 @@ public sealed partial class ModuleInterpret
                         Thought? slot = phrase.LinksTo.FirstOrDefault(link => link.LinkType == means && link.To is not Link)?.To;
                         if (slot is null) continue;
                         // The question's noun phrase had an article, or had none: say it the same way.
-                        if (asked && HasArticleElement(pattern) != askedArticle is not null) continue;
+                        if (asksArticle && !SaysArticle(pattern, askedArticle)) continue;
                         // A phrase without an article was offered with the first choice.
                         if (!ReferenceEquals(articleChoice, articleChoices[0]) && !HasArticleElement(pattern)) continue;
                         Thought? Bound(Thought value) => ReferenceEquals(value, slot) ? concept :
@@ -579,6 +656,19 @@ public sealed partial class ModuleInterpret
         return false;
     }
 
+    // Whether a phrase has what the question's noun phrase had: an article element, or that article itself ("les chiens"),
+    // or no article.
+    private bool SaysArticle(SeqElement pattern, Thought? asked)
+    {
+        for (SeqElement? element = pattern; element is not null; element = element.NXT)
+        {
+            if (IsArticleElement(element.VLU)) return asked is not null;
+            if (element.VLU.HasAncestor(article) && !element.VLU.HasProperty(isWildcard))
+                return ReferenceEquals(element.VLU.GetTargetOfFirstLinkOfType(means), asked);
+        }
+        return asked is null;
+    }
+
     /// <summary>
     /// A phrase containing an element of its own class ("the cat in the kitchen" is a noun phrase that
     /// begins with one) is not offered when expressing that class: it would offer itself without end,
@@ -642,7 +732,17 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private bool FollowsWordOrder(List<Thought> words) =>
         words.Select((word, index) => index + 1 >= words.Count || MayPrecede(word, words[index + 1], Heads(words, index + 1))).All(ok => ok) &&
-        AgreesInNumber(words);
+        SubjectFormsFit(words) && AgreesInNumber(words);
+
+    // "I" stands only as a subject, right before a verb ("I like you", "you like me").
+    private bool SubjectFormsFit(List<Thought> words)
+    {
+        for (int index = 0; index < words.Count; index++)
+            if (words[index].HasProperty("standsAsSubject") &&
+                (index + 1 == words.Count || !WordClasses(words[index + 1]).Any(wordClass =>
+                    wordClass.HasProperty(agreesInNumber!) || wordClass.HasProperty("carriesAgreement")))) return false;
+        return true;
+    }
 
     // A word of a class that isModifier (an adjective) stands between a word and the one precedesWord
     // is about: "the" precedes a common noun in "the black dog". The heads are the words from here
@@ -682,7 +782,11 @@ public sealed partial class ModuleInterpret
         Thought? subject = words.Zip(words.Skip(1).Cast<Thought?>().Append(null), (word, next) => (word, next))
             .FirstOrDefault(pair => WordClasses(pair.word).Contains(noun) && (marker is null || pair.next?.HasAncestor(marker) != true)).word;
         if (subject is null) return true;
-        bool pluralSubject = WordClasses(subject).Contains(plural);
+        if (subject.HasProperty("standsAsObject")) return false;
+        // "you" takes a plural's verb whatever it means; "I" its plain form ("I like"), but "I was".
+        bool likePlural = subject.HasProperty("agreesAsPlural");
+        bool pluralSubject = likePlural || WordClasses(subject).Contains(plural);
+        bool plainVerb = pluralSubject || subject.HasProperty("takesPlainForm");
         // The verb after an auxiliary is in its plain form or a participle: "can be", "can chase", "is chasing", "has gone",
         // not "can is" or "can are". The plain form is the stored one (be), else the stem (the verb's plural: chase).
         for (int index = 1; index < words.Count; index++)
@@ -705,14 +809,14 @@ public sealed partial class ModuleInterpret
             // person by rule with a singular ("Fido wants"); a noun's plural of the same spelling is no verb.
             if (IsStemVerb(baseWord))
             {
-                if (inflection is null) { if (!pluralSubject) return false; }
-                else if (inflection.Label == "thirdPersonSingular") { if (pluralSubject) return false; }
+                if (inflection is null) { if (!plainVerb) return false; }
+                else if (inflection.Label == "thirdPersonSingular") { if (plainVerb) return false; }
                 else if (ReferenceEquals(inflection, plural)) return false;
                 continue;
             }
             if (inflection is not null && !ReferenceEquals(inflection, plural)) continue;
             if (!FormsOf(baseWord, plural).Any()) continue;
-            if (ReferenceEquals(inflection, plural) != pluralSubject) return false;
+            if (ReferenceEquals(inflection, plural) != plainVerb) return false;
         }
         return true;
     }
@@ -729,8 +833,12 @@ public sealed partial class ModuleInterpret
     private bool IsPlainOrParticiple(Thought word)
     {
         if (BaseWordOf(word, out Thought? inflection) is not Thought baseWord || inflection is null) return false;
-        if (inflection.Label is "presentParticiple" or "pastParticiple" or "plainForm") return true;
-        return ReferenceEquals(inflection, plural) && theUKS.Labeled("plainForm") is Thought plainForm && !FormsOf(baseWord, plainForm).Any();
+        // A stored form may be several: "hit" is the past of hits and its plural.
+        var inflections = new List<Thought> { inflection };
+        foreach (Link form in StoredFormLinksTo(word))
+            if (form.LinkType!.GetTargetOfFirstLinkOfType(marksInflection!) is Thought marked) inflections.Add(marked);
+        if (inflections.Any(marked => marked.Label is "presentParticiple" or "pastParticiple" or "plainForm")) return true;
+        return inflections.Contains(plural!) && theUKS.Labeled("plainForm") is Thought plainForm && !FormsOf(baseWord, plainForm).Any();
     }
 
     // precedesWordStartingWith and followsWord are about the adjacent word; precedesWord about a head
@@ -766,9 +874,14 @@ public sealed partial class ModuleInterpret
         return classes;
     }
 
-    private Thought? FirstLetter(Thought word) => ruleForms.TryGetValue(word, out RuleForm? made)
-        ? theUKS.Labeled(UKS.UKS.GetCharacterLabel(made.Spelling[0]))
-        : (word.GetTargetOfFirstLinkOfType(spelled) as SeqElement)?.VLU;
+    private Thought? FirstLetter(Thought word)
+    {
+        if (ruleForms.TryGetValue(word, out RuleForm? made)) return theUKS.Labeled(UKS.UKS.GetCharacterLabel(made.Spelling[0]));
+        // A spelling may begin with another it shares ("wet": "we", then t).
+        Thought? first = word.GetTargetOfFirstLinkOfType(spelled);
+        while (first is SeqElement element) first = element.VLU;
+        return first;
+    }
 
     /// <summary>
     /// A word meaning expresses a concept when it is that concept, or when it is a write action
@@ -794,19 +907,48 @@ public sealed partial class ModuleInterpret
     /// </summary>
     private IEnumerable<Thought> WordsExpressing(Thought wordClass, Thought concept, Thought? required)
     {
+        // "ate" says was.eats, not was.eats.NOT: a part another word has to lend is not left unsaid.
+        bool SaysAllBut(Thought added, Thought rest) => concept.Parents.All(part =>
+            ReferenceEquals(part, added) || ReferenceEquals(part, rest) || !IsModifierOfRelationships(part));
         // A kernel verb says the relationship its third person names (VerbMeaning: w:want says wants.!).
         bool verbs = wordClass.HasAncestor("verb");
         Thought? MeaningOf(Thought word) => verbs ? VerbMeaning(word, make: false) : word.GetTargetOfFirstLinkOfType(means);
-        IEnumerable<Thought> plain = WordsOf(wordClass, word => Expresses(MeaningOf(word), concept));
+        // The one speaking or listening is "I" or "you", never called by name.
+        bool isParticipant = ReferenceEquals(concept, theUKS.Labeled("speaker")) || ReferenceEquals(concept, theUKS.Labeled("listener"));
+        IEnumerable<Thought> plain = WordsOf(wordClass, word => Expresses(MeaningOf(word), concept) && !(isParticipant && word.HasAncestor("properNoun")),
+            candidates: WordsMeaning([concept]));
         // A verb stored by its stem is said in its plain form ("they want") or its third person by rule ("Fido wants").
         if (verbs && theUKS.Labeled("thirdPersonSingular") is Thought third)
             plain = plain.SelectMany(word => IsStemVerb(word) && RegularVerbForm(word, third) is Thought thirdPerson ? [word, thirdPerson] : new[] { word });
+        List<Thought> sayingParts = WordsMeaning(concept.Parents);
         IEnumerable<Thought> inflected = concept.Parents.SelectMany(added => inflectionRoot!.Descendants
-            .Where(inflection => ReferenceEquals(AddedMeaning(inflection), added))
+            .Where(inflection => AddedMeaning(inflection) is Thought meant && Expresses(meant, added))
             .SelectMany(inflection => WordsOf(wordClass, word => concept.Parents.Any(rest => !ReferenceEquals(rest, added) &&
-                Expresses(MeaningOf(word), rest)), inflection)));
+                Expresses(MeaningOf(word), rest) && SaysAllBut(added, rest)), inflection, sayingParts)));
         // A required inflection may be a class of inflections ("??.verb.inflection": any form).
         return plain.Concat(inflected).Where(word => required is null || InflectionOfForm(word)?.HasAncestor(required) == true);
+    }
+
+    // The words linked to a concept, or to the write action of it (Expresses, from the concept's side), so saying it
+    // never looks through the vocabulary.
+    private List<Thought> WordsMeaning(IReadOnlyList<Thought> concepts)
+    {
+        var words = new List<Thought>();
+        foreach (Thought concept in concepts)
+        {
+            AddWordsOf(concept);
+            foreach (Thought child in concept.Children)
+                if (child.HasProperty(setRelationship) && ReferenceEquals(theUKS.GetPlainLinkType(child), concept)) AddWordsOf(child);
+            if (theUKS.Labeled(concept.Label + ".!") is Thought action) AddWordsOf(action);
+        }
+        return words;
+
+        void AddWordsOf(Thought meaning)
+        {
+            foreach (Link link in meaning.LinksFrom)
+                if (link.From is Thought word && (link.LinkType == means || link.LinkType?.Label == "meansAsVerb") &&
+                    !words.Any(other => ReferenceEquals(other, word))) words.Add(word);
+        }
     }
 
     private Thought? InflectionOfForm(Thought word)
@@ -818,11 +960,14 @@ public sealed partial class ModuleInterpret
     /// <summary>
     /// Vocabulary of a word class: its base words (those with a meaning) that pass the filter, then their
     /// forms that add no meaning, each in spelling order, so choices are repeatable and base forms are
-    /// preferred. Given an inflection, only the base words' forms with that inflection.
+    /// preferred. Given an inflection, only the base words' forms with that inflection. Given candidates, only
+    /// those of the class.
     /// </summary>
-    private IEnumerable<Thought> WordsOf(Thought wordClass, Func<Thought, bool> filter, Thought? inflection = null)
+    private IEnumerable<Thought> WordsOf(Thought wordClass, Func<Thought, bool> filter, Thought? inflection = null, List<Thought>? candidates = null)
     {
-        var baseWords = wordClass.Descendants
+        IEnumerable<Thought> ofClass = candidates is null ? wordClass.Descendants
+            : candidates.Where(word => !ReferenceEquals(word, wordClass) && word.HasAncestor(wordClass));
+        var baseWords = ofClass
             .Where(word => word.GetTargetOfFirstLinkOfType(spelled) is SeqElement && word.GetTargetOfFirstLinkOfType(means) is not null)
             .Where(InLanguage)
             .Where(filter)
@@ -856,12 +1001,13 @@ public sealed partial class ModuleInterpret
     {
         var parts = new List<string>();
         Thought? previous = null;
-        foreach (Thought word in words)
+        foreach (Thought said in words)
         {
+            Thought word = previous is null ? said : FormAfter(previous, said);
             string spelling = Spelling(word);
             if (ruleForms.TryGetValue(word, out RuleForm? made) && !rulesSaid.Contains(made)) rulesSaid.Add(made);
             if (previous is not null && spelling.StartsWith('\'') && CliticAdding(word) is Thought clitic)
-                parts[^1] = Written(previous, Produced(Spelling(previous), clitic, currentLanguage)?.Spelling ?? Spelling(previous) + spelling);
+                parts[^1] = Written(previous, Produced(Spelling(previous), clitic, AnswerLanguage)?.Spelling ?? Spelling(previous) + spelling);
             else parts.Add(Written(word, spelling));
             previous = word;
         }
@@ -869,8 +1015,19 @@ public sealed partial class ModuleInterpret
         return formatAsClause ? text : Capitalized(text) + ".";
     }
 
+    // The form a word takes after a certain other one: "am" stands for "is" and follows only "I".
+    private Thought FormAfter(Thought previous, Thought word)
+    {
+        if (theUKS.Labeled("standsFor") is not Thought standsFor || BaseWordOf(word, out Thought? inflection) is not Thought baseWord ||
+            !ReferenceEquals(inflection, plural)) return word;
+        foreach (Link follows in previous.LinksFrom)
+            if (ReferenceEquals(follows.LinkType, followsWord) && follows.From is Thought special &&
+                ReferenceEquals(special.GetTargetOfFirstLinkOfType(standsFor), baseWord)) return special;
+        return word;
+    }
+
     private string Written(Thought word, string spelling) =>
-        word.HasAncestor(theUKS.Labeled("properNoun")) ? Capitalized(spelling) : spelling;
+        word.HasAncestor(theUKS.Labeled("properNoun")) || word.HasProperty("isCapitalized") ? Capitalized(spelling) : spelling;
 
     // The clitic inflection that adds this word (w:'s: possessive), if any.
     private Thought? CliticAdding(Thought word) =>

@@ -34,6 +34,19 @@ public class UKSEntailmentTests
         Assert.Equal(["fido eats dogfood", "?? entails ??.can"], store.GetEvidence(result).Select(Said));
     }
 
+    // What a thing is follows up the is-a tree, with the chain as its evidence, and is not stored.
+    [Fact]
+    public void MembershipIsInherited()
+    {
+        var store = NewStore();
+        store.AddStatement("dog", "is-a", "animal");
+
+        Link result = Assert.Single(Ask(store, "fido", "is-a", "animal"));
+        Assert.Equal(["fido is-a dog", "dog is-a animal"], store.GetEvidence(result).Select(Said));
+        Assert.Null(store.GetLink(store.Labeled("fido"), store.Labeled("is-a"), store.Labeled("animal")));
+        Assert.Empty(Ask(store, "animal", "is-a", "fido"));
+    }
+
     // Having four is having; having none is not. A number asked for is that number.
     [Theory]
     [InlineData("has.4", "has", true)]

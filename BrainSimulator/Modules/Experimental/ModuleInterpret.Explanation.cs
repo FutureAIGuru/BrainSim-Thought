@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using UKS;
+using UKS.Helpers;
 
 namespace BrainSimulator.Modules;
 
@@ -70,7 +71,9 @@ public sealed partial class ModuleInterpret
                 ? theUKS.ApplyTestOrSetAction(new Link(assumed.From, denied, assumed.To)).FirstOrDefault() : null;
         List<Link> known = theUKS.GetAttributes(assumed.From).ToList();
         Thought? negation = theUKS.Labeled(assumed.LinkType.Label + ".not");
-        return known.FirstOrDefault(fact => theUKS.LinksAreExclusive(assumed, fact)) ??
+        // The past is ruled out only by its own denial ("Fido did not eat"): he was in many places.
+        bool isPast = assumed.LinkType.HasProperty("isHistorical");
+        return (isPast ? null : known.FirstOrDefault(fact => theUKS.LinksAreExclusive(assumed, fact))) ??
             // A negation with no target rules out every target: Fido can't read, so Fido can't read books.
             known.FirstOrDefault(fact => negation is not null && fact.LinkType == negation && (fact.To == assumed.To || fact.To is null));
     }
@@ -79,7 +82,22 @@ public sealed partial class ModuleInterpret
     private Link? Asserted(Link possibility) =>
         theUKS.GetPlainLinkType(possibility.LinkType) is Thought type ? new Link(possibility.From, type, possibility.To) : null;
 
-    private string Clause(Link? fact) => fact is null ? "" : SaidReport(fact)?.TrimEnd('.') ?? GenerateClause(fact) ?? fact.ToString();
+    private string Clause(Link? fact) => fact is null ? "" : SaidReport(fact)?.TrimEnd('.') ?? GenerateClause(fact) ?? Unsayable(fact);
+
+    /// <summary>
+    /// What is answered when no template says a fact: that it is known and can't be said yet, never the relationship as if
+    /// it were a sentence. The report shows the relationship (Query results).
+    /// </summary>
+    private string Unsayable(Link fact)
+    {
+        unsayable.Add(fact);
+        return Reply("unsayableState");
+    }
+
+    // The facts of the current answer nothing could say (for the report).
+    private readonly List<Link> unsayable = new();
+
+    private string UnsayableReport() => unsayable.Count == 0 ? "" : "\n\nNo template says\n" + string.Join("\n", unsayable);
 
     private string Conditions(RuleEvidence rule) => Joined("andState", rule.Conditions.Select(condition => Clause(Asserted(condition))));
 
@@ -90,7 +108,9 @@ public sealed partial class ModuleInterpret
     private string Answered(Link result, Thought question)
     {
         if (SaidReport(result) is string report) return report;
-        string answer = GenerateSentence(result, question) ?? result.ToString();
+        if (result.LinkType?.Label == "namedAs" && result.From is not null && !CanBeReferredTo(result.From) && result.To is Thought ownName)
+            return Reply(ReferenceEquals(result.From, theUKS.Labeled("speaker")) ? "yourNameState" : "myNameState", ("namePart", Capitalized(Spelling(ownName))));
+        if (GenerateSentence(result, question) is not string answer) return Unsayable(result);
         return assumption is not null && Asserted(assumption) is Link assumed
             ? Reply("ruleState", ("resultPart", answer.TrimEnd('.')), ("conditionPart", Clause(assumed))) + "."
             : WithReason(answer, result);
@@ -113,10 +133,32 @@ public sealed partial class ModuleInterpret
         Thought? said = isDenied || isPast
             ? theUKS.Labeled(isDenied ? "plural" : "pastTense") is Thought form ? FormsOf(verb, form).FirstOrDefault() : null : verb;
         if (said is null) return null;
-        string reporter = NameWordOf(result.From) is Thought name ? Spelling(name) : result.From.Label;
-        if (reporter.Length > 0) reporter = char.ToUpperInvariant(reporter[0]) + reporter[1..];
+        if (ReporterWords(SaidBack(result.From)) is not List<Thought> reporterWords) return null;
+        // "You think", "I think": the plain form.
+        if (!isDenied && !isPast && reporterWords[0] is Thought first && (first.HasProperty("agreesAsPlural") || first.HasProperty("takesPlainForm")))
+            said = FormsOf(verb, plural).FirstOrDefault() ?? said;
+        formatAsClause = true;
+        string reporter = Capitalized(Format(reporterWords));
+        formatAsClause = false;
         string state = !isDenied ? "reportState" : isPast ? "deniedPastReportState" : "deniedReportState";
         return Reply(state, ("reporterPart", reporter), ("verbPart", Spelling(said)), ("clausePart", Clause(Asserted(reported) ?? reported)));
+    }
+
+    // Who said or thinks something, as a noun phrase ("Rover", "the cat", "you"); null if nothing says it.
+    private List<Thought>? ReporterWords(Thought reporter)
+    {
+        if (theUKS.Labeled("nounPhrase") is not Thought nounPhrase || theUKS.Labeled("clauseTemplate")?.GetTargetOfFirstLinkOfType(hasWords!) is not SeqElement pattern)
+            return null;
+        foreach (SeqElement element in theUKS.EnumerateSequenceElements(pattern))
+            if (element.VLU.HasAncestor(nounPhrase))
+                foreach (List<Thought> words in Express(element.VLU, reporter))
+                {
+                    bool fits = true;
+                    for (int index = 0; index + 1 < words.Count; index++)
+                        if (!MayPrecede(words[index], words[index + 1], Heads(words, index + 1))) fits = false;
+                    if (fits) return words;
+                }
+        return null;
     }
 
     /// <summary>
@@ -133,7 +175,7 @@ public sealed partial class ModuleInterpret
     private string ReasonFor(Link result, Thought question) =>
         HeldRule(result) is RuleEvidence rule ? Reply("reasonState", ("conditionPart", Conditions(rule))) :
         ToldReason(result) is Link reason ? Reply("reasonState", ("conditionPart", Clause(reason))) :
-            Reply("noReasonState", ("resultPart", (GenerateSentence(result, question) ?? result.ToString()).TrimEnd('.')));
+            Reply("noReasonState", ("resultPart", (GenerateSentence(result, question) ?? Unsayable(result)).TrimEnd('.')));
 
     /// <summary>
     /// A reason told for the stored fact an answer is ("Fido is green because Fido is outside": the core's BECAUSE link

@@ -1,0 +1,75 @@
+# "the dog", "my dog", "the black dog" are one dog; "a dog" is a new one where something particular is told; "dogs" are all dogs.
+The dog is hungry.  =>  [dog0->is->hungry] not [dog->is->hungry]
+Is the dog hungry?  =>  The dog is hungry.
+Are dogs hungry?  =>  I don't know.
+The dog is named Rex.
+Is Rex hungry?  =>  Rex is hungry.
+
+I have a dog.  =>  [speaker->has->dog0]
+My dog is black.  =>  [dog0->is->black]
+Are dogs black?  =>  I don't know.
+What color is my dog?  =>  Your dog is black.
+My dog is named Rex.
+Is Rex black?  =>  Rex is black.
+Do I have a dog?  =>  You have Rex.
+
+I have a cat. It is hungry.  =>  OK. OK.
+Is my cat hungry?  =>  Your cat is hungry.
+
+Suzie has a cat. It is black.  =>  OK. OK.
+What color is Suzie's cat?  =>  Suzie's cat is black.
+Is Suzie black?  =>  I don't know.
+
+Fido chased a cat.  =>  [fido->was.chases->cat0]
+The cat is black.  =>  [cat0->is->black]
+Are cats black?  =>  I don't know.
+What did Fido chase?  =>  Fido chased the black cat.
+
+A dog chased the cat.  =>  [dog0->was.chases->cat0]
+Who chased the cat?  =>  The dog chased the cat.
+Do dogs chase cats?  =>  I don't know.
+
+A dog has a tail.  =>  [dog->has->tail]
+Fido has a tail.  =>  not [fido->has->tail0]
+
+I do not have a ball.  =>  [speaker->has.NOT->ball]
+Do I have a ball?  =>  No, you do not have a ball.
+
+Fido is wet if Fido has a ball.  =>  not [fido->has->ball0]
+Does Fido have a ball?  =>  I don't know.
+
+My cat has a ball.
+Which cat has a ball?  =>  Your cat has a ball.
+Who has a ball?  =>  Your cat has a ball.
+
+# "my dogs", "the dogs": each one known; no class is made.
+I have a dog named Spot.
+I have a dog named Rover.
+My dogs are happy.  =>  [spot->is->happy] [rover->is->happy] not [dog->is->happy]
+Is Spot happy?  =>  Spot is happy.
+Are my dogs happy?  =>  Spot is happy. / Rover is happy.
+Are dogs happy?  =>  I don't know.
+Rover is not happy.
+Are my dogs happy?  =>  No, Rover is not happy.
+How many dogs do I have?  =>  You have 2 dogs.
+I have a dog named Max.
+Is Max happy?  =>  I don't know.
+Is my dog happy?  =>  I can't tell which dog you mean: spot or rover or max.
+
+I have a dog named Spot.
+I have a dog named Rover.
+Spot is black. Rover is brown.  =>  OK. OK.
+What color are my dogs?  =>  Spot is black. / Rover is brown.
+My dogs chased the cat.
+Who chased the cat?  =>  Spot chased the cat. / Rover chased the cat.
+My dogs are in the yard.
+Where is Spot?  =>  Spot is in a yard.
+
+I have 2 dogs.
+My dogs are happy.  =>  not [dog->is->happy]
+Are my dogs happy?  =>  Your dogs are happy.
+How many dogs do I have?  =>  You have 2 dogs.
+
+The dogs are happy.
+Are the dogs happy?  =>  The dogs are happy.
+Are dogs happy?  =>  I don't know.

@@ -29,6 +29,85 @@ public sealed partial class ModuleInterpret
     // A question with no target ("Can Fido read?") has To null.
     private (string Text, string From, string Type, string? To)? pendingQuestion;
 
+    // The last question answered, whatever the answer: a statement in the Added box corrects it ("What color is Fido?" "I
+    // don't know." "Fido is brown."; "Fido is black." "No, Fido is brown."). It isn't waited for.
+    private string? answeredQuestion;
+    private readonly List<Link> answeredWith = new();
+    private (string Text, string From, string Type, string? To)? answeredYesNo;
+
+    /// <summary>The last question was answered "I don't know" and can be answered in the Added box.</summary>
+    public bool TakesAnAnswer => answeredQuestion is not null && answeredWith.Count == 0;
+
+    private void KeepCorrectable(string sentence, List<Thought> asked, List<Link> found)
+    {
+        if (request is not null) return;
+        answeredQuestion = sentence;
+        answeredWith.Clear();
+        answeredWith.AddRange(found);
+        var waiting = pendingQuestion;
+        pendingQuestion = null;
+        KeepOpen(sentence, asked.Where(IsQuery));
+        answeredYesNo = pendingQuestion;
+        pendingQuestion = waiting;
+    }
+
+    // "No" to an answer: what it said is not so. What was told goes; what still follows from what is known is denied.
+    private void TakeBack(List<Link> answered)
+    {
+        theUKS.ChangeUndoably("No: " + answeredQuestion, () =>
+        {
+            foreach (Link fact in answered)
+            {
+                if (fact.From is not Thought from || fact.LinkType is not Thought type || from is Link) continue;
+                if (theUKS.GetLink(from, type, fact.To) is Link told) from.RemoveLink(told);
+                if (Derives(new Fact(from, type, fact.To)))
+                    Execute([new Link(from, theUKS.GetOrAddThought(type.Label + ".NOT.!"), fact.To)]);
+            }
+        });
+    }
+
+    // A correction: "No, " (or "Yes, ") may come first; what follows is read as a statement of its own.
+    private string Disagree(string text, bool rememberUnknownWords)
+    {
+        string question = answeredQuestion!;
+        string statement = WithoutReplyWord(text, out bool denied);
+        List<Link> answered = denied ? answeredWith.ToList() : [];
+        // "Is Fido brown?" "Fido is brown." "No."
+        if (denied && statement.Length == 0 && answered.Count > 0 && answeredYesNo is not null)
+        {
+            TakeBack(answered);
+            pendingQuestion = answeredYesNo;
+            return AnswerQuestion(text, rememberUnknownWords);
+        }
+        if (statement.Length == 0 || statement.EndsWith('?'))
+        {
+            Answer = Reply("sayWhatIsTrueState", ("sentencePart", question));
+            return "";
+        }
+        string report = ReadInput(statement, rememberUnknownWords);
+        if (lastWasQuery || lastOutcome != ReadOutcome.Understood)
+        {
+            answeredQuestion = question;
+            return $"Not a correction of the answer to \"{question}\"\n\n" + report;
+        }
+        // "What color is Fido?" "Fido is brown." "No, Fido is black.": unless it says the same again.
+        TakeBack(answered.Where(fact => !lastThings.Contains(fact.To!)).ToList());
+        if (Answer == Reply("understoodState")) Answer = Reply("rememberState");
+        return $"Correcting the answer to \"{question}\"\n\n" + report;
+    }
+
+    // What follows a reply word ("No, Fido is brown."), else all of it.
+    private string WithoutReplyWord(string text, out bool denied)
+    {
+        string trimmed = text.Trim();
+        int end = trimmed.IndexOfAny([' ', ',', '.', '!']);
+        string first = end < 0 ? trimmed : trimmed[..end];
+        string? reply = ModuleWord.FindWordsBySpelling(theUKS, first.ToLowerInvariant()).FirstOrDefault()?
+            .GetTargetOfFirstLinkOfType(means!)?.Label.ToLowerInvariant();
+        denied = reply == "negative";
+        return reply is "affirmative" or "negative" ? end < 0 ? "" : trimmed[end..].TrimStart(' ', ',', '.', '!') : trimmed;
+    }
+
     // Keeps a yes/no question open for its answer or a correction (Interpret, after "I don't know" or "No").
     private void KeepOpen(string sentence, IEnumerable<Thought> asked)
     {
@@ -36,9 +115,11 @@ public sealed partial class ModuleInterpret
         List<Link> queries = asked.OfType<Link>().ToList();
         Link? attribute = queries.FirstOrDefault(query => query.LinkType is Thought type && Unmooded(type) != isA);
         if ((attribute ?? queries.FirstOrDefault()) is not Link query || query.From is not Thought from ||
-            query.LinkType is not Thought type || from is Link || query.To is Link ||
-            from.HasProperty("isWildcard") || query.To?.HasProperty("isWildcard") == true) return;
-        pendingQuestion = (sentence, from.Label, (theUKS.GetPlainLinkType(type) ?? type).Label, query.To?.Label);
+            query.LinkType is not Thought type) return;
+        // "Does Lucy have a ball?" is answered about the class ("a red ball" is not kept).
+        Thought? to = IsSought(query.To) && ((Link)query.To).To is null ? ((Link)query.To).From : query.To;
+        if (from is Link || to is Link || from.HasProperty("isWildcard") || to?.HasProperty("isWildcard") == true) return;
+        pendingQuestion = (sentence, from.Label, (theUKS.GetPlainLinkType(type) ?? type).Label, to?.Label);
     }
 
     /// <summary>
@@ -67,6 +148,13 @@ public sealed partial class ModuleInterpret
             string marker = reasonEnd < 0 ? rest : rest[..reasonEnd];
             reason = reasonEnd > 0 && ModuleWord.FindWordsBySpelling(theUKS, marker.ToLowerInvariant()).Any(word => word.HasAncestor("reasonWord"))
                 ? rest[(reasonEnd + 1)..].Trim() : rest.Trim();
+        }
+        // "Fido is brown.": what is so, said without yes or no.
+        if (reply != "affirmative" && reply != "negative" && answeredQuestion is not null)
+        {
+            string corrected = Disagree(text, rememberUnknownWords);
+            if (!lastWasQuery && lastOutcome == ReadOutcome.Understood) return corrected;
+            pendingQuestion = open;
         }
         if (reply != "affirmative" && reply != "negative")
         {

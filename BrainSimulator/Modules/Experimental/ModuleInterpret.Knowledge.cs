@@ -39,11 +39,11 @@ public sealed partial class ModuleInterpret
     /// English (BasicWords.txt, Inflections.txt, Templates.txt, Replies.txt), "FR" for French (BasicWordsFR.txt,
     /// ...). Everything language-specific is in those files; the code knows no language. All are loaded into
     /// one store, and what each language's files add (words, rules, templates, replies) is marked with it
-    /// (inLanguage): every language's templates read a sentence in parallel, a template taking only words of
-    /// its own language or shared ones (names, digits), so normally one language's reading survives, and the
-    /// answer is said in it. Read when the knowledge is loaded (Initialize).
+    /// (inLanguage): a template takes only words of its own language or shared ones (names, digits), so the
+    /// words settle the sentence's language first (OnlyLanguageOf) and only its templates are tried; where they
+    /// don't, every language's are. The answer is said in the language of the reading that won. Read when the knowledge is loaded (Initialize).
     /// </summary>
-    public static IReadOnlyList<string> Languages { get; set; } = ["", "FR"];
+    public static IReadOnlyList<string> Languages { get; set; } = ["", "FR", "ES"];
 
     // A content file of a language: UKSContent/{name}{suffix}.txt.
     private static string ContentFile(string name, string suffix) => Path.Combine(AppContext.BaseDirectory, "UKSContent", name + suffix + ".txt");
@@ -55,6 +55,14 @@ public sealed partial class ModuleInterpret
 
     // The language of the sentence being answered: the winning reading's, else the one its words are most in.
     private Thought? currentLanguage;
+
+    /// <summary>
+    /// The language answers are said in, as its suffix in Languages ("", "FR", "ES"); null: the input's own.
+    /// </summary>
+    public string? OutputLanguage { get; set; }
+
+    // The language being said.
+    private Thought? AnswerLanguage => OutputLanguage is null ? currentLanguage : LanguageThought(OutputLanguage);
 
     // What a language's files add, by kind: words (spelled), inflection rules (formEnding), templates (hasWords),
     // replies (writtenAs). Shared words (a class that isSharedAcrossLanguages: names, digits, punctuation) belong to none.
@@ -192,10 +200,11 @@ public sealed partial class ModuleInterpret
         theUKS.Labeled("reportLink")?.Delete();
     }
 
-    // Whether a template, word or reply may be used in the current language: it belongs to none, or to it.
-    private bool InLanguage(Thought thing) =>
-        inLanguage is null || currentLanguage is null || thing.GetTargetOfFirstLinkOfType(inLanguage) is not Thought language ||
-        ReferenceEquals(language, currentLanguage);
+    // Whether a template, word or reply may be said in the answer's language: it belongs to none, or to it.
+    private bool InLanguage(Thought thing) => MayBeIn(thing, AnswerLanguage);
+
+    private bool MayBeIn(Thought thing, Thought? wanted) =>
+        wanted is null || LanguageOf(thing) is not Thought language || ReferenceEquals(language, wanted);
 
     // The language a thing belongs to, if any.
     private Thought? LanguageOf(Thought thing) => inLanguage is null ? null : thing.GetTargetOfFirstLinkOfType(inLanguage);
@@ -346,11 +355,16 @@ public sealed partial class ModuleInterpret
         // "Once upon a time" and "One day" were times (atTime longAgo) before they were discourse markers.
         foreach (string name in new[] { "p:once_upon_a_time", "p:one_day" })
             if (theUKS.Labeled(name) is Thought marker && marker.Parents.Count > 1) marker.RemoveParent("timePhrase");
+        // "my" names an owner; it was once only an article, as "the" is.
+        if (theUKS.Labeled("possessiveDeterminer") is Thought owning && owning.Parents.Count > 1) owning.RemoveParent("article");
         if (theUKS.Labeled("w:once") is Thought once && once.Parents.Count > 1) once.RemoveParent("phraseWord");
 
         // "Rover is a small dog" had templates of its own; the complement is now a described kind,
         // which an is-a statement reads as the class plus the description (Execute).
         foreach (string name in new[] { "classificationAttributeTemplate", "copulaClassificationAttributeTemplate" })
+            theUKS.Labeled(name)?.Delete();
+        // "My name" and "What is your name?" were phrases of their own until a possessive determiner meant whose it is.
+        foreach (string name in new[] { "p:my_name", "p:what_is_my_name", "p:what_is_your_name" })
             theUKS.Labeled(name)?.Delete();
         // Three clauses had a template of their own until a compound could contain a compound.
         theUKS.Labeled("compound3Template")?.Delete();
@@ -473,6 +487,12 @@ public sealed partial class ModuleInterpret
             "[wordFormAction->is-a->meaningAction]", "[wordFormAction->actsOn->[??->hasInflection.!->??]]",
             // "Pursue means chase": a word takes another's meaning (Synonyms.cs).
             "[synonymAction->is-a->meaningAction]", "[synonymAction->actsOn->[??->sameMeaningAs.!->??]]",
+            // "Hello", "Tell me about Fido", "Name some dogs" (Requests.cs).
+            "[respondingAction->is-a->meaningAction]", "[respondingAction->actsOn->[??->respondsTo.?->??]]",
+            "[describingAction->is-a->meaningAction]", "[describingAction->actsOn->[??->describedBy.?->??]]",
+            "[listingAction->is-a->meaningAction]", "[listingAction->actsOn->[??->listedBy.?->??]]",
+            // "How many legs does a dog have?" (Requests.cs).
+            "[countingAction->is-a->meaningAction]", "[countingAction->actsOn->[??->has.number.?->??]]",
             // Anything else is written (.!) or asked (.?).
             "[applyAction->is-a->meaningAction]",
         })

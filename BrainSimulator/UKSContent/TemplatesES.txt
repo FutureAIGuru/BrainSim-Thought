@@ -1,0 +1,131 @@
+# Spanish sentence templates and phrases for ModuleInterpret (Language = "ES"), in the form of Templates.txt, which is
+# loaded first and defines the classes, roles and properties used here. They mean the same relationships the English
+# ones do; only the words and their order differ.
+
+# Noun phrases. "el perro", "un gato".
+[sintagmaArticulo->is-a->nounPhrase]
+[sintagmaArticulo->hasWords->^??.article ??.noun]
+[sintagmaArticulo->means->??.noun]
+# "Fido": a name stands bare (a singular common noun never does: lacksDeterminer).
+[sintagmaDesnudo->is-a->nounPhrase]
+[sintagmaDesnudo->hasWords->^??.noun]
+[sintagmaDesnudo->means->??.noun]
+[sintagmaDesnudo->hasProperty->lacksDeterminer]
+# "el perro negro": the adjective follows the noun. The phrase means the thing the description picks out.
+[sintagmaDescrito->is-a->nounPhrase]
+[sintagmaDescrito->hasWords->^??.article ??.noun ??.adjective]
+[sintagmaDescrito->means->??.noun]
+[sintagmaDescrito->means->[??.noun->is.!->??.adjective]]
+[sintagmaDescrito->hasProperty->describesReferent]
+
+# A kind in the plural. Unlike English, the article of "los perros" doesn't pick out particular dogs: it is how the kind is
+# spoken of. As a phrase of its own ("los perros" as what the sentence is about, "animales" as what they are), it is read as the
+# kind and the kind is said so, whatever the question's language.
+[genericSubject->is-a->template]
+[pluralComplement->is-a->template]
+[losPlural->is-a->genericSubject]
+[losPlural->hasWords->^ws:los ??.noun.plural]
+[losPlural->means->??.noun.plural]
+[lasPlural->is-a->genericSubject]
+[lasPlural->hasWords->^ws:las ??.noun.plural]
+[lasPlural->means->??.noun.plural]
+[complementoPlural->is-a->pluralComplement]
+[complementoPlural->hasWords->^??.noun.plural]
+[complementoPlural->means->??.noun.plural]
+
+# Statements.
+# "Los perros son animales." (before the singular one: tried first when saying)
+[frasePlural->is-a->template]
+[frasePlural->hasWords->^??.genericSubject.subjectRole ??.traitCopula ??.pluralComplement.complementRole]
+[frasePlural->means->[??.genericSubject.subjectRole->is-a.!->??.pluralComplement.complementRole]]
+# "Fido es un perro."
+[fraseClase->is-a->template]
+[fraseClase->hasWords->^??.nounPhrase.subjectRole ??.traitCopula ??.nounPhrase.complementRole]
+[fraseClase->means->[??.nounPhrase.subjectRole->is-a.!->??.nounPhrase.complementRole]]
+# "Fido es negro." / "Fido está mojado."
+[fraseRasgo->is-a->template]
+[fraseRasgo->hasWords->^??.nounPhrase ??.traitCopula ??.traitAdjective]
+[fraseRasgo->means->[??.nounPhrase->??.traitCopula->??.traitAdjective]]
+[fraseEstado->is-a->template]
+[fraseEstado->hasWords->^??.nounPhrase ??.conditionCopula ??.conditionAdjective]
+[fraseEstado->means->[??.nounPhrase->??.conditionCopula->??.conditionAdjective]]
+# "Fido está en el jardín." The preposition supplies the relationship (ws:en means located.!).
+[fraseLugar->is-a->template]
+[fraseLugar->hasWords->^??.nounPhrase.subjectRole ??.conditionCopula ??.preposition ??.nounPhrase.complementRole]
+[fraseLugar->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.complementRole]]
+# "Fido está fuera."
+[fraseLugarAdverbio->is-a->template]
+[fraseLugarAdverbio->hasWords->^??.nounPhrase ??.conditionCopula ??.locativeAdverb]
+[fraseLugarAdverbio->means->[??.nounPhrase->located.!->??.locativeAdverb]]
+# "El perro tiene una cola." / "El perro tiene 4 patas."
+[frasePosesion->is-a->template]
+[frasePosesion->hasWords->^??.nounPhrase.subjectRole ??.possessionVerb ??.nounPhrase.complementRole]
+[frasePosesion->means->[??.nounPhrase.subjectRole->??.possessionVerb->??.nounPhrase.complementRole]]
+[fraseCantidad->is-a->template]
+[fraseCantidad->hasWords->^??.nounPhrase.subjectRole ??.possessionVerb ??.numberWord ??.noun.complementRole]
+[fraseCantidad->means->[??.nounPhrase.subjectRole->??.possessionVerb->??.noun.complementRole]]
+
+# Questions. "¿Dónde está Fido?"
+[preguntaDonde->is-a->template]
+[preguntaDonde->hasWords->^ws:dónde ??.conditionCopula ??.nounPhrase]
+[preguntaDonde->means->[??.nounPhrase->located.?->??]]
+# "¿Qué es Fido?" / "¿Qué son los perros?"
+[preguntaQue->is-a->template]
+[preguntaQue->hasWords->^ws:qué ??.traitCopula ??.nounPhrase]
+[preguntaQue->means->[??.nounPhrase->is-a.?->??]]
+[preguntaQuePlural->is-a->template]
+[preguntaQuePlural->hasWords->^ws:qué ??.traitCopula ??.genericSubject]
+[preguntaQuePlural->means->[??.genericSubject->is-a.?->??]]
+# "¿De qué color es Fido?" The noun names the class of the answer (askedRole).
+[preguntaColor->is-a->template]
+[preguntaColor->hasWords->^ws:de ws:qué ??.noun.askedRole ??.traitCopula ??.nounPhrase]
+[preguntaColor->means->[??.nounPhrase->is.?->??.noun.askedRole]]
+# "¿Es Fido negro?" / "¿Está Fido mojado?" / "¿Es Fido un perro?" / "¿Son los perros animales?"
+[preguntaRasgo->is-a->template]
+[preguntaRasgo->hasWords->^??.traitCopula ??.nounPhrase ??.traitAdjective]
+[preguntaRasgo->means->[??.nounPhrase->??.traitCopula->??.traitAdjective]]
+[preguntaRasgo->hasProperty->asksQuestion]
+# "¿Es negro Fido?"
+[preguntaRasgoPrimero->hasWords->^??.traitCopula ??.traitAdjective ??.nounPhrase]
+[preguntaRasgoPrimero->wordOrderOf->preguntaRasgo]
+[preguntaEstado->is-a->template]
+[preguntaEstado->hasWords->^??.conditionCopula ??.nounPhrase ??.conditionAdjective]
+[preguntaEstado->means->[??.nounPhrase->??.conditionCopula->??.conditionAdjective]]
+[preguntaEstado->hasProperty->asksQuestion]
+[preguntaClase->is-a->template]
+[preguntaClase->hasWords->^??.traitCopula ??.nounPhrase.subjectRole ??.nounPhrase.complementRole]
+[preguntaClase->means->[??.nounPhrase.subjectRole->is-a.?->??.nounPhrase.complementRole]]
+[preguntaPlural->is-a->template]
+[preguntaPlural->hasWords->^??.traitCopula ??.genericSubject.subjectRole ??.pluralComplement.complementRole]
+[preguntaPlural->means->[??.genericSubject.subjectRole->is-a.?->??.pluralComplement.complementRole]]
+# "¿Está Fido en el jardín?" / "¿Está Fido fuera?"
+[preguntaLugar->is-a->template]
+[preguntaLugar->hasWords->^??.conditionCopula ??.nounPhrase.subjectRole ??.preposition ??.nounPhrase.complementRole]
+[preguntaLugar->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.complementRole]]
+[preguntaLugar->hasProperty->asksQuestion]
+[preguntaLugarAdverbio->is-a->template]
+[preguntaLugarAdverbio->hasWords->^??.conditionCopula ??.nounPhrase ??.locativeAdverb]
+[preguntaLugarAdverbio->means->[??.nounPhrase->located.?->??.locativeAdverb]]
+
+# Clauses. "Fido es negro y Rover es marrón." / "Fido está mojado si Fido está fuera." (a rule)
+[fraseCompuesta->is-a->template]
+[fraseCompuesta->hasWords->^??.clause.firstClauseRole ws:y ??.clause.secondClauseRole]
+[fraseCompuesta->means->[??.clause.firstClauseRole->conjoinedWith.!->??.clause.secondClauseRole]]
+[fraseCondicion->is-a->template]
+[fraseCondicion->hasWords->^??.clause.resultRole ws:si ??.clause.conditionRole]
+[fraseCondicion->means->[??.clause.resultRole->conditionalOn.!->??.clause.conditionRole]]
+[fraseClase->is-a->clause]
+[frasePlural->is-a->clause]
+[fraseRasgo->is-a->clause]
+[fraseEstado->is-a->clause]
+[fraseLugar->is-a->clause]
+[fraseLugarAdverbio->is-a->clause]
+[frasePosesion->is-a->clause]
+[fraseCantidad->is-a->clause]
+[fraseCompuesta->is-a->clause]
+[preguntaRasgo->is-a->questionClause]
+[preguntaEstado->is-a->questionClause]
+[preguntaClase->is-a->questionClause]
+[preguntaPlural->is-a->questionClause]
+[preguntaLugar->is-a->questionClause]
+[preguntaLugarAdverbio->is-a->questionClause]

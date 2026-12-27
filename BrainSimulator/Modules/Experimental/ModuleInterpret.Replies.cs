@@ -166,7 +166,7 @@ public sealed partial class ModuleInterpret
         Thought? phrase = theUKS.Labeled(state) is Thought meant && means is not null
             ? meant.LinksFrom.Where(link => link.LinkType == means).Select(link => link.From)
                 .Where(thought => thought?.GetTargetOfFirstLinkOfType(writtenAs!) is not null)
-                .OrderBy(thought => ReferenceEquals(LanguageOf(thought!), currentLanguage) ? 0 : 1).FirstOrDefault()
+                .OrderBy(thought => ReferenceEquals(LanguageOf(thought!), AnswerLanguage) ? 0 : 1).FirstOrDefault()
             : null;
         if (phrase?.GetTargetOfFirstLinkOfType(writtenAs!) is not SeqElement written) return state;
         var filled = fills.Where(fill => theUKS.Labeled(fill.Role) is not null)
@@ -195,7 +195,7 @@ public sealed partial class ModuleInterpret
     private string WrittenWord(Thought word, Thought? inflection) =>
         inflection is null ? Spelling(word) :
         StoredFormsOf(word, inflection).FirstOrDefault() is Thought form ? Spelling(form) :
-        Produced(Spelling(word), inflection, LanguageOf(word) ?? currentLanguage)?.Spelling ?? Spelling(word);
+        Produced(Spelling(word), inflection, LanguageOf(word) ?? AnswerLanguage)?.Spelling ?? Spelling(word);
 
     // Several things said as one: "a, b or c" would need a list phrase; for now "a or b or c".
     private string Joined(string state, IEnumerable<string> items)

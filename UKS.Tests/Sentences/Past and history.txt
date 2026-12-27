@@ -1,0 +1,38 @@
+# Where something went can be asked with did or has.
+Fido went outside.  =>  [fido->was.goes->outside]
+Where did Fido go?  =>  Fido went outside.
+Where has Fido gone?  =>  Fido went outside.
+
+# Whether something went somewhere can be asked.
+Fido went outside.
+Did Fido go outside?  =>  Fido went outside.
+Has Fido gone outside?  =>  Fido went outside.
+Did Fido go inside?  =>  I don't know.
+
+# Did asks about the past.
+Fido chased the cat.
+Did Fido chase the cat?  =>  Fido chased the cat.
+Does Fido chase the cat?  =>  I don't know.
+
+# A told place answers only a question about the past.
+Fido is in the kitchen.
+Fido was in the yard.
+Where was Fido?  =>  Fido was in a yard.
+Where is Fido?  =>  Fido is in a kitchen.
+Where was Fido before?  =>  Fido was in a yard.
+
+# A remembered place answers a question about the past.
+Fido is in the yard.
+Fido is in the kitchen.
+Fido is outside.
+Was Fido in the doghouse?  =>  I don't know.
+Where was Fido?  =>  Fido was in a kitchen. / Fido was in a yard.
+Was Fido in the yard?  =>  Fido was in the yard.
+Where was Fido before?  =>  Fido was in a kitchen.
+Where is Fido?  =>  Fido is outside.
+
+# What color asks for an answer of that class.
+Fido is brown.
+Fido is hungry.  =>  [fido->is->hungry]
+What color is Fido?  =>  Fido is brown.
+What color was Fido?  =>  I don't know.
