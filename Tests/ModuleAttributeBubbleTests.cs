@@ -164,4 +164,26 @@ public class ModuleAttributeBubbleTests
         Assert.Null(cat.HasLink(breathes, air));
     }
 
+    [Fact]
+    public void BubbleChildAttributes_GroundingLinkType_DoesNotBubble()
+    {
+        var uks = CreateUKS();
+        var dog = uks.GetOrAddThought("Dog", "Object");
+        var fido = uks.GetOrAddThought("Fido", dog);
+        var rover = uks.GetOrAddThought("Rover", dog);
+        var spot = uks.GetOrAddThought("Spot", dog);
+        var located = uks.GetOrAddThought("located", "LinkType");
+        var isGrounding = uks.GetOrAddThought("isGrounding", "Property");
+        located.AddProperty(isGrounding);
+        var yard = uks.GetOrAddThought("yard", "Object");
+        fido.AddLink(located, yard).Weight = 1.0f;
+        rover.AddLink(located, yard).Weight = 1.0f;
+        spot.AddLink(located, yard).Weight = 1.0f;
+        var changed = uks.BubbleAttributes();
+        Assert.DoesNotContain(dog, changed);
+        Assert.Null(dog.HasLink(located, yard));
+        Assert.NotNull(fido.HasLink(located, yard));
+        Assert.NotNull(rover.HasLink(located, yard));
+        Assert.NotNull(spot.HasLink(located, yard));
+    }
 }
