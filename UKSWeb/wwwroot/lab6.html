@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>How Words Get Their Meaning · BrainSim Thought</title>
+    <title>Language and Meaning · BrainSim Thought</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
@@ -12,7 +12,7 @@
 <body class="guided-demo relationship-demo" data-demo="words">
     <main>
         <aside>
-            <div class="chapter">How Words Get Their Meaning</div>
+            <div class="chapter">Chapter 9: Language and Meaning</div>
             <div class="progress" aria-label="Experiment progress"></div>
             <p id="step-number" class="eyebrow"></p>
             <div class="prompt-content"><h1 id="prompt-title"></h1><div id="prompt-copy"></div></div>
@@ -87,43 +87,40 @@
                     { component: 'learning-trees', images, title: 'Inside the UKS',
                       trees: [
                         { title: 'What it has seen', root: 'Object', expand: 3 },
-                        { title: 'Words it has heard', root: 'word', expand: 2, linkTypes: ['means'], thumbnails: false }
+                        { title: 'Words it has heard', root: 'word', expand: 2,
+                          linkTypes: ['means'], thumbnails: false }
                       ] }
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    A child hears “Good dog” while looking at a dog. Which part of the scene does each word
-                    stand for? Nobody says. Yet after enough phrases, the child knows. And notice
-                    how little data all of this takes: the entire UKS is counted at the lower right.
-                    <p>This UKS has seen three animals. It has no names for them, so it calls them O1, O2, and O3,
-                    and it has never heard a word. The meanings are already there. Language is what gets attached
-                    to them.</p>
-                    <p>Find what the three have in common, then play the lesson and watch the weights.</p>
+                    The UKS has seen three animals, O1, O2, and O3, but has never heard a word.
+                    Its knowledge of the animals already exists, independent of language.
+                    <p>When a child hears “Good dog,” how does the child know what each word means?
+                    Watch possible meanings compete as the UKS learns from repeated examples.
+                    Notice the Thought count at the lower right: language takes remarkably little storage here.</p>
                 `,
                 try: `
                     <ol>
-                        <li>Click <strong>Find what they have in common</strong> to begin. The UKS makes a class, class0, and
-                            moves the shared attributes up to it. It has the idea of a dog, but no word for it. (These
-                            are general-purpose mechanisms of the Atomic Thought architecture.)</li>
-                        <li>Click <strong>Play the lesson</strong>. Each word heard gets a weak <em>means</em> link to
-                            the animal being looked at and to its class. A link grows when word and animal occur
-                            together, and fades when one occurs without the other.</li>
-                        <li>It plays over and over until you click <strong>Stop</strong>. Once is seldom enough, for a
-                            child or for the UKS. Watch the bars: <em>Fido</em> comes to mean O1, while <em>dog</em>,
-                            heard with all three, comes to mean the class.</li>
-                        <li>The first time through, O3 still shows <strong>?</strong> at the end. Since hearing
-                            <em>Spot</em>, the UKS has looked at no other dog, so Spot could mean this dog or any
-                            dog. The second time settles it.</li>
+                        <li>Click <strong>Find what they have in common</strong>. The class-creation agent finds the
+                            shared properties and creates <em>class0</em>. Attribute bubbling moves the common
+                                properties
+                            to that class. The system now has a concept of a dog, but no word for it.</li>
+                        <li>Click <strong>Play the lesson</strong>. Each heard word initially gets weak <em>means</em>
+                            Relationships to the animal being viewed and to its class. Watch the weight bars as
+                                recurring
+                            associations strengthen and competing ones fade.</li>
+                        <li>Let the lesson repeat, then click <strong>Stop</strong>. Notice in the right-hand pane that the word <em>Fido</em> (w:fido)
+                            comes to mean O1, while <em>dog</em>, heard with all three animals, comes to mean their
+                            common class. See how the ambiguity about Spot is resolved.</li>
                         <li>Choose <strong>Spanish</strong> or <strong>French</strong> and play that lesson.
-                            <em>Perro</em> and <em>chien</em> arrive at the same class0 as <em>dog</em>: three words, one
-                            meaning.</li>
-                        <li>Click a picture and type something of your own. Can you teach it a
-                            nickname? (It must also look at another dog without hearing that name.)</li>
-                    </ol>
-                    <p>Some words settle on the wrong thing: <em>good</em> also seems to mean the class. With only dogs to
-                    look at, nothing here could show otherwise. More experience would.</p>
-                    <p>Words, meanings, and the links between them are ordinary Thoughts and Relationships, stored the
-                    same way as fur and legs, and learned from experience in the same way.</p>
+                            <em>Perro</em> and <em>chien</em> become associated with the same class as
+                                <em>dog</em>.</li>
+                 </ol>
+                    <p>Notice that <em>good</em> may initially also become associated with class0. With only dogs to observe,
+                        the UKS lacks the experience to distinguish these meanings. More varied examples would help.</p>
+                    <p><strong>Result:</strong> Class creation, attribute bubbling, and competitive learning are
+                        general-purpose mechanisms, not language-specific rules. The word and the meaning are separate
+                        Thoughts connected by a <em>means</em> Relationship.</p>
                 `
             },
             {
@@ -138,26 +135,30 @@
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    “What are dogs?” and “¿Qué son los perros?” share no words. Yet they ask the same thing.
-                    <p>So the question itself can’t be in English or in Spanish. The UKS uses the words and
-                    templates of a language to get from a sentence to its meaning. There the language is left
-                    behind. The answer is found among meanings, and only then put into the words of the language you
-                    asked in.</p>
-                    <p>This UKS knows a small vocabulary in three languages.</p>
+                    “What are dogs?” and “¿Qué son los perros?” ask the same question using different words and
+                        sequences.
+                    <p>Language templates are sequences that connect words to meaning. An incoming sentence is
+                        interpreted,
+                        the UKS retrieves or modifies the underlying knowledge, and an appropriate template can express
+                        that knowledge in another language. This UKS has a small vocabulary in three languages.</p>
                 `,
                 try: `
                     <ol>
-                        <li>Enter <strong>What are dogs?</strong> and watch it go around. The sentence becomes a
-                            Relationship with a part missing. The UKS finds the missing part.</li>
-                        <li>Choose <strong>Español</strong>, then <strong>Français</strong>, and ask again. The words
-                            change. The meaning at the bottom of the figure doesn’t.</li>
-                        <li>Tell it that Fido is a dog, or where he is, in one language. Then ask in another. What
-                            it learned isn’t in any language.</li>
-                        <li>Type a word of your own in any box: another name, another place.</li>
-                        <li>Tell it a color, and see what the UKS knows of Fido below the figure.</li>
+                        <li>Enter <strong>What are dogs?</strong> and follow the arrows in the figure. The template
+                            turns
+                            the question into a Relationship with a missing element. The UKS finds that element.</li>
+                        <li>Choose <strong>Español</strong>, then <strong>Français</strong>, and ask the same question.
+                            Notice that the words and templates change, but the underlying meaning does not.</li>
+                        <li>Tell the UKS where Fido is in one language. Switch to another language and ask where he is.
+                            Notice that you retrieve the newly entered knowledge.</li>
+                        <li>Change Fido’s location or color in a third language. Ask about it in the original language
+                            and inspect the updated Relationship below the figure.</li>
+                        <li>Try substituting another name or place in an example. Notice how the meaning changes while
+                            the same sentence pattern can still be used.</li>
                     </ol>
-                    <p>The label <em>dog</em> is there for you to read. The UKS would work just as well with
-                    <em>class0</em>, the idea of a dog it had in Experiment 1 before it heard any word.</p>
+                    <p><strong>Result:</strong> A fact added or changed in one language is immediately available to the
+                        other languages. The label <em>dog</em> is for our convenience: the concept could just as well
+                        be called <em>class0</em>, as in Experiment 1.</p>
                 `
             },
             {
@@ -177,34 +178,39 @@
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    You know <em>dogs</em>, <em>chased</em>, and <em>bigger</em>, but you needn’t have stored them. The
-                    UKS stores a word once, in the present singular: <em>dog</em>, <em>chases</em>, <em>big</em>. A
-                    <strong>modifier</strong> such as plural or past tense changes it.
-                    <p>Most modifiers work by <strong>rule</strong>. A rule is two short sequences: the letters a word
-                    ends with, and the letters that take their place. Some elements are letters. Others are wildcards,
-                    such as <em>?? consonant</em>, which stand for any letter of a class.</p>
-                    <p>Where the rules would be wrong, an <strong>exception</strong> is stored with the word, and the
-                    exception wins.</p>
+                    Rather than storing every form of a word, the Inflector uses a basic form and modifiers.
+                    For example, <em>dogs</em> is plural <em>dog</em>, <em>chased</em> is <em>was.chases</em>,
+                    and <em>better</em> is <em>more.good</em>.
+                    <p>Inflection rules are templates: sequences of letters and class-based wildcards. The system
+                        searches
+                        for the best matching rule, but a stored exception takes precedence.</p>
                 `,
                 try: `
                     <ol>
-                        <li>Choose <strong>dogs</strong>. The rule adds a letter, and only <em>dog</em> is stored.</li>
-                        <li>Choose <strong>happier</strong>. The wildcard takes the <em>p</em> and puts it back. This
-                            rule is itself an exception to a more general one, shown with it.</li>
-                        <li>Choose <strong>feet</strong>, then <strong>foots</strong>. The stored exception supplies one
-                            and rules out the other.</li>
-                        <li>Choose <strong>wugs</strong>. Nobody has told it about wugs, yet it knows that one of them
-                            is a wug.</li>
-                        <li>Choose <strong>Dogs chased bigger cats</strong>, and click each word. The sentence is four
-                            stored words and their modifiers.</li>
-                        <li>Try words of your own. Can you fool the rules?</li>
+                        <li>Choose <strong>dogs</strong>. Notice that the plural form can be derived from the singular
+                            <em>dog</em> using the rule that adds <em>s</em>.</li>
+                        <li>Choose <strong>happier</strong>. Look at the rules that match. The more specific rule
+                            replaces
+                            consonant-plus-<em>y</em> with the same consonant followed by <em>ier</em>, preserving the
+                            <em>p</em> by using a wildcard.</li>
+                        <li>Choose <strong>feet</strong>, then <strong>foots</strong>. Notice that the stored exception
+                            supplies the correct plural and prevents the general rule from producing the wrong one.</li>
+                        <li>Choose <strong>wugs</strong>. Even though the system has never heard the word, it can infer
+                            that its likely singular form is <em>wug</em>. It does not yet know what a wug is.</li>
+                        <li>Choose <strong>Dogs chased bigger cats</strong> and click each word. Notice how the
+                            Inflector
+                            represents the words in their basic forms, with modifiers for plural, past tense, and
+                            comparison. Try <strong>better</strong> to see another exception.</li>
+                        <li>Try your own words. Compare regular forms, irregular forms, and invented words. Which rule
+                            or exception does the system select?</li>
                     </ol>
-                    <p>Children say <em>goed</em> and <em>foots</em> once they have the rule but not yet the
-                    exception.</p>
+                    <p><strong>Result:</strong> Thoughts use present-tense, singular forms where applicable; modifiers
+                        express differences such as tense, number, and comparison. Rules and exceptions are stored
+                        as knowledge rather than requiring a separate Thought for every word form.</p>
                 `
             },
             {
-                title: 'How Templates Build a Meaning',
+                title: 'How Templates Build Meaning',
                 inheritChoices: false,
                 freshUKS: { root: 'Object', facts: [], demo: '' },
                 prepare: '/api/language/words?language=EN',
@@ -224,33 +230,42 @@
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    A template is a sequence, like a tune or the spelling of a word. Some of its elements are
-                    <strong>wildcards</strong>: <em>?? article</em>, <em>?? adjective</em>, <em>?? noun</em> matches
-                    “the black dog”, “a small cat”, and countless others.
-                    <p>What one template reads can fill a wildcard in another. So a few dozen short sequences can read
-                    a great many sentences, and each adds its piece of the meaning.</p>
-                    <p>A meaning can have a gap, such as <em>‹subject›</em>. A template higher up fills it.</p>
+                    A language template is a sequence, like a tune or a spelling, but some elements are wildcards.
+                    For example, article–adjective–noun can match both “the black dog” and “a small cat.”
+                    <p>The result of one template can fill a wildcard in another. These cascading templates build up
+                        the meaning of a sentence. The same templates can also be used in reverse to express
+                            meaning.</p>
                 `,
                 try: `
                     <ol>
-                        <li>Choose <strong>The black dog is in the yard.</strong> The words are at the bottom. Each box is
-                            a template, with its sequence along its lower edge, and each wildcard sits over whatever
-                            filled it.</li>
-                        <li>Use <strong>Down</strong> and <strong>Up</strong> to go a level at a time. Find where
-                            <em>‹subject›</em> is filled.</li>
-                        <li>Click any box to see its sequence, what the template means, and what it means here.</li>
-                        <li>Ask <strong>Is the black dog in the yard?</strong> Most of the same templates are used
-                            again under a different one at the top.</li>
-                        <li>Choose <strong>The dog glorps the zorp.</strong> It has never heard two of the words. The
-                            wildcards they fill tell it what kind of words they are.</li>
-                        <li>Type sentences of your own, with any words you like.</li>
+                        <li>Choose <strong>The black dog is in the yard.</strong> The words are at the bottom of the
+                            tree.
+                            Each box is a matching template, with its sequence along its lower edge. Follow a wildcard
+                            to see what fills it.</li>
+                        <li>Use <strong>Down</strong> and <strong>Up</strong> to explore one level at a time. Find where
+                            the meaning of the subject is built and where it fills the <em>‹subject›</em> gap in a
+                            higher-level template.</li>
+                        <li>Click a template box. Compare its stored sequence and meaning with the specific meaning
+                            produced by this sentence.</li>
+                        <li>Choose <strong>Is the black dog in the yard?</strong> Notice how many of the same templates
+                            are reused. The top-level template now creates a question rather than an assertion.</li>
+                        <li>Choose <strong>Fido chased the small brown cat in the kitchen.</strong> or
+                            <strong>The dog that chased the cat is brown.</strong> Follow the tree to see how templates
+                            combine to interpret more complex sentences.</li>
+                        <li>Choose <strong>The dog glorps the zorp.</strong> The wildcard positions provide clues about
+                            the kinds of words <em>glorps</em> and <em>zorp</em> might be, even though their meanings
+                            are not known.</li>
+                        <li>Try changing one of the example sentences. Compare the resulting template trees.</li>
                     </ol>
-                    <p>Some sentences won’t be read. Then no set of templates fits together over all the words, and you
-                    can see how near it came.</p>
+                    <p>If a sentence cannot be interpreted, the tree can still show partial matches and where the
+                        available templates fail to cover the sentence.</p>
+                    <p><strong>Result:</strong> A compact collection of reusable templates can interpret many different
+                        sentence structures. The same mapping between language and meaning can also be used to
+                        construct a reply, as illustrated in Experiment 2.</p>
                 `
             },
             {
-                title: 'Type Anything, Teach Anything',
+                title: 'Learning from Examples and Corrections',
                 inheritChoices: false,
                 freshUKS: { root: 'Object', facts: [], demo: '' },
                 prepare: '/api/language/words?language=EN',
@@ -260,28 +275,34 @@
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    Now it’s your turn. Tell it things, ask it things, and correct it.
-                    <p>When it can’t read a sentence, type the same thing in words it knows. It lines the two up, turns
-                    the parts they share into wildcards, and has a new <strong>template</strong>. One example is
-                    enough.</p>
-                    <p>Give a reason with an answer, and it can learn a <strong>rule</strong>.</p>
-                    <p>Templates, rules, and facts are all Thoughts in the same UKS, and you can look at any of
-                    them.</p>
+                    What happens when the system misunderstands a sentence or says “I don’t know”?
+                    Teach it by giving a correction, an example, or a reason for the answer.
+                    <p>This is supervised learning: you supply guidance, and the system incorporates new
+                        knowledge. It can learn new language templates, facts, and rules without changing its
+                            software.</p>
                 `,
                 try: `
                     <ol>
-                        <li>Play <strong>Teach a new wording</strong>. The template it makes appears under
-                            <em>What it has learned</em>. It reads the next sentence at once.</li>
-                        <li>Play <strong>Make “bigger” transitive</strong>. At first it doesn’t know whether Spot
-                            is bigger than Fido. The reason you give makes <em>big.more</em> transitive.</li>
-                        <li>Play <strong>Teach that “smaller” is the opposite</strong>. One sentence gives it a second
-                            word for everything it knows about sizes, and a reason to say no.</li>
-                        <li>Play <strong>Make “more” transitive</strong>. Two cases are enough to conclude that
-                            <em>more</em> itself is transitive, so <em>happier</em> works at once.</li>
-                        <li>Click something it has learned to see it in the UKS below. Type any label in
-                            <strong>Root</strong> to look around.</li>
-                        <li>Type something of your own. If it gets it wrong, correct it.</li>
+                        <li>Play <strong>Teach a new wording</strong>. When the original wording is not understood,
+                            an equivalent sentence explains its meaning. Look under <em>What it has learned</em>
+                            for the new template. In this example, one explanation is enough to interpret the next
+                                sentence.</li>
+                        <li>Play <strong>Make “bigger” transitive</strong>. At first, the UKS cannot answer whether Spot
+                            is bigger than Fido. See how providing the answer with a reason establishes transitivity
+                            for <em>big.more</em>, allowing it to infer further size Relationships.</li>
+                        <li>Play <strong>Teach that “smaller” is the opposite</strong>. Notice how the new opposite
+                            Relationship allows the system to use its existing size knowledge to interpret and
+                            answer questions about smaller things.</li>
+                        <li>Play <strong>Make “more” transitive</strong>. Watch how two specific examples lead to a
+                            more general rule for <em>more</em>. The new rule also applies to <em>happier</em>.</li>
+                        <li>Click a learned template, fact, or rule to inspect it in the UKS. You can also enter a
+                            Thought label in <strong>Root</strong> to explore the graph.</li>
+                        <li>Try modifying one of the sample sentences. If the system does not understand or answers
+                            incorrectly, supply a correction, an example, or a reason and try again.</li>
                     </ol>
+                    <p><strong>Result:</strong> Learning from correction and examples adds ordinary Thoughts and
+                        Relationships to the same knowledge store. Notice how much language knowledge and functionality
+                        can be represented with so few Thoughts.</p>
                 `
             }
         ];
