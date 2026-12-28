@@ -1,14 +1,14 @@
 using System.IO;
 using System.Runtime.CompilerServices;
-using BrainSimulator.Modules;
+using UKS.Agents;
 
 namespace UKS.Tests;
 
 /// <summary>
 /// Experiment A (ambiguity): with the environment variable INTERPRET_AMBIGUITY=1, every
-/// ModuleInterpret in the test run also loads the classes WordNet gives BasicWords' own words
+/// LanguageAgent in the test run also loads the classes WordNet gives BasicWords' own words
 /// (w:dog is also a verb, w:black a noun, w:in an adverb), taken from their section of
-/// WordNetWords.txt. Run the ModuleInterpret tests with and without it and compare.
+/// WordNetWords.txt. Run the LanguageAgent tests with and without it and compare.
 /// </summary>
 internal static class InterpretAmbiguityExperiment
 {
@@ -24,6 +24,6 @@ internal static class InterpretAmbiguityExperiment
         int start = System.Array.IndexOf(lines, Start), end = System.Array.IndexOf(lines, End);
         string section = Path.Combine(System.AppContext.BaseDirectory, "UKSContent", "WordNetAmbiguity.generated.txt");
         File.WriteAllLines(section, lines[(start + 1)..end]);
-        ModuleInterpret.ExtraVocabularyFiles.Add(section);
+        LanguageAgent.ExtraVocabularyFiles.Add(section);
     }
 }

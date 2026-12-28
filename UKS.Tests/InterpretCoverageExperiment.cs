@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using BrainSimulator.Modules;
+using UKS.Agents;
 using UKS.Helpers;
 using Xunit;
 using Xunit.Abstractions;
@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 namespace UKS.Tests;
 
 /// <summary>
-/// Experiment C: how much simple English ModuleInterpret reads, graded so the levels tell grammar
+/// Experiment C: how much simple English LanguageAgent reads, graded so the levels tell grammar
 /// from vocabulary. An experiment, not a test: it runs only with INTERPRET_COVERAGE=1 and prints a
 /// table (dotnet test --filter InterpretCoverageExperiment --logger "console;verbosity=detailed").
 /// Each sentence is read by a fresh interpreter (BasicWords' demo facts only). An expectation is
@@ -97,13 +97,13 @@ public class InterpretCoverageExperiment
                 string sentence = parts[0];
                 var store = new UKS();
                 store.CreateInitialStructure();
-                var module = new ModuleInterpret { theUKS = store };
+                var module = new LanguageAgent(store);
                 module.Initialize();
                 string report = module.Input(sentence, rememberUnknownWords: true);
                 templates = store.Labeled("languagePattern")!.Descendants.Count(pattern => pattern.GetTargetOfFirstLinkOfType("hasWords") is not null);
                 string answer = module.Answer.Replace('\n', ' ');
                 string outcome =
-                    answer.StartsWith("I don't understand. Can you say") ? "not read" :
+                    answer.StartsWith("I don't understand. Can you put") ? "not read" :
                     answer.StartsWith("I don't understand.") ? "read, stated nothing" :
                     answer.StartsWith("OK") ? "stated" :
                     answer.StartsWith("I don't know") ? "asked, no answer" :

@@ -1,4 +1,4 @@
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 
 namespace UKS.Tests;
@@ -12,11 +12,11 @@ namespace UKS.Tests;
 /// </summary>
 public class ModuleInterpretHistoryTests
 {
-    private static (UKS store, ModuleInterpret module) FreshInterpreter()
+    private static (UKS store, LanguageAgent module) FreshInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }
@@ -39,7 +39,7 @@ public class ModuleInterpretHistoryTests
         store.CreateInitialStructure();
         store.AddStatement("pastTense", "addsMeaning", "past");
         store.AddStatement("fido", "chases.past", "cat");
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         Link chased = store.GetLink(store.Labeled("fido"), store.Labeled("was.chases"), store.Labeled("cat"));

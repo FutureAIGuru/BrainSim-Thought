@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Text;
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -79,7 +79,7 @@ public class SentenceTests
         var gaps = new List<string>();
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         foreach (Line line in conversation.Lines)
         {
@@ -108,7 +108,7 @@ public class SentenceTests
 
     // As in the dialog: "+ " is typed in the Added box, "undo" is the button, all else is new input. "say in ES" sets the
     // language answers are said in (EN, FR, ES; same: the input's).
-    private static void Say(ModuleInterpret module, string input)
+    private static void Say(LanguageAgent module, string input)
     {
         if (input == "undo") module.UndoLastInput();
         else if (input.StartsWith("say in ")) module.OutputLanguage = input[7..] switch { "same" => null, "EN" => "", var suffix => suffix };

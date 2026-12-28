@@ -29,9 +29,11 @@ export const sandbox = {
       try { sessionStorage.setItem(activeKey(this.demo),JSON.stringify({id:this.id,root})); } catch {}
     }
   },
-  async startFresh(root) {
+  async startFresh(root, demo) {
     // === WEB SERVICE: POST /api/sandboxes — open a clean UKS for the next experiment. ===
-    const data = await jsonRequest('/api/sandboxes', { method: 'POST' });
+    // The step's own demo ('' for the standard UKS), else the page's.
+    const own = demo ?? document.body.dataset.demo;
+    const data = await jsonRequest('/api/sandboxes' + (own ? '?' + new URLSearchParams({ demo: own }) : ''), { method: 'POST' });
     this.id = data.id;
     this.demo = data.demo;
     this.idleTimeoutMs = data.idleTimeoutMinutes * 60 * 1000;
@@ -40,8 +42,10 @@ export const sandbox = {
   }
 };
 
+// The XML demo to start from: ?demo= in the address, else the page's own (<body data-demo="words">), else none.
+const demoToOpen=()=>new URLSearchParams(location.search).get('demo') || document.body.dataset.demo || null;
 const activeKey=(demo)=>`uks-active-demo:${location.pathname}:${demo || ''}`;
-const activeSessionKey=activeKey(new URLSearchParams(location.search).get('demo'));
+const activeSessionKey=activeKey(demoToOpen());
 const status = document.querySelector('#sandbox-status');
 const demoSelect = document.querySelector('#demo-select');
 const inactivityNote = document.querySelector('#inactivity-note');
@@ -127,7 +131,7 @@ async function initialize() {
     data = await jsonRequest('/api/sandbox?session=' + encodeURIComponent(sandbox.id));
   } else if (!data) {
     const query = new URLSearchParams();
-    if (parameters.get('demo')) query.set('demo', parameters.get('demo'));
+    if (demoToOpen()) query.set('demo', demoToOpen());
     // === WEB SERVICE: POST /api/sandboxes — create a UKS session with standard or XML-preloaded content. ===
     data = await jsonRequest('/api/sandboxes?' + query, { method: 'POST' });
   }

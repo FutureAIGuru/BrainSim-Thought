@@ -1,22 +1,22 @@
 using System.Linq;
-using BrainSimulator.Modules;
+using UKS.Agents;
 using UKS.Helpers;
 using Xunit;
 
 namespace UKS.Tests;
 
 /// <summary>
-/// The record a kept statement leaves (ModuleInterpret.RecordReading): each fact links to the
+/// The record a kept statement leaves (LanguageAgent.RecordReading): each fact links to the
 /// sentence it was read from, the sentence to the template that read it and to each word whose
 /// class was guessed. Anything not kept is undone, record and all.
 /// </summary>
 public class ModuleInterpretProvenanceTests
 {
-    private static (UKS store, ModuleInterpret module) FreshInterpreter()
+    private static (UKS store, LanguageAgent module) FreshInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }

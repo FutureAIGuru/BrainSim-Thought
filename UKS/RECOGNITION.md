@@ -1,6 +1,6 @@
 # Recognition: one engine for every stage
 
-Plan and status of the recognition engine (`UKS/UKS.Agents.Recognition.cs`, `UKS.Agents.RecognitionAgents`).
+Plan and status of the recognition engine (`UKS/Agents/Agent.Recognition.cs`, `UKS.Agents.RecognitionAgents`).
 Direction decided 2026-12-16; phases 0-2 done the same day.
 
 ## Objective

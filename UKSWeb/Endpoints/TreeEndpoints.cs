@@ -15,16 +15,22 @@ namespace UKSWeb;
 /// <param name="Children">Details only: the number of is-a children.</param>
 /// <param name="Links">Details only: the number of links from it.</param>
 /// <param name="Refs">Details only: the number of links to it.</param>
+/// <param name="IsPlastic">The Thought is still being learned: its weight can change. Absent if it isn't.</param>
+/// <param name="Image">The label of its picture (<c>hasImage</c>); for a link, its target's. Absent if there is none.</param>
 public record TreeRow(string Id, string Kind, string Text, float Weight, bool Expandable,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Children = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Links = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Refs = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Refs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsPlastic = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Image = null);
 
 /// <summary>A Thought and the rows under it.</summary>
 /// <param name="Thought">The Thought itself, as a row.</param>
 /// <param name="Rows">Its links, then (for a link to a sequence) the sequence's values, then links to it (reverse), then its is-a children.</param>
 /// <param name="Truncated">More rows exist than <c>limit</c> allowed.</param>
-public record TreeLevel(TreeRow Thought, TreeRow[] Rows, bool Truncated);
+/// <param name="Levels">With <c>depth</c> over 1: the levels below, by the ID of the row each belongs to. Otherwise absent.</param>
+public record TreeLevel(TreeRow Thought, TreeRow[] Rows, bool Truncated,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, TreeLevel>? Levels = null);
 
 public static class TreeEndpoints
 {
@@ -40,10 +46,11 @@ public static class TreeEndpoints
     /// <param name="children">List is-a children (default true).</param>
     /// <param name="linkTypes">Show only links of these types (comma-separated, exact labels): one facet of the Thought.</param>
     /// <param name="limit">The most rows (default 500, at most 2000).</param>
+    /// <param name="depth">Also read the levels under the rows, down to this many levels (default 1: only this one; at most 4).</param>
     [ProducesResponseType<TreeLevel>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(404)]
     internal static IResult GetLevel(string? id, bool? details, bool? reverse, bool? conditionals, bool? children,
-        string? linkTypes, int? limit, Sandbox sandbox)
+        string? linkTypes, int? limit, int? depth, Sandbox sandbox)
     {
         var uks = sandbox.Store;
         var options = new Options(details == true, reverse == true, conditionals == true, children != false,
@@ -56,27 +63,55 @@ public static class TreeEndpoints
             if (uks.Labeled(label) is not Thought thought)
                 return Results.NotFound(new ApiError($"No Thought named '{label}' was found."));
 
-            var rows = new List<TreeRow>();
-            foreach (var link in Shown(thought.LinksTo.Where(link => link.From == thought), options)
-                         .OrderBy(link => link.LinkType?.Label, StringComparer.OrdinalIgnoreCase)
-                         .ThenBy(link => Text(uks, link.To), Natural))
-                rows.Add(Row(uks, link, "link", options));
-            if (thought is Link relationship && uks.IsSequenceElement(relationship.To))
-                foreach (var value in uks.FlattenSequence(relationship.To))
-                    rows.Add(Row(uks, value, "element", options));
-            if (options.Reverse)
-                foreach (var link in Shown(thought.LinksFrom.Where(link => link.To == thought), options)
-                             .OrderBy(link => link.LinkType?.Label, StringComparer.OrdinalIgnoreCase)
-                             .ThenBy(link => Text(uks, link.From), Natural))
-                    rows.Add(Row(uks, link, "reverse", options));
-            if (options.Children)
+            var top = ReadLevel(uks, thought, options, most);
+            int below = Math.Clamp(depth ?? 1, 1, 4) - 1;
+            if (below == 0) return Results.Ok(top);
+
+            // The levels below, each Thought's once, as long as there is room.
+            var levels = new Dictionary<string, TreeLevel>();
+            int read = top.Rows.Length;
+            var rows = top.Rows;
+            for (; below > 0 && rows.Length > 0; below--)
             {
-                var kids = thought.Children.Distinct().OrderBy(child => Text(uks, child), Natural).AsEnumerable();
-                if (options.Details) kids = kids.OrderByDescending(child => child.Weight);
-                foreach (var child in kids) rows.Add(Row(uks, child, "child", options));
+                var next = new List<TreeRow>();
+                foreach (var row in rows)
+                {
+                    if (!row.Expandable || row.Id == thought.Label || levels.ContainsKey(row.Id) || read >= most) continue;
+                    if (uks.Labeled(row.Id) is not Thought under) continue;
+                    var level = ReadLevel(uks, under, options, most);
+                    levels[row.Id] = level;
+                    read += level.Rows.Length;
+                    next.AddRange(level.Rows);
+                }
+                rows = next.ToArray();
             }
-            return Results.Ok(new TreeLevel(Row(uks, thought, "thought", options), rows.Take(most).ToArray(), rows.Count > most));
+            return Results.Ok(top with { Levels = levels });
         }
+    }
+
+    // One Thought's rows. Call under the sandbox's lock.
+    private static TreeLevel ReadLevel(UKS.UKS uks, Thought thought, Options options, int most)
+    {
+        var rows = new List<TreeRow>();
+        foreach (var link in Shown(thought.LinksTo.Where(link => link.From == thought), options)
+                     .OrderBy(link => link.LinkType?.Label, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(link => Text(uks, link.To), Natural))
+            rows.Add(Row(uks, link, "link", options));
+        if (thought is Link relationship && uks.IsSequenceElement(relationship.To))
+            foreach (var value in uks.FlattenSequence(relationship.To))
+                rows.Add(Row(uks, value, "element", options));
+        if (options.Reverse)
+            foreach (var link in Shown(thought.LinksFrom.Where(link => link.To == thought), options)
+                         .OrderBy(link => link.LinkType?.Label, StringComparer.OrdinalIgnoreCase)
+                         .ThenBy(link => Text(uks, link.From), Natural))
+                rows.Add(Row(uks, link, "reverse", options));
+        if (options.Children)
+        {
+            var kids = thought.Children.Distinct().OrderBy(child => Text(uks, child), Natural).AsEnumerable();
+            if (options.Details) kids = kids.OrderByDescending(child => child.Weight);
+            foreach (var child in kids) rows.Add(Row(uks, child, "child", options));
+        }
+        return new TreeLevel(Row(uks, thought, "thought", options), rows.Take(most).ToArray(), rows.Count > most);
     }
 
     private sealed record Options(bool Details, bool Reverse, bool Conditionals, bool Children, HashSet<string>? LinkTypes);
@@ -103,8 +138,15 @@ public static class TreeEndpoints
         return new TreeRow(thought.Label, kind, Text(uks, thought), thought.Weight, expandable,
             options.Details ? thought.Children.Count : null,
             options.Details ? thought.LinksTo.Count : null,
-            options.Details ? thought.LinksFrom.Count : null);
+            options.Details ? thought.LinksFrom.Count : null,
+            thought.IsPlastic, ImageOf(thought is Link pictured ? pictured.To : thought));
     }
+
+    // The label of a Thought's picture; a picture is its own.
+    private static string? ImageOf(Thought? thought) =>
+        thought is null or Link ? null
+        : thought.HasAncestor("Image") ? thought.Label
+        : thought.LinksTo.FirstOrDefault(link => link.LinkType?.Label == "hasImage")?.To?.Label;
 
     /// <summary>
     /// A Thought as the desktop dialog shows it: a link in brackets, after its name if it has one

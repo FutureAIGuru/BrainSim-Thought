@@ -13,7 +13,7 @@
 
 // The desktop host of the algorithm agent: the dialog's task and parameters, the pacing (one wave
 // per 250 ms, or per Step in single-step mode) and status text. Execution is the UKS agent's
-// (AlgorithmRunner in UKS/UKS.Agents.Algorithms.cs; UKS/ALGORITHMS.md).
+// (AlgorithmRunner in UKS/Agents/Agent.Algorithms.cs; UKS/ALGORITHMS.md).
 
 using System;
 using UKS;

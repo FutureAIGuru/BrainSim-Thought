@@ -139,6 +139,89 @@ public class UKSSequenceBubbleTests
     }
 
     [Fact]
+    public void BubblerStoresACommonDescriptionOnTheClassAndKeepsObservations()
+    {
+        UKS uks = CreateUKS();
+        Thought classRoot = uks.GetOrAddThought("LearnedClass", "Thought");
+        Thought phraseClass = uks.GetOrAddThought("class0", classRoot);
+        Thought hasWords = uks.GetOrAddThought("hasWords", "LinkType");
+        Link first = Observation(uks, hasWords, "p1", "dogs", "bark");
+        Link second = Observation(uks, hasWords, "p2", "cats", "bark");
+        first.From.AddParent(phraseClass);
+        second.From.AddParent(phraseClass);
+        SeqElement firstSequence = (SeqElement)first.To;
+        SeqElement secondSequence = (SeqElement)second.To;
+
+        bool changed = uks.BubbleSharedSequences(phraseClass);
+
+        Assert.True(changed);
+        Link description = Assert.Single(uks.GetSequenceLinks(phraseClass));
+        Assert.Same(hasWords, description.LinkType);
+        Assert.Equal("bark", uks.FlattenSequence(description.To)[1].Label);
+        Assert.True(uks.FlattenSequence(description.To)[0].HasAncestor("Property"));
+        Assert.True(uks.FlattenSequence(description.To)[0].HasProperty("isWildcard"));
+        Assert.Contains(first.From.LinksTo, link => link.To == firstSequence);
+        Assert.Contains(second.From.LinksTo, link => link.To == secondSequence);
+    }
+
+    [Fact]
+    public void BubbledDescriptionMatchesEverySupportingObservation()
+    {
+        UKS uks = CreateUKS();
+        Thought phraseClass = uks.GetOrAddThought("class0", "LearnedClass");
+        Thought hasWords = uks.GetOrAddThought("hasWords", "LinkType");
+        Link first = Observation(uks, hasWords, "p1", "dogs", "can", "bark");
+        Link second = Observation(uks, hasWords, "p2", "cats", "bark");
+        first.From.AddParent(phraseClass);
+        second.From.AddParent(phraseClass);
+        uks.BubbleSharedSequences(phraseClass);
+        List<Thought> description = uks.FlattenSequence(uks.GetSequenceLinks(phraseClass).Single().To).ToList();
+        Thought options = uks.CreateSearchOptions(mustMatchFirst: true, mustMatchLast: true, allowWildcard: true);
+
+        HashSet<SeqElement> matches = uks.FindSequencesByActivation(description, options)
+            .Select(result => result.seqNode)
+            .ToHashSet();
+
+        Assert.Contains((SeqElement)first.To, matches);
+        Assert.Contains((SeqElement)second.To, matches);
+    }
+
+    [Fact]
+    public void BubblerRequiresEnoughChildrenWithTheRelationship()
+    {
+        UKS uks = CreateUKS();
+        Thought phraseClass = uks.GetOrAddThought("class0", "LearnedClass");
+        Thought hasWords = uks.GetOrAddThought("hasWords", "LinkType");
+        Thought first = Observation(uks, hasWords, "p1", "dogs", "bark").From;
+        Thought second = uks.GetOrAddThought("p2", "Phrase");
+        first.AddParent(phraseClass);
+        second.AddParent(phraseClass);
+
+        bool changed = uks.BubbleSharedSequences(phraseClass, minFraction: 0.6f);
+
+        Assert.False(changed);
+        Assert.Empty(uks.GetSequenceLinks(phraseClass));
+    }
+
+    [Fact]
+    public void RepeatingSequenceBubblingIsIdempotent()
+    {
+        UKS uks = CreateUKS();
+        Thought phraseClass = uks.GetOrAddThought("class0", "LearnedClass");
+        Thought hasWords = uks.GetOrAddThought("hasWords", "LinkType");
+        Thought first = Observation(uks, hasWords, "p1", "dogs", "bark").From;
+        Thought second = Observation(uks, hasWords, "p2", "cats", "bark").From;
+        first.AddParent(phraseClass);
+        second.AddParent(phraseClass);
+
+        Assert.True(uks.BubbleSharedSequences(phraseClass));
+        Thought initial = uks.GetSequenceLinks(phraseClass).Single().To;
+
+        Assert.False(uks.BubbleSharedSequences(phraseClass));
+        Assert.Same(initial, uks.GetSequenceLinks(phraseClass).Single().To);
+    }
+
+    [Fact]
     public void DiscoveryCreatesTemplateWithPhraseEvidenceAndWordFillerClass()
     {
         UKS uks = CreateUKS();

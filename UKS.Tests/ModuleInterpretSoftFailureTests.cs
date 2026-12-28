@@ -1,5 +1,4 @@
 using System.Linq;
-using BrainSimulator.Modules;
 using UKS.Agents;
 using UKS.Helpers;
 using Xunit;
@@ -17,11 +16,11 @@ public class ModuleInterpretSoftFailureTests
     private readonly ITestOutputHelper output;
     public ModuleInterpretSoftFailureTests(ITestOutputHelper output) => this.output = output;
 
-    private static (UKS store, ModuleInterpret module) FreshInterpreter()
+    private static (UKS store, LanguageAgent module) FreshInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }
@@ -34,7 +33,7 @@ public class ModuleInterpretSoftFailureTests
         var (store, module) = FreshInterpreter();
         // ("Fido hops in the yard" is read now: a new verb with no object, intransitivePredicate.)
         string report = module.Input("Fido wants to hop.", rememberUnknownWords: true);
-        Assert.Equal("I don't understand. Can you say it another way?", module.Answer);
+        Assert.Equal("I don't understand. Can you put it another way?", module.Answer);
         Assert.Contains("Kept for learning", report);
         Thought record = store.Labeled("Sentence").Children.Single(sentence => sentence.HasProperty("notUnderstood"));
         var chunks = store.FlattenSequence((SeqElement)record.GetTargetOfFirstLinkOfType("hasChunks")).Select(chunk => chunk.Label).ToList();

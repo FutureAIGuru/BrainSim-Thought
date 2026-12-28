@@ -10,7 +10,7 @@ The dog pursued Rover.  =>  [dog0->was.chases->rover]
 
 # Added input that explains nothing leaves the sentence waiting.
 Fido pursued the cat.
-+ Rover is brown.  =>  That doesn't explain "Fido pursued the cat.". Can you say it another way?
++ Rover is brown.  =>  That doesn't explain "Fido pursued the cat.". Can you put it another way?
 + Fido chased the cat.  =>  Thanks, I understand now.
 
 # Added input with nothing waiting says so.
@@ -31,6 +31,42 @@ Is Spot bigger than Fido?  =>  I don't know.
 Is Spot bigger than Fido?  =>  Spot is bigger than Fido.
 Fido is bigger than Max.  =>  [fido->big.more->max]
 Is Rover bigger than Max?  =>  Rover is bigger than Max.
+
+# A second comparison that chains teaches that more chains: the next needs no teaching.
+Spot is bigger than Rover.
+Rover is bigger than Fido.
+Is Spot bigger than Fido?  =>  I don't know.
++ Yes, because Spot is bigger than Rover and Rover is bigger than Fido.  =>  Thanks, I'll remember that.
+Spot is older than Rover.
+Rover is older than Fido.
+Is Spot older than Fido?  =>  I don't know.
++ Yes, because Spot is older than Rover and Rover is older than Fido.  =>  Thanks, I'll remember that.
+Spot is happier than Rover.
+Rover is happier than Fido.
+Is Spot happier than Fido?  =>  Spot is happier than Fido.
+
+# Opposites: one comparison is the other turned around, and neither holds both ways.
+Spot is bigger than Rover.
+Is Rover smaller than Spot?  =>  I don't know.
+Is Rover bigger than Spot?  =>  I don't know.
+Smaller is the opposite of bigger.  =>  [small.more->inverseOf->big.more]
+Is Rover smaller than Spot?  =>  Spot is bigger than Rover.
+Is Rover bigger than Spot?  =>  No, Spot is bigger than Rover.
+Is Spot smaller than Rover?  =>  No, Spot is bigger than Rover.
+Is Fido smaller than Spot?  =>  I don't know.
+
+# A thing nobody has classified.
+Rover is black.
+What is Rover?  =>  I don't know.
+Rover is a dog.
+What is Rover?  =>  Rover is a dog.
+
+# What was told as smaller before counts too, and what is told after.
+Fido is smaller than Rover.
+Smaller is the opposite of bigger.
+Is Rover bigger than Fido?  =>  Rover is bigger than Fido.
+Rover is smaller than Spot.
+Is Spot bigger than Rover?  =>  Spot is bigger than Rover.
 
 # An answer that does not follow is stored as told.
 Spot is bigger than Rover.
@@ -134,13 +170,13 @@ Who was in the kitchen?  =>  Fido was in the kitchen.
 Is Fido a dog?  =>  Fido is a dog.
 
 # A conjoined phrase is explained by a statement about each.
-Fido and Rover are dogs too.  =>  I don't understand. Can you say it another way?
+Fido and Rover are dogs too.  =>  I don't understand. Can you put it another way?
 + Fido and Rover are dogs.  =>  Thanks, I understand now. (I'm still learning sentences like this one.)
 Fido and Kenny are animals too.  =>  OK. (I'm still learning sentences like this one.)
 
 # The added box says why an explanation is not taken.
-Fido and Rover are glorpy too.  =>  I don't understand. Can you say it another way?
-+ Fido and Spot are dogs  =>  Your explanation mentions dog, which isn't in the sentence. Can you say it another way?
+Fido and Rover are glorpy too.  =>  I don't understand. Can you put it another way?
++ Fido and Spot are dogs  =>  Your explanation mentions dog, which isn't in the sentence. Can you put it another way?
 
 # What is thought is one possibility whoever thinks it.
 Fido thinks Rover is thirsty.  =>  [fido->thinks->[rover->is.?->thirsty]]

@@ -44,7 +44,7 @@ public partial class UKS
         if (!String.IsNullOrEmpty(path)) { fileName = path; }
         try
         {
-            file = File.Open(fileName, FileMode.Open, FileAccess.Read);
+            file = File.Open(fileName, FileMode.Open, FileAccess.Read, FileShare.Read);  // several stores may load one file at once
         }
         catch (Exception e)
         {

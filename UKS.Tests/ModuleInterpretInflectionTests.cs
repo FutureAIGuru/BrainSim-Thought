@@ -1,4 +1,4 @@
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 using UKS.Helpers;
 
@@ -12,11 +12,11 @@ namespace UKS.Tests;
 /// </summary>
 public class ModuleInterpretInflectionTests
 {
-    private static (UKS store, ModuleInterpret module) FreshInterpreter()
+    private static (UKS store, LanguageAgent module) FreshInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }
@@ -27,7 +27,7 @@ public class ModuleInterpretInflectionTests
         .SelectMany(word => word.LinksTo)
         .Where(link => link.LinkType.HasAncestor(store.Labeled("hasInflection"))).ToList();
 
-    private static List<SeqElement> SentenceElements(UKS store, ModuleInterpret module, string sentence)
+    private static List<SeqElement> SentenceElements(UKS store, LanguageAgent module, string sentence)
     {
         Thought sentenceThought = module.GetSequenceFromText(sentence);
         return store.EnumerateSequenceElements((SeqElement)sentenceThought.GetTargetOfFirstLinkOfType("hasWords")).ToList();
@@ -119,7 +119,7 @@ public class ModuleInterpretInflectionTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store, PluralsByRule = false };
+        var module = new LanguageAgent(store) { PluralsByRule = false };
         module.Initialize();
 
         Assert.Null(store.Labeled("w:dogs"));

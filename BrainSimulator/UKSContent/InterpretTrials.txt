@@ -289,11 +289,11 @@ what its noun phrases describe.
 
 11. TEACHING A NEW KIND OF SENTENCE
 
-When a sentence is not understood, the system asks "Can you say it another way?" The next
+When a sentence is not understood, the system asks "Can you put it another way?" The next
 input is taken as the answer unless it says otherwise (it is a question, it is not understood
 itself, or it shares nothing with the sentence; then it is read as new). On a fresh UKS:
 
-The cat chased Fido then Rover.       I don't understand. Can you say it another way?
+The cat chased Fido then Rover.       I don't understand. Can you put it another way?
 The cat chased Fido. The cat chased Rover.
                                       Thanks, I understand now. (I'm still learning ...)
 

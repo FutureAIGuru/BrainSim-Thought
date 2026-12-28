@@ -30,6 +30,7 @@
   <ItemGroup>
     <!-- Pull in the UKS library as-is; it is not reimplemented here. -->
     <Compile Include="../../UKS/*.cs" LinkBase="UKS" />
+    <Compile Include="../../UKS/Agents/**/*.cs" LinkBase="UKS/Agents" />
     <!-- Desktop module logic, unchanged. Their WPF dialogs (*Dlg.xaml.cs) are rebuilt in SwiftUI,
          and ModuleBase/MainWindow are replaced by the headless versions in Host/. -->
     <Compile Include="../../BrainSimulator/Modules/**/*.cs" LinkBase="Modules"

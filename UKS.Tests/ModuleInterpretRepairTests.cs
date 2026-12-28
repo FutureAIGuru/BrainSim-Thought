@@ -1,5 +1,4 @@
 using System.Linq;
-using BrainSimulator.Modules;
 using UKS.Agents;
 using Xunit;
 using Xunit.Abstractions;
@@ -12,11 +11,11 @@ public class ModuleInterpretRepairTests
     private readonly ITestOutputHelper output;
     public ModuleInterpretRepairTests(ITestOutputHelper output) => this.output = output;
 
-    private static (UKS store, ModuleInterpret module) FreshInterpreter()
+    private static (UKS store, LanguageAgent module) FreshInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }
@@ -26,7 +25,7 @@ public class ModuleInterpretRepairTests
         store.GetLink(source, linkType, target) is not null;
 
     // A new sentence; a spelling question about a new name is answered no.
-    private string Say(ModuleInterpret module, string sentence)
+    private string Say(LanguageAgent module, string sentence)
     {
         string report = module.NewInput(sentence, rememberUnknownWords: true);
         while (module.Answer.StartsWith("Did you mean")) report = module.Add("no", rememberUnknownWords: true);
@@ -34,7 +33,7 @@ public class ModuleInterpretRepairTests
         return report;
     }
 
-    private string Add(ModuleInterpret module, string text)
+    private string Add(LanguageAgent module, string text)
     {
         string report = module.Add(text, rememberUnknownWords: true);
         output.WriteLine($"  + {text} → {module.Answer}");
@@ -55,7 +54,7 @@ public class ModuleInterpretRepairTests
             Assert.True(loaded.LoadXml(file));
         }
         finally { System.IO.File.Delete(file); }
-        var reopened = new ModuleInterpret { theUKS = loaded };
+        var reopened = new LanguageAgent(loaded);
         reopened.Initialize();
         foreach (var (question, answer) in new[]
         {
@@ -93,7 +92,7 @@ public class ModuleInterpretRepairTests
         store.AddStatement(Hungry(), "thoughtBy", fido);
         store.AddStatement(new Link(Hungry(), store.GetOrAddThought("thoughtBy.?"), spot), "thoughtBy", fido);
         store.AddStatement(store.AddStatement(rover, "is", "brown"), "knownBy.NOT", spot);
-        new ModuleInterpret { theUKS = store }.Initialize();
+        new LanguageAgent(store).Initialize();
         Assert.Equal(["[fido→thinks→[rover→is.?→hungry]]", "[fido→thinks→[spot→thinks.?→[rover→is.?→hungry]]]"],
             fido.LinksTo.Where(link => link.LinkType?.Label == "thinks").Select(link => AuditAgents.Text(link)));
         Assert.Contains("[spot→knows.NOT→[rover→is→brown]]", spot.LinksTo.Select(link => AuditAgents.Text(link)));

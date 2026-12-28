@@ -6,10 +6,10 @@ Fido was black.
 Was Fido black?  =>  Fido was black.
 Is Fido black?  =>  I don't know.
 The dog is chasing the cat.
-The dog is chases the cat.  =>  I don't understand. Can you say it another way?
+The dog is chases the cat.  =>  I don't understand. Can you put it another way?
 
 # The copula lends its tense to a relationship it does not supply.
-Fido was a dog.  =>  I don't understand. Can you say it another way?
+Fido was a dog.  =>  I don't understand. Can you put it another way?
 Fido was in the yard.  =>  [fido->was.located->yard]
 
 # The report shows each words classes and inflection.
@@ -66,7 +66,7 @@ Fido is a dgo.  =>  Did you mean "dog"?
 # Anything but yes or no is read as new input.
 Teh dog is brown.  =>  Did you mean "the"?
 The dog is black.  =>  [dog0->is->black]
-yes  =>  I don't understand. Can you say it another way?
+yes  =>  I don't understand. Can you put it another way?
 
 # An irregular plural can be told in a sentence.
 The plural of mouse is mice.

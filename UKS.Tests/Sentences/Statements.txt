@@ -52,7 +52,7 @@ Fido and Rover are brown.  =>  [fido->is->brown] [rover->is->brown]
 
 # Section6_new words are never learned into closed classes.
 Fido is a big dog.  =>  [fido->is-a->dog] [fido->is->big]
-zib dog  =>  I don't understand. Can you say it another way?
+zib dog  =>  I don't understand. Can you put it another way?
 
 # Section5_queries return existing relationships.
 What is brown?  =>  Fido is brown.
@@ -79,7 +79,7 @@ Pigs are brown.  =>  [pig->is->brown]
 The hungry dog ate dinner  =>  [dog0->was.eats->dinner]
 
 # Section6_a sentence that is not understood teaches nothing.
-The ball was given to Fido by Rover  =>  I don't understand. Can you say it another way?
+The ball was given to Fido by Rover  =>  I don't understand. Can you put it another way?
 
 # Undo last input undoes the most recent statement.
 Fido is in the yard.
@@ -144,7 +144,7 @@ Fido is in the yard.
 The cat is in the kitchen.
 Fido was black.
 Fido is chasing the cat.
-Fido was a dog.  =>  I don't understand. Can you say it another way?
+Fido was a dog.  =>  I don't understand. Can you put it another way?
 
 # Section10_prepositional phrases place things and events.
 Fido is behind the house.  =>  [fido->located.behind->house]
@@ -304,4 +304,4 @@ Dogs chase cats.
 What do dogs do?  =>  Dogs chase cats.  (today: Dogs chase a cat.)
 
 # An auxiliary takes only an inflected verb.
-The dog is chases the cat.  =>  I don't understand. Can you say it another way?
+The dog is chases the cat.  =>  I don't understand. Can you put it another way?

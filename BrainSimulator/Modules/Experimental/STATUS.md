@@ -250,7 +250,7 @@ The system answers; it is told the answer is wrong and why: "Is Fido in the yard
 doghouse." "No, Fido is in the yard, because the doghouse is in the yard."
 - Built 2026-12-22 (first step): a yes/no question answered "I don't know" or "No" stays open (a "No" can be corrected: "Yes, Fido is in the yard"); "Yes, because A and
   B" in the Added box states the answer and reason and learns a transitive rule from it
-  (`ModuleInterpret.Answers.cs`). Still: a wrong answer can't be corrected. Only a misread sentence can, and only with typed relationships
+  (`Agent.Language.Answers.cs`). Still: a wrong answer can't be corrected. Only a misread sentence can, and only with typed relationships
   (`lastSentence`); "because" as a statement is not read (gap 5).
 - It is the best evidence there is: negative evidence exactly where a rule was relevant, a labeled
   example, and a test (ask the question again) in one exchange.

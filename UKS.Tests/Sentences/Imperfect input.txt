@@ -9,7 +9,7 @@ Fido chased the cat in the yard.
 In the yard, Fido, Rover and Spot barked.  =>  [fido->was.barks] [[fido->was.barks]->located->yard] [rover->was.barks] [[rover->was.barks]->located->yard] [spot->was.barks] [[spot->was.barks]->located->yard]
 Fdio is brown.  =>  OK. (I read "fdio" as "fido".)
 Fido Fido is brown.  =>  OK. (I read it as "Fido is brown".)
-Wug the of glorped.  =>  I don't understand. Can you say it another way?
+Wug the of glorped.  =>  I don't understand. Can you put it another way?
 Is Fido a dog?  =>  Fido is a dog.
 
 # A noun read standing bare is learned to stand bare.
@@ -46,14 +46,14 @@ Fido pursued the cat.
 The dog pursued Rover.
 
 # A new verb with another guess is not taken.
-Please close the door.  =>  I don't understand. Can you say it another way?
+Please close the door.  =>  I don't understand. Can you put it another way?
 
-The cat climbed the fence quickly.  =>  I don't understand. Can you say it another way?
+The cat climbed the fence quickly.  =>  I don't understand. Can you put it another way?
 
 Fido found a bone.  =>  [fido->was.finds->bone0]
 
 # A sentence about something else is not an explanation.
-Mom gave Tim a cake.  =>  I don't understand. Can you say it another way?
+Mom gave Tim a cake.  =>  I don't understand. Can you put it another way?
 Fido found the ball.  =>  [fido->was.finds->ball0]
 
 # An edit is learned and fades.

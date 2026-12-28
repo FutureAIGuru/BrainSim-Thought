@@ -1,0 +1,37 @@
+/* Lab 6, Experiment 4 (uks-reading.js). */
+.reading-examples { display: flex; flex-direction: column; gap: 4px; }
+.reading-examples button { text-align: left; font-size: 12px; padding: 5px 8px; }
+.reading-outcome p { margin: 3px 0; font-size: 12px; }
+.reading-outcome .answer { font-size: 15px; color: #efbd64; white-space: pre-line; }
+.reading-input summary { cursor: pointer; font-size: 12px; }
+.reading-outcome ul { margin: 4px 0; padding-left: 18px; font-size: 11px; }
+
+/* The tree, over the graph's panel. */
+.reading-bar { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.reading-bar button { font-size: 12px; padding: 4px 9px; }
+.reading-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; }
+.reading-empty { margin: auto; max-width: 320px; text-align: center; color: var(--muted); font-size: 13px; }
+.reading-grid { display: grid; column-gap: 6px; margin: auto; min-width: min-content; }
+.reading-template, .reading-word { display: grid; grid-template-columns: subgrid; grid-template-rows: 1fr auto; min-width: 0; transition: opacity .25s, transform .25s; }
+/* The stem up to the element this one fills. */
+.reading-template::before, .reading-word::before { content: ''; grid-column: 1 / -1; justify-self: center; min-height: 16px; width: 2px; background: #efbd64; }
+.reading-grid > :first-child::before { visibility: hidden; }
+.reading-word.unused::before { background: none; }
+.face { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: 2px; padding: 5px 0 0; border-radius: 7px; background: #2b1a45; box-shadow: 0 0 0 1px #76559a; text-align: center; cursor: pointer; min-width: 0; }
+.face > * { grid-column: 1 / -1; min-width: 0; padding: 0 5px; }
+.face strong { font-size: 12px; overflow-wrap: anywhere; }
+.face small { font-size: 11px; color: #d2b4f5; font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.face-slots { display: grid; grid-template-columns: subgrid; padding: 3px 0 0; }
+.face-slots .slot { border-radius: 0 0 6px 6px; padding: 3px 3px; align-items: center; align-content: center; }
+.reading-word .face { background: #17324f; box-shadow: 0 0 0 1px #3f719c; padding-bottom: 5px; }
+.reading-word .face strong { font-size: 14px; }
+.reading-word .face.new { box-shadow: 0 0 0 2px #ff9f8a; }
+.reading-word .face.new small { color: #ff9f8a; font-family: inherit; }
+.chosen .face, .face:focus-visible { box-shadow: 0 0 0 2px #efbd64; outline: none; }
+.reading-grid .waiting { opacity: 0; transform: translateY(12px); pointer-events: none; }
+.reading-detail { flex: none; height: 150px; overflow: auto; border-top: 1px solid var(--border); padding-top: 8px; font-size: 12px; }
+.reading-detail h2 { margin: 0 0 4px; font-size: 13px; }
+.reading-detail p { margin: 4px 0; }
+.reading-detail em { font-style: normal; color: #efbd64; }
+.reading-detail p { line-height: 1.7; }
+@media (prefers-reduced-motion: reduce) { .reading-template, .reading-word { transition: none; } }

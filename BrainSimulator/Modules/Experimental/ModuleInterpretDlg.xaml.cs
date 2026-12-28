@@ -20,8 +20,8 @@ public partial class ModuleInterpretDlg : ModuleBaseDlg
         e.Handled = true;
         Remember(EnglishInput.Text);
         AddedInput.Text = "";
-        var module = (ModuleInterpret)ParentModule;
-        Show(module.NewInput(EnglishInput.Text, rememberUnknownWords: true));
+        var agent = ((ModuleInterpret)ParentModule).Agent;
+        Show(agent.NewInput(EnglishInput.Text, rememberUnknownWords: true));
     }
 
     private void AddedInputKeyDown(object sender, KeyEventArgs e)
@@ -37,8 +37,8 @@ public partial class ModuleInterpretDlg : ModuleBaseDlg
 
     private void ShowExpecting()
     {
-        var module = (ModuleInterpret)ParentModule;
-        bool expecting = module.WaitsForAddedInput || module.TakesAnAnswer;
+        var agent = ((ModuleInterpret)ParentModule).Agent;
+        bool expecting = agent.WaitsForAddedInput || agent.TakesAnAnswer;
         AddedInput.Background = expecting ? expectingInput : SystemColors.WindowBrush;
         AddedInput.ToolTip = expecting
             ? "Waiting for what you add: an explanation, the answer to the question (\"Fido is brown\", \"yes, because ...\"), or yes/no. Enter: add it. Empty: never mind."
@@ -47,17 +47,17 @@ public partial class ModuleInterpretDlg : ModuleBaseDlg
 
     private void Add(string input)
     {
-        var module = (ModuleInterpret)ParentModule;
-        Show(module.Add(input, rememberUnknownWords: true));
-        if (!module.WaitsForAddedInput) AddedInput.Text = "";
+        var agent = ((ModuleInterpret)ParentModule).Agent;
+        Show(agent.Add(input, rememberUnknownWords: true));
+        if (!agent.WaitsForAddedInput) AddedInput.Text = "";
     }
 
     private void Show(string report)
     {
-        var module = (ModuleInterpret)ParentModule;
+        var agent = ((ModuleInterpret)ParentModule).Agent;
         Output.Text = report;
-        Answer.Text = module.Answer;
-        ShowYesNo(module.AsksYesOrNo);
+        Answer.Text = agent.Answer;
+        ShowYesNo(agent.AsksYesOrNo);
         ShowExpecting();
     }
 
@@ -71,7 +71,7 @@ public partial class ModuleInterpretDlg : ModuleBaseDlg
         YesNoButtons.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (show) return;
         // Back to typing, not left on a button that has gone: in the Added box while a sentence waits to be explained.
-        if (((ModuleInterpret)ParentModule).WaitsForAddedInput) AddedInput.Focus();
+        if (((ModuleInterpret)ParentModule).Agent.WaitsForAddedInput) AddedInput.Focus();
         else EnglishInput.Focus();
     }
 
@@ -133,10 +133,10 @@ public partial class ModuleInterpretDlg : ModuleBaseDlg
     // Undoes the most recent statement that changed the UKS.
     private void UndoClick(object sender, System.Windows.RoutedEventArgs e)
     {
-        var module = (ModuleInterpret)ParentModule;
-        Answer.Text = module.UndoLastInput();
+        var agent = ((ModuleInterpret)ParentModule).Agent;
+        Answer.Text = agent.UndoLastInput();
         Output.Text = "";
-        ShowYesNo(module.AsksYesOrNo);
+        ShowYesNo(agent.AsksYesOrNo);
         ShowExpecting();
     }
 }

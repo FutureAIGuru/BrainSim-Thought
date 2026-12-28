@@ -33,7 +33,7 @@ and Spot moved from yard to house to yard.
 | 6 | Where was Spot? Was Spot in the house? Who was in the house? | nothing | queries never read `events`; its links are not in `house.LinksFrom` either |
 | 7 | An event is moved from yard to house | in both, the old at weight 0.5, no history | history skips a source that is a link |
 
-## What the interpreter does instead (ModuleInterpret.cs)
+## What the interpreter does instead (Agent.Language.cs)
 
 | Interpreter code | Does | Belongs in the UKS as |
 |---|---|---|

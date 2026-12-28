@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using BrainSimulator.Modules;
 using UKS.Agents;
 using UKS.Helpers;
 using Xunit;
@@ -14,7 +13,7 @@ using Xunit.Abstractions;
 namespace UKS.Tests;
 
 /// <summary>
-/// Corpus diagnostic (not training): reads a file of sentences, one per line, through ModuleInterpret.Input and
+/// Corpus diagnostic (not training): reads a file of sentences, one per line, through LanguageAgent.Input and
 /// reports what share is read, the words most often not known, the shapes of the sentences nothing reads, and a
 /// sample of what was stored, so real text ranks what to add next. Runs only with INTERPRET_CORPUS set: to 1 for
 /// Corpus/TinyStories300.txt (300 sentences of TinyStories, which is public domain), else to a file. INTERPRET_CORPUS_MODE: fresh (an interpreter per sentence: coverage), continuous (one interpreter for
@@ -56,10 +55,10 @@ public class InterpretCorpusExperiment
             .Select(file => file == "kernel" ? Path.Combine(RepositoryRoot(), "BrainSimulator", "UKSContent", "KernelWords.txt") : file).ToArray();
         List<string> sentences = File.ReadAllLines(path).Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
 
-        ModuleInterpret.ExtraVocabularyFiles.Clear();
-        ModuleInterpret.ExtraVocabularyFiles.AddRange(vocabulary);
-        ModuleInterpret.LateMeaningChanges = 0;
-        ModuleInterpret.LateMeaningDetails.Clear();
+        LanguageAgent.ExtraVocabularyFiles.Clear();
+        LanguageAgent.ExtraVocabularyFiles.AddRange(vocabulary);
+        LanguageAgent.LateMeaningChanges = 0;
+        LanguageAgent.LateMeaningDetails.Clear();
         string? comparisonPath = Environment.GetEnvironmentVariable("INTERPRET_COMPARE_SEARCH");
         // Each difference once (a sentence is recognized several times: soft failure, teaching).
         var differences = new List<string>();
@@ -81,15 +80,15 @@ public class InterpretCorpusExperiment
                 report.AppendLine(Summary("continuous (one interpreter, learning carries over)", tally, pristine, learned));
             }
             // Design review phase 4: meanings GetMeanings still changed after recognition bound them.
-            report.AppendLine($"Meanings changed after recognition: {ModuleInterpret.LateMeaningChanges}");
-            foreach (string late in ModuleInterpret.LateMeaningDetails) report.AppendLine("  " + late);
+            report.AppendLine($"Meanings changed after recognition: {LanguageAgent.LateMeaningChanges}");
+            foreach (string late in LanguageAgent.LateMeaningDetails) report.AppendLine("  " + late);
             output.WriteLine(report.ToString());
             if (Environment.GetEnvironmentVariable("INTERPRET_CORPUS_DETAILS") is string detailsPath && detailsPath.Length > 0)
                 File.WriteAllText(detailsPath, report + "\n\n" + details);
         }
         finally
         {
-            ModuleInterpret.ExtraVocabularyFiles.Clear();
+            LanguageAgent.ExtraVocabularyFiles.Clear();
             RecognitionAgents.SearchComparison = null;
             if (!string.IsNullOrEmpty(comparisonPath)) File.WriteAllText(comparisonPath, ComparisonReport(differences));
         }
@@ -122,11 +121,11 @@ public class InterpretCorpusExperiment
         throw new DirectoryNotFoundException("BrainSim Thought.sln not found above " + AppContext.BaseDirectory);
     }
 
-    private static (UKS store, ModuleInterpret module) Fresh()
+    private static (UKS store, LanguageAgent module) Fresh()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }
@@ -168,7 +167,7 @@ public class InterpretCorpusExperiment
                 string token = line.Groups[1].Value, how = line.Groups[2].Value;
                 if (how.Contains("not known")) Tally.Add(tally.Unknown, token);
                 else if (how.Contains("misspelling")) Tally.Add(tally.Misread, token);
-                else if (how.Contains("(a known word)") && ModuleWord.FindWordsBySpelling(pristine, token).ToList() is { Count: > 0 } words &&
+                else if (how.Contains("(a known word)") && WordSpelling.FindWordsBySpelling(pristine, token).ToList() is { Count: > 0 } words &&
                     words.All(word => word.HasAncestor("unknownWordType"))) Tally.Add(tally.Unknown, token);
             }
             string facts = Section(read, "Executed relationships");
@@ -199,13 +198,13 @@ public class InterpretCorpusExperiment
     }
 
     // How many of the corpus's word tokens the vocabulary has a word for, and how many of those mean
-    // something beyond the concept their spelling names (a known word "understood", ModuleInterpret.Understands).
+    // something beyond the concept their spelling names (a known word "understood", LanguageAgent.Understands).
     private static string Understood(UKS pristine, List<string> sentences)
     {
         var tokens = sentences.SelectMany(sentence => Regex.Matches(sentence.ToLowerInvariant(), "[a-z]+").Select(match => match.Value)).ToList();
         var distinct = tokens.Distinct().ToList();
-        int spelled = distinct.Count(token => ModuleWord.FindWordsBySpelling(pristine, token).Any(word => !word.HasAncestor("unknownWordType")));
-        int understood = distinct.Count(token => ModuleWord.FindWordsBySpelling(pristine, token).Any(ModuleInterpret.Understands));
+        int spelled = distinct.Count(token => WordSpelling.FindWordsBySpelling(pristine, token).Any(word => !word.HasAncestor("unknownWordType")));
+        int understood = distinct.Count(token => WordSpelling.FindWordsBySpelling(pristine, token).Any(LanguageAgent.Understands));
         return $"Vocabulary for the corpus's {distinct.Count} distinct words ({tokens.Count} tokens): {spelled} have a word of a class " +
             $"(spelled as typed; regular forms read by rule are not counted), {understood} of them understood (a meaning beyond their spelling's concept).";
     }

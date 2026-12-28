@@ -49,10 +49,11 @@ open.MapPost  ("/sandboxes",        SandboxEndpoints.CreateSandbox);   // new sa
 // Everything else works in the caller's sandbox, named by ?session=ID (see SandboxSessionMiddleware).
 var api = app.MapGroup("/api").RequireSandbox();
 api.MapGet    ("/sandbox",          SandboxEndpoints.GetSandbox);      // status; also the keepalive poll
+api.MapGet    ("/size",             SandboxEndpoints.GetSize);         // how many Thoughts and links it holds
 
 // Knowledge
 api.MapGet    ("/thoughts",         ThoughtEndpoints.GetThoughts);     // read Thoughts: ?include=children,linksTo,history,graph
-api.MapGet    ("/tree",             TreeEndpoints.GetLevel);           // one level of the UKS tree (?id=, details, reverse, linkTypes)
+api.MapGet    ("/tree",             TreeEndpoints.GetLevel);           // one level of the UKS tree (?id=, details, reverse, linkTypes, depth)
 api.MapPost   ("/statements",       ThoughtEndpoints.AddStatement);    // add [source->type->target]
 api.MapDelete ("/thoughts",         ThoughtEndpoints.DeleteThought);   // delete a Thought or link
 api.MapGet    ("/attributes",       AttributeEndpoints.GetAttributes); // effective attributes, evidence, rule conditions
@@ -77,5 +78,16 @@ api.MapPost   ("/runner/stop",      RunnerEndpoints.Stop);             // end th
 api.MapPost   ("/runner/execute",   RunnerEndpoints.ExecuteInstruction); // execute one instruction (?instruction=)
 api.MapGet    ("/runner/context",   RunnerEndpoints.GetContextCases);  // how a context block's cases score now (?block=)
 api.MapGet    ("/runner/program",   RunnerEndpoints.GetProgram);       // a program's code and context blocks (?task=)
+
+// Learning (Lab 6, Experiment 1)
+api.MapPost   ("/agents/create-classes",    LearningEndpoints.CreateClasses);    // group Thoughts sharing attributes into classes
+api.MapPost   ("/agents/bubble-attributes", LearningEndpoints.BubbleAttributes); // move shared attributes up to the class
+api.MapPost   ("/hear",             LearningEndpoints.Hear);           // hear a phrase while attending to something
+api.MapGet    ("/meanings",         LearningEndpoints.GetMeanings);    // every word heard and what it may mean
+
+// Language (Lab 6, Experiments 2-4)
+api.MapPost   ("/language",         LanguageEndpoints.Read);           // read a sentence: words, templates, meaning, answer
+api.MapGet    ("/language/words",   LanguageEndpoints.GetWords);       // the words known (?language=)
+api.MapGet    ("/language/forms",   LanguageEndpoints.GetForms);       // how words are inflected, by rule or exception (?text=)
 
 await app.RunAsync();

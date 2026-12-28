@@ -1,6 +1,11 @@
 import { createQueryPanel } from './uks-query.js?v=20261212-windows';
 import { createSequencePanel } from './uks-sequences.js?v=20261203-float';
 import { createAlgorithmPanel, algorithmNames } from './uks-algorithms.js?v=20261216-combo2';
+import { createWordPanel, wordNames } from './uks-words.js?v=20261228-enter';
+import { createLanguagePanel, languageNames } from './uks-language.js?v=20261228-enter';
+import { createReadingPanel, readingNames } from './uks-reading.js?v=20261228-enter';
+import { createInflectionPanel, inflectionNames } from './uks-inflection.js?v=20261228-word';
+import { createTalkPanel, talkNames } from './uks-talk.js?v=20261228-enter';
 
 const queryNames=new Set(['thought-selector','attribute-editor','attribute-choices','attribute-search','attribute-results','candidate-results']);
 const sequenceNames=new Set(['word-input','color-pad','note-keyboard','sequence-input','sequence-actions','sequence-finder','sequence-match','remember-sequence','tune-selector','playback','sequence-library','sequence-results']);
@@ -8,7 +13,9 @@ const sequenceNames=new Set(['word-input','color-pad','note-keyboard','sequence-
 // Components share the page's UKS and graph, but own their controls/results.
 // A page lists component names in steps[].choices. createComponent() below routes
 // query/editor names to uks-query.js, sequence/music names to uks-sequences.js and
-// algorithm names (Lab 5) to uks-algorithms.js.
+// algorithm names (Lab 5) to uks-algorithms.js, word names (Lab 6) to uks-words.js,
+// language names (Lab 6, Experiment 2) to uks-language.js, inflection names
+// (Experiment 3) to uks-inflection.js, reading names (Experiment 4) to uks-reading.js, talk names (Experiment 5) to uks-talk.js.
 // Labels and actual control markup are created in those two files, not here.
 export function createDemoComponents({request,graph,perform,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps,panelTitle}) {
   const specs=steps.flatMap(step=>step.choices || []).filter(entry=>entry && typeof entry==='object');
@@ -52,6 +59,11 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
   const seenEventSequences = new Set();
   const q=queryNeeded?createQueryPanel({request,graph,perform,feedback,onSubject,onStoreChange,placeEditor:windows?.attributeEditor,config:{...defaults,...query},controls:document.createElement('div'),results:queryResults}):null;
   const a=algorithmsNeeded?createAlgorithmPanel({request,graph,perform,feedback,panelTitle}):null;
+  const w=specs.some(spec=>wordNames.has(spec.component))?createWordPanel({request,perform,feedback,panelTitle}):null;
+  const l=specs.some(spec=>languageNames.has(spec.component))?createLanguagePanel({request,perform,feedback,panelTitle}):null;
+  const r=specs.some(spec=>readingNames.has(spec.component))?createReadingPanel({request,perform,feedback,panelTitle}):null;
+  const i=specs.some(spec=>inflectionNames.has(spec.component))?createInflectionPanel({request,perform,feedback,panelTitle}):null;
+  const t=specs.some(spec=>talkNames.has(spec.component))?createTalkPanel({request,perform,feedback,panelTitle}):null;
   const s=sequenceNeeded?createSequencePanel({request,graph,perform,feedback,config:{words:[],fragments:[],notes:['C4','D4','E4','F4','G4','A4','B4','C5'],tunes:[],...sequence},controls:document.createElement('div'),results:sequenceResults}):null;
   for(const id of ['#query-controls','#query-results']) {const legacy=document.querySelector(id);if(legacy)legacy.style.display='none';}
   let mode='attributes',active=new Set(),mounted=[];
@@ -62,7 +74,7 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
       mode=next || 'attributes';active=new Set();mounted=[];
       q?.showStep(['attributes','candidates','exceptions'].includes(mode)?mode:'attributes');
       s?.showStep(['spelling','letters','colors','music'].includes(mode)?mode:'spelling');
-      a?.showStep();
+      a?.showStep();w?.showStep();l?.showStep();r?.showStep();i?.showStep();t?.showStep();
     },
     createComponent(spec) {
       const host=document.createElement('div');host.className='demo-component';
@@ -169,7 +181,7 @@ export function createDemoComponents({request,graph,perform,feedback,onSubject,o
         active.add({ activate: refresh, refresh });
         return host;
       }
-      let panel=queryNames.has(spec.component)?q:sequenceNames.has(spec.component)?s:algorithmNames.has(spec.component)?a:null;
+      let panel=queryNames.has(spec.component)?q:sequenceNames.has(spec.component)?s:algorithmNames.has(spec.component)?a:wordNames.has(spec.component)?w:languageNames.has(spec.component)?l:readingNames.has(spec.component)?r:inflectionNames.has(spec.component)?i:talkNames.has(spec.component)?t:null;
       if(spec.component==='results')panel=['spelling','letters','colors','music'].includes(mode)?s:q;
       if(!panel)throw new Error(`Unknown or unconfigured demo component: ${spec.component}`);
       const node=panel.createComponent(spec);

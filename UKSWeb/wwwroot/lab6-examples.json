@@ -1,0 +1,18 @@
+[
+  { "title": "Teach a new wording", "about": "“Dogs count as animals” becomes a template: a sequence with two wildcards.",
+    "lines": [{ "say": "Dogs count as animals." }, { "add": "Dogs are animals." }, { "say": "Cats count as animals." }, { "say": "What are cats?" }] },
+  { "title": "Teach a new way to ask", "about": "A question can be taught by asking it in words it knows.",
+    "lines": [{ "say": "Fido is outside." }, { "say": "Where does Fido tend to be?" }, { "add": "Where is Fido?" }, { "say": "Rover is inside." }, { "say": "Where does Rover tend to be?" }] },
+  { "title": "Teach a sentence that says two things", "about": "One template, two Relationships.",
+    "lines": [{ "say": "Fido chased the cat then Rover." }, { "add": "Fido chased the cat. Fido chased Rover." }, { "say": "Rover chased the ball then Fido." }, { "say": "What did Rover chase?" }] },
+  { "title": "Make “bigger” transitive", "about": "Give a reason with your answer, and it learns the rule.",
+    "lines": [{ "say": "Spot is bigger than Rover." }, { "say": "Rover is bigger than Fido." }, { "say": "Is Spot bigger than Fido?" }, { "add": "Yes, because Spot is bigger than Rover and Rover is bigger than Fido." }, { "say": "Is Spot bigger than Fido?" }] },
+  { "title": "Teach that “smaller” is the opposite", "after": "Make “bigger” transitive",
+    "about": "Whatever it knows of bigger, it now knows of smaller, and it can say no.",
+    "lines": [{ "say": "Is Fido smaller than Spot?" }, { "say": "Smaller is the opposite of bigger." }, { "say": "Is Fido smaller than Spot?" }, { "say": "Is Fido bigger than Spot?" }] },
+  { "title": "Make “more” transitive", "after": "Make “bigger” transitive",
+    "about": "“Older” is a second case, so “more” itself becomes transitive, and “happier” needs no teaching.",
+    "lines": [{ "say": "Spot is older than Rover." }, { "say": "Rover is older than Fido." }, { "say": "Is Spot older than Fido?" }, { "add": "Yes, because Spot is older than Rover and Rover is older than Fido." }, { "say": "Spot is happier than Rover." }, { "say": "Rover is happier than Fido." }, { "say": "Is Spot happier than Fido?" }] },
+  { "title": "Teach an exception", "about": "A plural no rule could make.",
+    "lines": [{ "say": "The plural of mouse is mice." }, { "say": "Mice are animals." }, { "say": "What is a mouse?" }] }
+]

@@ -1,4 +1,4 @@
-using BrainSimulator.Modules;
+using UKS.Agents;
 using UKS.Helpers;
 using Xunit;
 
@@ -11,16 +11,16 @@ namespace UKS.Tests;
 // means dog), so what is stored is shared.
 public class ModuleInterpretFrenchTests
 {
-    private static (UKS store, ModuleInterpret module) FrenchInterpreter()
+    private static (UKS store, LanguageAgent module) FrenchInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }
 
-    private static string Say(ModuleInterpret module, string sentence)
+    private static string Say(LanguageAgent module, string sentence)
     {
         module.Input(sentence, rememberUnknownWords: true);
         return module.Answer;
@@ -50,7 +50,7 @@ public class ModuleInterpretFrenchTests
         var (store, _) = FrenchInterpreter();
         foreach (Thought thought in store.AtomicThoughts.ToList()) thought.RemoveLinks(store.Labeled("inLanguage"));
         Assert.Null(store.Labeled("w:cat").GetTargetOfFirstLinkOfType("inLanguage"));
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         Assert.Equal("OK.", Say(module, "The cat is outside."));

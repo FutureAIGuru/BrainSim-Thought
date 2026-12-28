@@ -72,7 +72,7 @@ dog", "Mom made a cake", "Look at the cat", "Please close the door" all win as `
   `Fit` scores a reading by what its relationship types expect.
 - **Learning by credit**: templates have weights, a captured template starts plastic at 0.25,
   `Credit` strengthens the winning match tree (RECOGNITION.md phase 8). Prune isn't built.
-- **Sequence discovery** (`UKS/UKS.Agents.Sequences.cs`, `SequenceAgents.DiscoverSequenceTemplates`): from a population of sequences, find templates (fixed elements plus class
+- **Sequence discovery** (`UKS/Agents/Agent.Sequences.cs`, `SequenceAgents.DiscoverSequenceTemplates`): from a population of sequences, find templates (fixed elements plus class
   wildcards, each wildcard a class of the observed fillers), keeping every member as an `evidence` link.
   Used by ModuleText's phrase templates (`Tests/ModuleTextSequenceBubbleEvaluationTests.cs`).
 - **Learning by repetition** (`ModuleVisualInput.ObservePhraseMeanings`): each heard word gets a plastic
@@ -164,7 +164,7 @@ failures. Review after each.
 
 ## Built, 2026-12-20
 
-**(a) Approximate reading** (`ModuleInterpret.SoftFailure.cs`, `ReadApproximately`). Built in the interpreter, not
+**(a) Approximate reading** (`Agent.Language.SoftFailure.cs`, `ReadApproximately`). Built in the interpreter, not
 the engine (simplest first: a walk step covers input words, and binding, `Lent` and `fills` all depend on that).
 When nothing reads a sentence, edited versions of it are read, each through the whole pipeline in a transaction
 of its own (undone unless understood, so a failed try leaves nothing): skip a word that is said twice or whose
@@ -181,7 +181,7 @@ sentence records its edits (`skippedWord`, `insertedWord`, `relaxedRule`). Data:
 (`hasChunks`: from the left, the longest phrase that takes no new word, as a chunk Thought `nounPhraseChunk`
 `chunkOf` nounPhrase, so learning never touches the template classes; else the word itself).
 
-**(c) `PlasticityAgents`** (`UKS/UKS.Agents.Plasticity.cs`, `PlasticityRules`): `Hypothesize` (a plastic link at
+**(c) `PlasticityAgents`** (`UKS/Agents/Agent.Plasticity.cs`, `PlasticityRules`): `Hypothesize` (a plastic link at
 0.1, or +0.1 if it exists) and `Observe` (reinforce the supported, decay the relevant unsupported ×0.9, prune under
 0.05, consolidate at 0.9 by removing rivals under 0.5; a winner stays plastic; knowledge is never changed).
 ModuleVisualInput is unchanged. Used for learned edits (`[w:is->learnedEdit->extraWord]`, reinforced each time an

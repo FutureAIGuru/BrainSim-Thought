@@ -11,12 +11,12 @@ public partial class ModuleInflectDlg : ModuleBaseDlg
         // The parent module is set after construction.
         Loaded += (_, _) =>
         {
-            ExampleRelationship.ItemsSource = Module.ExampleRelationships();
+            ExampleRelationship.ItemsSource = Agent.ExampleRelationships();
             ExampleRelationship.SelectedItem = "hasPlural";
         };
     }
 
-    private ModuleInflect Module => (ModuleInflect)ParentModule;
+    private UKS.Agents.InflectionAgent Agent => ((ModuleInflect)ParentModule).Agent;
     private string Relationship => ExampleRelationship.SelectedItem as string ?? "";
 
     // Enter shows what the stored forms and the inflection rules make of the typed word.
@@ -24,7 +24,7 @@ public partial class ModuleInflectDlg : ModuleBaseDlg
     {
         if (e.Key != Key.Enter) return;
         e.Handled = true;
-        Output.Text = Module.Report(WordInput.Text);
+        Output.Text = Agent.Report(WordInput.Text);
     }
 
     // Enter goes from the word to its form, and from the form adds the example.
@@ -47,7 +47,7 @@ public partial class ModuleInflectDlg : ModuleBaseDlg
 
     private void AddExample()
     {
-        Output.Text = Module.AddExample(ExampleWord.Text, Relationship, ExampleForm.Text);
+        Output.Text = Agent.AddExample(ExampleWord.Text, Relationship, ExampleForm.Text);
         ExampleWord.Focus();
         ExampleWord.SelectAll();
     }
@@ -56,12 +56,12 @@ public partial class ModuleInflectDlg : ModuleBaseDlg
     {
         if (e.Key != Key.Enter) return;
         e.Handled = true;
-        Output.Text = Module.UseExamples(TryWord.Text, Relationship);
+        Output.Text = Agent.UseExamples(TryWord.Text, Relationship);
     }
 
-    private void TryWordClick(object sender, RoutedEventArgs e) => Output.Text = Module.UseExamples(TryWord.Text, Relationship);
+    private void TryWordClick(object sender, RoutedEventArgs e) => Output.Text = Agent.UseExamples(TryWord.Text, Relationship);
 
-    private void RemoveRegularClick(object sender, RoutedEventArgs e) => Output.Text = Module.RemoveRegularExamples(Relationship);
+    private void RemoveRegularClick(object sender, RoutedEventArgs e) => Output.Text = Agent.RemoveRegularExamples(Relationship);
 
-    private void ForgetExamplesClick(object sender, RoutedEventArgs e) => Output.Text = Module.ForgetExamples(Relationship);
+    private void ForgetExamplesClick(object sender, RoutedEventArgs e) => Output.Text = Agent.ForgetExamples(Relationship);
 }

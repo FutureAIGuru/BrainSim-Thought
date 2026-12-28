@@ -1,0 +1,38 @@
+/* Lab 6, Experiment 2 (uks-language.js). */
+.language-lesson { display: flex; flex-direction: column; gap: 14px; }
+.language-lesson section { display: flex; flex-direction: column; gap: 6px; }
+.language-lesson [hidden] { display: none !important; }
+.language-lesson h3 { margin: 0; font-size: 12px; color: var(--blue); }
+.language-choices { display: flex; gap: 6px; }
+.language-choices button { flex: 1; font-size: 12px; padding: 5px 6px; }
+.language-choices button[aria-pressed="true"] { border-color: var(--blue); background: #33204b; }
+.language-sentence { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.language-sentence .words { flex: 1; font-size: 13px; }
+.language-sentence .words { display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; row-gap: 3px; }
+.language-sentence .combo > input { font: inherit; color: #efbd64; padding: 3px 6px; }
+.language-sentence .combo > button { flex: 0 0 22px; padding: 2px; }
+.language-lesson .yes-no { display: flex; gap: 6px; }
+.language-sentence button { flex: none; font-size: 12px; padding: 5px 9px; }
+.language-answer { min-height: 1.5em; font-size: 15px; color: #efbd64; white-space: pre-line; }
+
+/* The figure, over the graph's panel. */
+.language-cover { position: absolute; inset: 0; z-index: 50; background: var(--panel); display: flex; flex-direction: column; padding: 10px; gap: 8px; }
+.language-figure { flex: 3 1 0; min-height: 0; width: 100%; }
+.figure-box rect { fill: #2b1a45; stroke: #76559a; stroke-width: 1.5; transition: fill .15s, stroke .15s; }
+.figure-box.lit rect { fill: #17466f; stroke: var(--blue); stroke-width: 3; }
+.language-figure text { font-family: 'Open Sans', sans-serif; fill: #f3eef9; }
+.language-figure .box-title { text-anchor: middle; font-size: 17px; font-weight: 700; }
+.language-figure .box-detail { text-anchor: middle; font-size: 12px; fill: #bdb0ce; }
+.language-figure .arrow-label { font-size: 15px; font-weight: 600; paint-order: stroke; stroke: var(--panel); stroke-width: 6px; stroke-linejoin: round; }
+.language-figure .asked, .language-figure .found { fill: #d2b4f5; }
+.language-figure .said { fill: #efbd64; }
+.figure-arrow { fill: none; stroke: #efbd64; stroke-width: 3; }
+.arrow-head { fill: #efbd64; }
+.figure-token { fill: #fff; stroke: var(--blue); stroke-width: 4; }
+.language-below { flex: 2 1 0; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border); padding-top: 8px; }
+.language-below[hidden] { display: none; }
+.language-below h2 { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+.language-below .word-tree { flex: 1; min-height: 0; }
+.language-below .uks-tree { min-height: 0; font-size: 12px; }
+.language-below .tree-row { padding-block: 0; line-height: 1.3; }
+.language-below .tree-counts, .language-below .tree-make-root { display: none; }

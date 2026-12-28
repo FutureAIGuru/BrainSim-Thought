@@ -1,4 +1,4 @@
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -13,11 +13,11 @@ public class ModuleInterpretAddedInputTests
     private readonly ITestOutputHelper output;
     public ModuleInterpretAddedInputTests(ITestOutputHelper output) => this.output = output;
 
-    private static (UKS store, ModuleInterpret module) FreshInterpreter()
+    private static (UKS store, LanguageAgent module) FreshInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }
@@ -32,7 +32,7 @@ public class ModuleInterpretAddedInputTests
         module.NewInput("Fido pursued the cat.", rememberUnknownWords: true);
         string report = module.Add("Rover is brown.", rememberUnknownWords: true);
         output.WriteLine(report);
-        Assert.Equal("That doesn't explain \"Fido pursued the cat.\". Can you say it another way?", module.Answer);
+        Assert.Equal("That doesn't explain \"Fido pursued the cat.\". Can you put it another way?", module.Answer);
         Assert.True(module.WaitsForExplanation);
         Assert.False(Stored(store, "rover", "is", "brown"));  // not read as a statement of its own
 

@@ -1,12 +1,12 @@
 using System.Linq;
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 using Xunit.Abstractions;
 
 namespace UKS.Tests;
 
 /// <summary>
-/// ModuleInflect: regular forms come from spelling rules (UKSContent/Inflections.txt), only exceptions
+/// InflectionAgent: regular forms come from spelling rules (UKSContent/Inflections.txt), only exceptions
 /// are stored, and each rule also runs backward to recognize a form.
 /// </summary>
 public class ModuleInflectTests
@@ -14,16 +14,16 @@ public class ModuleInflectTests
     private readonly ITestOutputHelper output;
     public ModuleInflectTests(ITestOutputHelper output) => this.output = output;
 
-    private static (UKS store, ModuleInflect module) FreshInflector()
+    private static (UKS store, InflectionAgent module) FreshInflector()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInflect { theUKS = store, KnowledgeFiles = ModuleInflect.CoreFiles };
+        var module = new InflectionAgent(store) { KnowledgeFiles = InflectionAgent.CoreFiles };
         module.Initialize();
         return (store, module);
     }
 
-    private static string Form(UKS store, ModuleInflect module, string word, string inflection) =>
+    private static string Form(UKS store, InflectionAgent module, string word, string inflection) =>
         module.Forms(store.Labeled(word), store.Labeled(inflection)).Select(form => form.form).FirstOrDefault();
 
     [Theory]
@@ -318,7 +318,7 @@ public class ModuleInflectTests
             "[w:publicly->is-a->wordForm]", "[w:publicly->spelled->^p u b l i c l y]", "[w:public->hasAdverbial->w:publicly]"]);
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInflect { theUKS = store, KnowledgeFiles = [.. ModuleInflect.CoreFiles, file] };
+        var module = new InflectionAgent(store) { KnowledgeFiles = [.. InflectionAgent.CoreFiles, file] };
         module.Initialize();
         System.IO.File.Delete(file);
 

@@ -1,0 +1,17 @@
+{
+  "English": [
+    {"look": "O1", "hear": ["This is Fido.", "Good dog.", "Fido!", "Dog."]},
+    {"look": "O2", "hear": ["This is Rover.", "Good dog, Rover.", "Dog."]},
+    {"look": "O3", "hear": ["This is Spot.", "Good dog, Spot.", "Dog."]}
+  ],
+  "Spanish": [
+    {"look": "O1", "hear": ["Este es Fido.", "Buen perro.", "Fido!", "Perro."]},
+    {"look": "O2", "hear": ["Este es Rover.", "Buen perro, Rover.", "Perro."]},
+    {"look": "O3", "hear": ["Este es Spot.", "Buen perro, Spot.", "Perro."]}
+  ],
+  "French": [
+    {"look": "O1", "hear": ["Voici Fido.", "Bon chien.", "Fido!", "Chien."]},
+    {"look": "O2", "hear": ["Voici Rover.", "Bon chien, Rover.", "Chien."]},
+    {"look": "O3", "hear": ["Voici Spot.", "Bon chien, Spot.", "Chien."]}
+  ]
+}

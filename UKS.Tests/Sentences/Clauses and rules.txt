@@ -72,7 +72,7 @@ Fido is outside.
 Is Fido green?  =>  I don't know.
 
 # Without the comma a condition first is not understood.
-If Fido is outside Fido is green.  =>  I don't understand. Can you say it another way?
+If Fido is outside Fido is green.  =>  I don't understand. Can you put it another way?
 
 # A sentence read whole is not split into clauses.
 Fido and Rover are dogs.  =>  [fido->is-a->dog] [rover->is-a->dog]

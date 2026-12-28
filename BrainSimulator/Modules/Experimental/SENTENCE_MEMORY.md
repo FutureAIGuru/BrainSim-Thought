@@ -21,7 +21,7 @@ work without it"). An active memory of a few dozen sentences should be enough; f
 - Core: `UKS.AddUnsharedSequence` (a flat sequence never shared with an identical one), and
   `UKS.ChangeOutsideUndo` (writes inside an open transaction that no undo reverses). Both in
   `PublicAPI.Unshipped.txt`. The second is a bridge until journaling goes.
-- `ModuleInterpret.SentenceMemory.cs`: while the input itself is read (`recordingInput`; not soft-failure tries
+- `Agent.Language.SentenceMemory.cs`: while the input itself is read (`recordingInput`; not soft-failure tries
   or teaching re-reads), its record is written outside the undo history (`AsRecord`): `SentenceIn*`, its own
   character and word sequences, new words (as words of no class), what each word was read as, every match
   (recorded on its words since 2026-12-23), fill and meaning. After the reading, `Remember` adds `hadOutcome` (stated, asked,

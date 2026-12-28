@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 
 namespace UKS.Tests;
@@ -19,7 +19,7 @@ public class InterpretProbe
         if (string.IsNullOrEmpty(file)) return;
         string outFile = Environment.GetEnvironmentVariable("INTERPRET_PROBE_OUT") ?? file + ".out";
         using var writer = new StreamWriter(outFile);
-        ModuleInterpret? module = null;
+        LanguageAgent? module = null;
         foreach (string raw in File.ReadAllLines(file))
         {
             string line = raw.Trim();
@@ -36,7 +36,7 @@ public class InterpretProbe
             {
                 var store = new UKS();
                 store.CreateInitialStructure();
-                module = new ModuleInterpret { theUKS = store };
+                module = new LanguageAgent(store);
                 module.Initialize();
             }
             var clock = System.Diagnostics.Stopwatch.StartNew();

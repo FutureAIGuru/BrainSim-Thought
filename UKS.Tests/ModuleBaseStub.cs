@@ -1,4 +1,4 @@
-// UKS.Tests compiles ModuleInterpret.cs, ModuleAlgorithm.cs (and ModuleWord.Spelling.cs) without the WPF host.
+// UKS.Tests compiles ModuleAlgorithm.cs without the WPF host.
 // The real ModuleBase depends on MainWindow and WPF dialogs; this supplies only the members
 // those modules use. Tests always assign theUKS explicitly.
 namespace BrainSimulator.Modules;

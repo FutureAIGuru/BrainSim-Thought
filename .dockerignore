@@ -1,4 +1,4 @@
-# The build context needs the web/UKS projects and packaged XML demos.
+# The build context needs the web/UKS projects, packaged XML demos and the languages' files.
 **
 !UKS/
 !UKS/**
@@ -7,6 +7,10 @@
 !BrainSimulator/
 !BrainSimulator/UKSContent/
 !BrainSimulator/UKSContent/*.xml
+!BrainSimulator/UKSContent/BasicWords*.txt
+!BrainSimulator/UKSContent/Inflections*.txt
+!BrainSimulator/UKSContent/Templates*.txt
+!BrainSimulator/UKSContent/Replies*.txt
 **/bin/
 **/obj/
 UKS/Documentation/

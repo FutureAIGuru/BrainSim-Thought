@@ -1,4 +1,3 @@
-using BrainSimulator.Modules;
 using Xunit;
 using UKS.Helpers;
 using UKS.Agents;
@@ -12,11 +11,11 @@ namespace UKS.Tests;
 /// </summary>
 public class ModuleInterpretRoleTests
 {
-    private static (UKS store, ModuleInterpret module) FreshInterpreter()
+    private static (UKS store, LanguageAgent module) FreshInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }
@@ -107,9 +106,9 @@ public class ModuleInterpretRoleTests
         // A saved network already holds the earlier sequences, without roles.
         store.ProcessSingleLine("[clauseTemplate->hasWords->^??.nounPhrase ??.predicate]");
         store.ProcessSingleLine("[classificationTemplate->hasWords->^??.nounPhrase ??.classificationPhrase ??.noun]");
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
 
-        module.UKSInitializedNotification();
+        module.Initialize();
 
         Thought hasWords = store.Labeled("hasWords");
         foreach (string name in new[] { "clauseTemplate", "classificationTemplate" })

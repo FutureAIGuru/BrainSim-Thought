@@ -27,7 +27,7 @@ internal, what moves out, and the order of the work. Each member's fate is check
 - **Agents:** processes that reorganize the store (abstract, consolidate, count, prune). They may use
   only the public API, are packaged as extension methods in their own file and namespace, and can be
   run on demand or with `RunPeriodically`. The clock and TimeToLive expiry stay in the core. One agent
-  keeps state between runs: `AlgorithmRunner` (UKS.Agents.Algorithms.cs), which executes programs
+  keeps state between runs: `AlgorithmRunner` (Agent.Algorithms.cs), which executes programs
   stored as Thoughts one wave at a time (`RunOnce`, `RunToEnd`, `RunOnTimer`; see ALGORITHMS.md).
 
 ## ThoughtRef
@@ -119,7 +119,7 @@ Thoughts), UKS.Labels.cs (label index and notation), UKS.Statement.cs (storing l
 (what is known), UKS.Exclusivity.cs, UKS.Search.cs (resemblance), UKS.Actions.cs, UKS.History.cs;
 UKS.Sequence.cs, UKS.SequenceSearch.cs, UKS.SequenceApproximate.cs, UKS.Characters.cs; UKS.Time.cs,
 UKS.Journal.cs (undo), UKS.Initialize.cs, UKS.TextFile.cs, UKS.XMLFile.cs; agents and helpers
-(UKS.Agents.Classes.cs, UKS.Agents.Sequences.cs, UKS.Agents.Algorithms.cs, UKS.Helpers.cs); UKS.ApiFreeze.cs.
+(Agent.Classes.cs, Agent.Sequences.cs, Agent.Algorithms.cs, UKS.Helpers.cs); UKS.ApiFreeze.cs.
 The Doxyfile's INPUT lists the files in this order and SORT_MEMBER_DOCS is NO, so the documentation
 follows the source; a new file must be added to INPUT or it is left out of the documentation.
 
@@ -149,8 +149,8 @@ Each phase ends with the solution, UKSWeb and iOS building, all tests green, and
       `Link.SameConnection` (same type, same source and target by identity, nested Links compared
       the same way). The case-insensitive label match in `HasLink` is gone.
 - [x] **F. Agents layer:** extension methods in namespace `UKS.Agents`, using only the public API
-      (checked by compiling them outside the UKS assembly): `ClassAgents` (UKS.Agents.Classes.cs) and
-      `SequenceAgents` (UKS.Agents.Sequences.cs). Callers add `using UKS.Agents;`;
+      (checked by compiling them outside the UKS assembly): `ClassAgents` (Agent.Classes.cs) and
+      `SequenceAgents` (Agent.Sequences.cs). Callers add `using UKS.Agents;`;
       call syntax is unchanged. Whole-store agents walk the hierarchy from its roots instead of the
       internal set of all Thoughts. `RunPeriodically` and `ReplaceThoughtReferences` stay in the core
       (see their rows); new public `UKS.IsWildcard`. The common-sequence types are internal.
@@ -222,7 +222,7 @@ Totals by name: Core 105, Internal 45, Delete 17, Agent 13, Undocumented 11, Mov
 | `BalanceTree` | Agent | ClassAgents | done |
 | `BeginTransaction` | Internal | TryChange, ChangeUndoably and UndoLast are the public undo | done |
 | `BubbleAttributes` | Agent | ClassAgents | done |
-| `BubbleSharedSequences` | Agent | SequenceAgents; since 2026-12-26 bubbles the change between related sequences (dog, dogs), with `ApplyBubbledSequence` and `GetBubbledSequence` | done |
+| `BubbleSharedSequences` | Agent | SequenceAgents | done |
 | `CanUndo` | Core |  | |
 | `ChangeUndoably` | Core |  | |
 | `CharacterPrefix` | Move | letters are language content: word module; deferred (see Open) |  |
@@ -286,6 +286,7 @@ Totals by name: Core 105, Internal 45, Delete 17, Agent 13, Undocumented 11, Mov
 | `LinkCount` | Core |  | |
 | `LinksAreExclusive` | Core | public (decided) | done |
 | `LoadUKSfromXMLFile` | Core | renamed LoadXml | done |
+| `MaterializeCommonSequence` | Agent | SequenceAgents, internal (its pattern type is internal; only tests call it) | done |
 | `ProcessSingleLine` | Core |  | |
 | `ProcessSingleLineWithNesting` | Core |  | |
 | `PromoteToSeqElement` | Internal |  | done |

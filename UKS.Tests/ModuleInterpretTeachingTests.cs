@@ -1,4 +1,4 @@
-using BrainSimulator.Modules;
+using UKS.Agents;
 using UKS.Helpers;
 using Xunit;
 
@@ -13,11 +13,11 @@ public class ModuleInterpretTeachingTests
     private const string Sentence = "The cat chased Fido then Rover.";
     private const string Explanation = "The cat chased Fido. The cat chased Rover.";
 
-    private static (UKS store, ModuleInterpret module) FreshInterpreter()
+    private static (UKS store, LanguageAgent module) FreshInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }
@@ -34,7 +34,7 @@ public class ModuleInterpretTeachingTests
         var (store, module) = FreshInterpreter();
 
         module.Input(Sentence, rememberUnknownWords: true);
-        Assert.Equal("I don't understand. Can you say it another way?", module.Answer);
+        Assert.Equal("I don't understand. Can you put it another way?", module.Answer);
         string report = module.Input(Explanation, rememberUnknownWords: true);
 
         Assert.StartsWith("Thanks, I understand now.", module.Answer);

@@ -38,7 +38,7 @@ Est-ce que Rover est noir ?  =>  Rover est noir.
 Fido a une queue.  =>  D'accord.
 Fido is a dog.
 Le chien glorp le.  =>  Je ne comprends pas. Pouvez-vous le dire autrement ?
-The dog glorps the.  =>  I don't understand. Can you say it another way?
+The dog glorps the.  =>  I don't understand. Can you put it another way?
 
 # A store loaded again knows each words language.
 The cat is outside.  =>  [cat0->located->outside]

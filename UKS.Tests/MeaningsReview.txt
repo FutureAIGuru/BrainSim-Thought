@@ -440,6 +440,7 @@ w:having = having < functionMeaning < languageElement
 w:fine =
 w:kind =
 w:of =
+w:opposite =
 w:thank =
 w:upon =
 wf:c'est =

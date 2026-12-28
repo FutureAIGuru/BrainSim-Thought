@@ -677,6 +677,11 @@
 [synonymAdjectiveTemplate->hasWords->^??.adjective.namedFormRole ??.definingWord ??.adjective.ofFormRole]
 [synonymAdjectiveTemplate->means->[??.adjective.namedFormRole->sameMeaningAs.!->??.adjective.ofFormRole]]
 [synonymAdjectiveTemplate->hasProperty->readsOnly]
+# "Smaller is the opposite of bigger": two comparisons, each the other turned around (Synonyms.cs).
+[oppositeTemplate->is-a->template]
+[oppositeTemplate->hasWords->^??.adjective.comparative.namedFormRole w:is w:the w:opposite w:of ??.adjective.comparative.ofFormRole]
+[oppositeTemplate->means->[??.adjective.comparative.namedFormRole->oppositeOf.!->??.adjective.comparative.ofFormRole]]
+[oppositeTemplate->hasProperty->readsOnly]
 # "A beagle is a kind of dog."
 [kindOfTemplate->is-a->template]
 [kindOfTemplate->is-a->clause]

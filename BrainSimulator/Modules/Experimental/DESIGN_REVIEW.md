@@ -54,7 +54,7 @@ Everything else (meanings, rules, exclusivity) is ordinary UKS knowledge.
 | 8 After | soft failure reads again with edits; the sentence record; fading | partly |
 
 Where matching ends and meaning starts: the end of the loop in `RecognizeByWalking`
-(`UKS/UKS.Agents.Recognition.cs` ~594); `ModuleInterpret.cs` ~297 then calls `GetMeanings`, which
+(`UKS/Agents/Agent.Recognition.cs` ~594); `Agent.Language.cs` ~297 then calls `GetMeanings`, which
 binds a meaning for every match, losers included, before `CoveringMatches` picks the winner.
 
 ## Matches: what a `templateMatch*` holds
@@ -163,9 +163,9 @@ Switches for the code — the drift:
 
 ### Code (lines)
 
-ModuleInterpret.cs 1462, Recognition 870, Generation 789, SoftFailure 562, Teaching 491, Knowledge 408,
+Agent.Language.cs 1462, Recognition 870, Generation 789, SoftFailure 562, Teaching 491, Knowledge 408,
 Reference 395, Replies 206, Answers 201, Report 179, SentenceMemory 134, Explanation 122, Spelling 91,
-Pronouns 88, Learning 38: 6,036 lines, plus the engine (`UKS/UKS.Agents.Recognition.cs`).
+Pronouns 88, Learning 38: 6,036 lines, plus the engine (`UKS/Agents/Agent.Recognition.cs`).
 
 ### Templates
 

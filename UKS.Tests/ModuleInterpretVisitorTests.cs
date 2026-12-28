@@ -1,4 +1,4 @@
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 
 namespace UKS.Tests;
@@ -9,11 +9,11 @@ namespace UKS.Tests;
 /// </summary>
 public class ModuleInterpretVisitorTests
 {
-    private static ModuleInterpret NewModule()
+    private static LanguageAgent NewModule()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return module;
     }
@@ -21,12 +21,12 @@ public class ModuleInterpretVisitorTests
     [Fact]
     public void CountingStoresNothing()
     {
-        ModuleInterpret module = NewModule();
+        LanguageAgent module = NewModule();
         module.NewInput("Rover is a dog.", rememberUnknownWords: true);
-        int known = module.theUKS.Labeled("world")!.LinksTo.Count;
+        int known = module.Store.Labeled("world")!.LinksTo.Count;
         module.NewInput("How many dogs are there?", rememberUnknownWords: true);
         Assert.Equal("There are 2 dogs.", module.Answer);
-        Assert.Equal(known, module.theUKS.Labeled("world")!.LinksTo.Count);
+        Assert.Equal(known, module.Store.Labeled("world")!.LinksTo.Count);
         module.NewInput("Spot is a dog.", rememberUnknownWords: true);
         module.NewInput("How many dogs are there?", rememberUnknownWords: true);
         Assert.Equal("There are 3 dogs.", module.Answer);
@@ -35,12 +35,12 @@ public class ModuleInterpretVisitorTests
     [Fact]
     public void ARequestStoresNothing()
     {
-        ModuleInterpret module = NewModule();
+        LanguageAgent module = NewModule();
         module.NewInput("Fido is a dog.", rememberUnknownWords: true);
-        Thought fido = module.theUKS.Labeled("fido")!;
+        Thought fido = module.Store.Labeled("fido")!;
         int known = fido.LinksTo.Count;
         foreach (string request in new[] { "Tell me about Fido.", "Name some dogs.", "Hello." }) module.NewInput(request, rememberUnknownWords: true);
         Assert.Equal(known, fido.LinksTo.Count);
-        Assert.Null(module.theUKS.Labeled("describedBy.!"));
+        Assert.Null(module.Store.Labeled("describedBy.!"));
     }
 }

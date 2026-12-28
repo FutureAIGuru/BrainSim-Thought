@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -225,14 +225,14 @@ public class InterpretGridExperiment
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         if (setup != "") module.NewInput(setup, rememberUnknownWords: true);
         module.NewInput(question, rememberUnknownWords: true);
         if (Expected(module.Answer, expect, answerWord)) { detail = $"{question} → {Flat(module.Answer)}"; return 'k'; }
         module.NewInput(statement, rememberUnknownWords: true);
         string told = Flat(module.Answer);
-        if (told.StartsWith("I don't understand. Can you say")) { detail = $"{statement} → {told}"; return 'S'; }
+        if (told.StartsWith("I don't understand. Can you put")) { detail = $"{statement} → {told}"; return 'S'; }
         if (!told.StartsWith("OK") && !told.StartsWith("I already know")) { detail = $"{statement} → {told}"; return 's'; }
         module.NewInput(question, rememberUnknownWords: true);
         string answer = Flat(module.Answer);

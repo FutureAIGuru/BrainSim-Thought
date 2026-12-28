@@ -6,8 +6,11 @@ public static class Quota
     /// <summary>What the limit counts: Thoughts, links and sequence elements.</summary>
     public static int Size(UKS.UKS store) => store.ThoughtCount() + store.LinkCount() + store.SequenceElementCount();
 
-    /// <summary>How much the sandbox has added to the content it started with.</summary>
-    public static int AddedSoFar(Sandbox sandbox) => Size(sandbox.Store) - sandbox.InitialSize;
+    /// <summary>About how much memory a store takes: a Thought or link with its label averages 400 bytes (measured 2026-12-28).</summary>
+    public static double Megabytes(UKS.UKS store) => Size(store) * 400 / 1e6;
+
+    /// <summary>How much the sandbox has added to the content it started with, beyond its <see cref="Sandbox.Allowance"/>.</summary>
+    public static int AddedSoFar(Sandbox sandbox) => Size(sandbox.Store) - sandbox.InitialSize - sandbox.Allowance;
 
     /// <summary>
     /// The 409 response if the sandbox has already added its limit, else null. Checked before a change,

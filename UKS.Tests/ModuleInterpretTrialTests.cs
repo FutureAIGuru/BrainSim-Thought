@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 using UKS.Helpers;
 
@@ -7,16 +7,16 @@ namespace UKS.Tests;
 
 /// <summary>
 /// The trial sentences in BrainSimulator/UKSContent/InterpretTrials.txt, run headlessly through
-/// ModuleInterpret.Input() exactly as the dialog does (rememberUnknownWords: true). Each case starts
+/// LanguageAgent.Input() exactly as the dialog does (rememberUnknownWords: true). Each case starts
 /// from a fresh UKS, as the trial file instructs. Expected relationships use the file's own notation.
 /// </summary>
 public class ModuleInterpretTrialTests
 {
-    private static (UKS store, ModuleInterpret module) FreshInterpreter()
+    private static (UKS store, LanguageAgent module) FreshInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }

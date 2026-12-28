@@ -1,0 +1,6 @@
+/* The size of the UKS, along the bottom of the graph's panel (uks-size.js). */
+.uks-size { position: relative; z-index: 60; flex: none; height: 42px; display: flex; align-items: center; justify-content: center; gap: 26px; background: #211331; border-top: 1px solid #76559a; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.uks-size b { color: var(--blue); font-size: 12px; }
+.uks-size strong { color: #efbd64; font-size: 17px; font-variant-numeric: tabular-nums; }
+/* What covers the graph stops above it. */
+.workspace:has(> .uks-size) > :is(.lab-cover, .language-cover, .word-trees) { bottom: 42px; }

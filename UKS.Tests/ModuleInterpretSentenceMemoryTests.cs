@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
-using BrainSimulator.Modules;
+using UKS.Agents;
 using UKS.Helpers;
 using Xunit;
 
@@ -13,11 +13,11 @@ namespace UKS.Tests;
 /// </summary>
 public class ModuleInterpretSentenceMemoryTests
 {
-    private static (UKS store, ModuleInterpret module) FreshInterpreter()
+    private static (UKS store, LanguageAgent module) FreshInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }
@@ -161,7 +161,7 @@ public class ModuleInterpretSentenceMemoryTests
         sentence.Delete();
         Assert.True(Recorded(store).Count > kept);
 
-        var reopened = new ModuleInterpret { theUKS = store };
+        var reopened = new LanguageAgent(store);
         reopened.Initialize();
 
         Assert.Equal(kept, Recorded(store).Count);

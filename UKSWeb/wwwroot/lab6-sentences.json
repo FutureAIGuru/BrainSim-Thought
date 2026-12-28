@@ -1,0 +1,49 @@
+{
+  "languages": { "EN": "English", "ES": "Español", "FR": "Français" },
+  "enter": { "EN": "Enter", "ES": "Enviar", "FR": "Envoyer" },
+  "beforeVowel": { "EN": { "a": "an" } },
+  "blanks": {
+    "kind": {
+      "dog": { "EN": "dogs", "ES": "los perros", "FR": "les chiens" },
+      "cat": { "EN": "cats", "ES": "los gatos", "FR": "les chats" }
+    },
+    "who": {
+      "fido": { "EN": "Fido", "ES": "Fido", "FR": "Fido" },
+      "rover": { "EN": "Rover", "ES": "Rover", "FR": "Rover" },
+      "cat": { "EN": "the cat", "ES": "el gato", "FR": "le chat" }
+    },
+    "class": {
+      "dog": { "EN": "dog", "ES": "perro", "FR": "chien" },
+      "cat": { "EN": "cat", "ES": "gato", "FR": "chat" },
+      "animal": { "EN": "animal", "ES": "animal", "FR": "animal" }
+    },
+    "color": {
+      "black": { "EN": "black", "ES": "negro", "FR": "noir" },
+      "white": { "EN": "white", "ES": "blanco", "FR": "blanc" },
+      "brown": { "EN": "brown", "ES": "marrón", "FR": "brun" },
+      "gray": { "EN": "gray", "ES": "gris", "FR": "gris" },
+      "red": { "EN": "red", "ES": "rojo", "FR": "rouge" },
+      "orange": { "EN": "orange", "ES": "naranja", "FR": "orange" },
+      "yellow": { "EN": "yellow", "ES": "amarillo", "FR": "jaune" },
+      "green": { "EN": "green", "ES": "verde", "FR": "vert" },
+      "blue": { "EN": "blue", "ES": "azul", "FR": "bleu" },
+      "purple": { "EN": "purple", "ES": "morado", "FR": "violet" },
+      "pink": { "EN": "pink", "ES": "rosa", "FR": "rose" }
+    },
+    "place": {
+      "yard": { "EN": "the yard", "ES": "el jardín", "FR": "le jardin" },
+      "kitchen": { "EN": "the kitchen", "ES": "la cocina", "FR": "la cuisine" },
+      "doghouse": { "EN": "the doghouse", "ES": "la caseta", "FR": "la niche" },
+      "house": { "EN": "the house", "ES": "la casa", "FR": "la maison" }
+    }
+  },
+  "sentences": [
+    { "id": "what", "EN": "what are {kind}?", "ES": "¿qué son {kind}?", "FR": "c'est quoi, {kind} ?" },
+    { "id": "tellKind", "EN": "{who} is a {class}.", "ES": "{who} es un {class}.", "FR": "{who} est un {class}." },
+    { "id": "askKind", "EN": "what is {who}?", "ES": "¿qué es {who}?", "FR": "c'est quoi, {who} ?" },
+    { "id": "tellPlace", "EN": "{who} is in {place}.", "ES": "{who} está en {place}.", "FR": "{who} est dans {place}." },
+    { "id": "askPlace", "EN": "where is {who}?", "ES": "¿dónde está {who}?", "FR": "où est {who} ?" },
+    { "id": "tellColor", "EN": "{who} is {color}.", "ES": "{who} es {color}.", "FR": "{who} est {color}." },
+    { "id": "askColor", "EN": "what color is {who}?", "ES": "¿de qué color es {who}?", "FR": "de quelle couleur est {who} ?" }
+  ]
+}

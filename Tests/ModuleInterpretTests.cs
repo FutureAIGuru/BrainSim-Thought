@@ -1,4 +1,4 @@
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 using UKS.Helpers;
 
@@ -11,7 +11,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought sentence = module.GetSequenceFromText("the black dog is brown");
         SeqElement first = (SeqElement)sentence.GetTargetOfFirstLinkOfType("hasWords");
@@ -59,7 +59,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         string output = module.Input(input, rememberUnknownWords: true);
@@ -83,11 +83,11 @@ public class ModuleInterpretTests
             wildcard.RemoveParent("Property");
             wildcard.AddParent(store.Labeled("Unknown"));
         }
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         if (setup == "genericWordType")
         {
-            Thought word = ModuleWord.RememberSpelling(store, "rover", out _);
+            Thought word = WordSpelling.RememberSpelling(store, "rover", out _);
             word.AddParent(store.Labeled("wordType"));
             word.RemoveParent("word");
         }
@@ -106,7 +106,7 @@ public class ModuleInterpretTests
         store.CreateInitialStructure();
         // Older saved networks contain the existing search definitions, but not this new option.
         store.Labeled("allowTrailingInput").Delete();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
 
         module.Initialize();
         string output = module.Input("Fido is brown.");
@@ -121,7 +121,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         store.ProcessSingleLine("[alternativeNounPhrase->is-a->nounPhrase]");
         store.ProcessSingleLine("[alternativeNounPhrase->hasWords->^??.article ??.noun ??.noun]");
@@ -145,7 +145,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought sentence = module.GetSequenceFromText(input, rememberUnknownWords: true);
         SeqElement first = (SeqElement)sentence.GetTargetOfFirstLinkOfType("hasWords");
@@ -163,7 +163,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought sentence = module.GetSequenceFromText("the hungry dog", rememberUnknownWords: true);
         Thought word = store.Labeled("w:hungry");
@@ -182,9 +182,9 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
-        Thought word = ModuleWord.RememberSpelling(store, "pig", out _);
+        Thought word = WordSpelling.RememberSpelling(store, "pig", out _);
         word.AddParent(store.Labeled("noun"));
         Assert.Contains(store.Labeled("word"), word.Parents);
 
@@ -202,7 +202,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought oldFido = store.Labeled("fido");
         Thought word = store.Labeled("w:fido");
@@ -233,8 +233,8 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
-        if (useUksCallback) module.UKSInitializedNotification();
+        var module = new LanguageAgent(store);
+        if (useUksCallback) module.Initialize();
         else module.Initialize();
 
         Assert.Null(store.Labeled("interpret:classify"));
@@ -287,7 +287,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought sentence = module.GetSequenceFromText(input);
         SeqElement first = Assert.IsType<SeqElement>(sentence.GetTargetOfFirstLinkOfType("hasWords"));
@@ -356,7 +356,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         Assert.Null(module.GetSequenceFromText(" ... "));
@@ -383,7 +383,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought existingConcept = conceptExists ? store.GetOrAddThought("pig") : null;
         Thought sentence = module.GetSequenceFromText(input, rememberUnknownWords: true);
@@ -413,7 +413,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought sentence = module.GetSequenceFromText("the globular cluster", rememberUnknownWords: true);
 
@@ -428,7 +428,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought sentence = module.GetSequenceFromText("Fido is a dog.");
         SeqElement first = (SeqElement)sentence.GetTargetOfFirstLinkOfType("hasWords");
@@ -457,11 +457,11 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         module.Input("the dog is chasing the pig", rememberUnknownWords: true);
         // No rule derives a plural; the form is stored, as BasicWords stores w:dogs.
-        Thought pigs = ModuleWord.RememberSpelling(store, "pigs", out _);
+        Thought pigs = WordSpelling.RememberSpelling(store, "pigs", out _);
         pigs.AddParent(store.Labeled("wordForm"));
         pigs.RemoveParent(store.Labeled("word"));
         store.Labeled("w:pig").AddLink(store.Labeled("hasPlural"), pigs);
@@ -484,7 +484,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         // Neither pig nor pigs is known: the plural rules give pig back, and the reading takes it as a noun.
@@ -511,9 +511,9 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
-        ModuleWord.RememberSpelling(store, "pigs", out _);
+        WordSpelling.RememberSpelling(store, "pigs", out _);
 
         string output = module.Input("pigs are animals", rememberUnknownWords: true);
         Assert.Contains("\nSentence input: ^w:pigs w:is", output);
@@ -540,7 +540,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         string output = module.Input(sentence, rememberUnknownWords: true);
@@ -566,7 +566,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         string output = module.Input(sentence);
@@ -584,7 +584,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought input = module.GetSequenceFromText(sentence);
         module.GetTemplates(input);
@@ -602,7 +602,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         string output = module.Input("Is Fido black?");
@@ -615,11 +615,11 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         Assert.True(store.Labeled("w:green").HasAncestor("adjective"));
-        Assert.Single(ModuleWord.FindWordsBySpelling(store, "green"));
+        Assert.Single(WordSpelling.FindWordsBySpelling(store, "green"));
         Assert.Contains("No matching relationships.", module.Input("Is Fido green?"));
 
         string output = module.Input("Fido is green.", rememberUnknownWords: true);

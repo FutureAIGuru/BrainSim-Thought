@@ -1,4 +1,3 @@
-using BrainSimulator.Modules;
 using UKS.Agents;
 using UKS.Helpers;
 using Xunit;
@@ -9,11 +8,11 @@ namespace UKS.Tests;
 // and what the interpreter says about its own state is a phrase meaning that state: both are data.
 public class ModuleInterpretActionStageTests
 {
-    private static (UKS store, ModuleInterpret module) FreshInterpreter()
+    private static (UKS store, LanguageAgent module) FreshInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }

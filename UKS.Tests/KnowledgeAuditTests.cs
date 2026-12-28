@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
-using BrainSimulator.Modules;
 using UKS.Agents;
 using UKS.Helpers;
 using Xunit;
@@ -27,7 +26,7 @@ public class KnowledgeAuditTests(ITestOutputHelper output)
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        new ModuleInterpret { theUKS = store }.Initialize();
+        new LanguageAgent(store).Initialize();
         return store;
     }
 

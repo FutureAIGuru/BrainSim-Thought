@@ -112,7 +112,7 @@ public partial class ModuleWord : ModuleBase
         // persistent weights are plastic. Letters and spelling sequences are
         // structural and retain their fixed weights.
         EnsureWordRoot();
-        Thought wordThought = RememberSpelling(theUKS, word, out bool isNewWord);
+        Thought wordThought = UKS.Agents.WordSpelling.RememberSpelling(theUKS, word, out bool isNewWord);
         bool wordWasRetained = ObserveWord(wordThought, isNewWord);
         Thought retVal = wordThought;
         if (!wordWasRetained)

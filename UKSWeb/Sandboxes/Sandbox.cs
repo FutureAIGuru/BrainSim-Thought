@@ -41,6 +41,17 @@ public sealed class Sandbox(string id, UKS.UKS store, string? demo)
     /// <summary>The IDs of what the runner's last wave executed (steps, instructions, context blocks).</summary>
     public string[] RunnerLastWaveIds { get; set; } = [];
 
+    /// <summary>
+    /// The sandbox's language agent (Lab 6), made on first use by <see cref="LanguageEndpoints"/>. Guarded by <see cref="Sync"/>.
+    /// </summary>
+    public UKS.Agents.LanguageAgent? Language { get; set; }
+
+    /// <summary>The agent for a word's inflections (Lab 6, Experiment 3), made on first use. Guarded by <see cref="Sync"/>.</summary>
+    public UKS.Agents.InflectionAgent? Inflection { get; set; }
+
+    /// <summary>What the host itself added (the languages, sentence records), which the Thought limit doesn't count.</summary>
+    public int Allowance { get; set; }
+
     /// <summary>Stops what runs in the background (the runner's timer) when the sandbox is discarded.</summary>
     public void Discard()
     {

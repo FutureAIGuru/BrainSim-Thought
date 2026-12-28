@@ -1,0 +1,47 @@
+# Lab 6, Experiment 1 (UKSWeb/wwwroot/lab6.html): three animals seen, no word heard.
+# DemoWords.xml is made from this file by UKS.Tests/Lab6WordsTests.cs (UPDATE_LAB6=1); the lab loads the XML.
+
+# Seeing. A picture's label is a file name in UKSWeb/wwwroot/images, without .jpg.
+[Image->is-a->Abstract]
+[hasImage->is-a->LinkType]
+[isGrounding->is-a->Property]
+[hasImage->hasProperty->isGrounding]
+[picture1->is-a->Image]
+[picture2->is-a->Image]
+[picture3->is-a->Image]
+
+[bodyPart->is-a->Abstract]
+[fur->is-a->bodyPart]
+[leg->is-a->bodyPart]
+[bark->is-a->Action]
+[spotted->is-a->Abstract]
+
+[O1->is-a->Object]
+[O1->hasImage->picture1]
+[O1->has->fur]
+[O1->has.4->leg]
+[O1->can->bark]
+[O1->is->brown]
+
+[O2->is-a->Object]
+[O2->hasImage->picture2]
+[O2->has->fur]
+[O2->has.4->leg]
+[O2->can->bark]
+[O2->is->black]
+
+[O3->is-a->Object]
+[O3->hasImage->picture3]
+[O3->has->fur]
+[O3->has.4->leg]
+[O3->can->bark]
+[O3->is->spotted]
+
+# Hearing. Words are Thoughts under word; means links them to what they stand for.
+[word->is-a->Abstract]
+[language->is-a->Abstract]
+[English->is-a->language]
+[French->is-a->language]
+[Spanish->is-a->language]
+[means->is-a->LinkType]
+[usedInLanguage->is-a->LinkType]

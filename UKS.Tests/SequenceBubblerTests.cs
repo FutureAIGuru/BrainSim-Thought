@@ -1,14 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using BrainSimulator.Modules;
 using UKS.Agents;
 using Xunit;
 
 namespace UKS.Tests;
 
 /// <summary>
-/// The sequence bubbler: examples of a relationship between spelled words (w:dog hasPlural w:dogs) become a
+/// The inflector's bubbler: examples of a relationship between spelled words (w:dog hasPlural w:dogs) become a
 /// template on their class. Each row is a list of examples and what is wanted of the words after "?".
 /// </summary>
 public class SequenceBubblerTests
@@ -38,10 +37,10 @@ public class SequenceBubblerTests
             from.AddLink(relationship, to);
         }
 
-        store.BubbleSharedSequences(kind);
-        store.BubbleSharedSequences(kind); // again changes nothing
+        store.BubbleExamples(kind);
+        store.BubbleExamples(kind); // again changes nothing
 
-        Link found = store.GetBubbledSequence(relationship, kind);
+        Link found = store.GetExampleTemplate(relationship, kind);
         Assert.Equal(template, found is null ? "" : $"{Pattern(found.From)} / {Pattern(found.To)}");
         foreach (string use in uses.Split(", "))
         {
@@ -60,7 +59,7 @@ public class SequenceBubblerTests
         string Pattern(Thought end) => string.Join(" ", store.FlattenSequence(store.GetSequenceLinks(end).Single().To)
             .Select(value => value.Label.StartsWith("c:") ? value.Label[2..].ToLower() : value.Label));
         string Apply(string word, bool backward) =>
-            store.ApplyBubbledSequence(relationship, kind, Letters(word), backward) is IReadOnlyList<Thought> made
+            store.ApplyExampleTemplate(relationship, kind, Letters(word), backward) is IReadOnlyList<Thought> made
                 ? string.Concat(made.Select(value => value.Label[2..])).ToLower() : "-";
     }
 
@@ -71,7 +70,7 @@ public class SequenceBubblerTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInflect { theUKS = store, KnowledgeFiles = ModuleInflect.CoreFiles };
+        var module = new InflectionAgent(store) { KnowledgeFiles = InflectionAgent.CoreFiles };
         module.Initialize();
         int thoughts = 0;
         foreach (string line in """

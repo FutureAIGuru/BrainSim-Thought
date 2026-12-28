@@ -33,6 +33,12 @@ The black dog.
 The black dog is Fido.
 Fido is called Spot.  =>  I can only name something I know by a description, like "the black dog".
 
+# A capital doesn't make a name of what is known as an idea (a condition), even with no word for it yet.
+Fido is Hungry.  =>  [fido->is->hungry]
+Is Fido hungry?  =>  Fido is hungry.
+The black dog is Rex.
+What color is Rex?  =>  Rex is black.
+
 # A possessive picks out the thing owned.
 Fido's collar is red.  =>  [collar0->is->red]
 What color is Fido's collar?  =>  Fido's collar is red.

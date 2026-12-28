@@ -2589,6 +2589,11 @@
 [sameMeaningAs->is-a->wordLink]
 [sameMeaningAs->expectsSource->word]
 [sameMeaningAs->expectsTarget->word]
+# "Smaller is the opposite of bigger" (oppositeTemplate; Synonyms.cs, LearnOpposite).
+[oppositeOf->is-a->meaningLink]
+[isAsymmetric->is-a->Property]
+[w:opposite->is-a->phraseWord]
+[w:opposite->spelled->^o p p o s i t e]
 [w:kind->is-a->phraseWord]
 [w:kind->spelled->^k i n d]
 # A verb learned from a sentence means a relationship of its own: an action until known otherwise (repairs batch).

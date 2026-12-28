@@ -34,3 +34,12 @@
 .uks-tree .tree-more { color: var(--muted, #b9aed0); padding-left: 1.4em; font-style: italic; }
 .uks-tree .tree-status:empty { display: none; }
 .uks-tree .tree-status { margin: 6px 0 0; color: var(--muted, #b9aed0); }
+/* Weight bars and thumbnails. Strong: at least .7; medium: at least .3. The number says the same as the color. */
+.uks-tree .tree-bar { align-self: center; flex: none; width: 56px; height: 9px; border-radius: 3px; background: rgba(255, 255, 255, .13); overflow: hidden; }
+.uks-tree .tree-bar > span { display: block; height: 100%; transition: width .3s; }
+.uks-tree .tree-bar.strong > span { background: #62d5be; }
+.uks-tree .tree-bar.medium > span { background: #58adfe; }
+.uks-tree .tree-bar.weak > span { background: #ef9a4a; }
+.uks-tree .tree-weight { flex: none; width: 2.6em; font-size: 11px; color: var(--muted, #b9aed0); }
+.uks-tree .tree-row:has(> .tree-image) { align-items: center; }
+.uks-tree .tree-image { align-self: center; flex: none; width: 26px; height: 26px; margin: 1px 3px 1px 0; border-radius: 4px; object-fit: cover; }
