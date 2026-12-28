@@ -72,7 +72,7 @@
     <script type="module">
         import { startExperiment } from './experiments.js?v=20261217-close';
 
-        // The facts, programs (FollowWord, Alphabetize) and their data are in lab5-algorithms.txt,
+        // The facts, programs (FollowWord, Alphabetize) and their data are in lab6-algorithms.txt,
         // imported into a new sandbox (seedText below).
         //
         // Each experiment's graph shows exactly what it needs: graph: { show: [...] } lists
@@ -241,7 +241,7 @@
                     // The program as blocks, where the graph was: this step doesn't need the graph.
                     { component: 'program-blocks', task: 'Alphabetize', variables: ['p1', 'p2', 'a2'],
                       place: 'graph', title: 'The Alphabetize program',
-                      source: { file: 'lab5-algorithms.txt', from: '# Alphabetize', title: 'The Alphabetize program (source)' } }
+                      source: { file: 'lab6-algorithms.txt', from: '# Alphabetize', title: 'The Alphabetize program (source)' } }
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
@@ -278,7 +278,7 @@
 
         await startExperiment({
             facts: [], steps,
-            seedText: [{ thought: 'Felix', file: 'lab5-algorithms.txt' }],
+            seedText: [{ thought: 'Felix', file: 'lab6-algorithms.txt' }],
             // Starting panel layout (lab-dock.js). These are the defaults, stated so they can be changed.
             // Panels: experiment, actions, tryThis, graph. Each row is [panel, share of the column's height];
             // the last row takes the rest. [['experiment', 'tryThis'], 0.5] stacks panels as tabs.

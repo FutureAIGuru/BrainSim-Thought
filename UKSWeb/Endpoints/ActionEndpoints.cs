@@ -1,4 +1,4 @@
-// Actions (Lab 5): a relationship whose type is TYPE.? asks, one whose type is TYPE.! writes.
+// Actions (Lab 6): a relationship whose type is TYPE.? asks, one whose type is TYPE.! writes.
 using Microsoft.AspNetCore.Mvc;
 using UKS.Agents;
 

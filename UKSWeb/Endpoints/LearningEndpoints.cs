@@ -1,4 +1,4 @@
-// Learning (Lab 6): the agents that find classes, and hearing words while attending to something.
+// Learning (Lab 5): the agents that find classes, and hearing words while attending to something.
 using Microsoft.AspNetCore.Mvc;
 using System.Text.RegularExpressions;
 using UKS.Agents;

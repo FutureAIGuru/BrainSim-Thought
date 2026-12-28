@@ -1,5 +1,5 @@
-// Components for Lab 6, Experiment 5: say anything, teach it, and see the UKS change.
-//   { component: 'talk-input', examples: 'lab6-examples.json' }   a conversation, and examples that play themselves
+// Components for Lab 5, Experiment 5: say anything, teach it, and see the UKS change.
+//   { component: 'talk-input', examples: 'lab5-examples.json' }   a conversation, and examples that play themselves
 //   { component: 'talk-knowledge', title }   in the graph's panel: the templates and rules learned, and the UKS tree
 import { useStyles, element, button, stillMotion, meaningText, sequence, createCover, yesOrNo } from './uks-language-parts.js?v=20261228-any';
 import { createUKSTree } from './uks-tree.js?v=20261214-tree2';

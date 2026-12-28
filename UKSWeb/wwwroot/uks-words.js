@@ -1,7 +1,7 @@
-// Components for Lab 6 (language), Experiment 1: words learned by hearing them while looking at something.
+// Components for Lab 5 (language), Experiment 1: words learned by hearing them while looking at something.
 // demo-components.js routes these names here; a page lists them in steps[].choices.
 //
-//   { component: 'word-lesson', things: ['O1', 'O2', 'O3'], lessons: 'lab6-lessons.json', images }
+//   { component: 'word-lesson', things: ['O1', 'O2', 'O3'], lessons: 'lab5-lessons.json', images }
 //       pictures to look at (each with the word that mainly means it), the class they share, a lesson in a
 //       chosen language, a phrase of the visitor's own, and what a word means
 //   { component: 'learning-trees', images, title, trees: [{ title, root, expand, linkTypes, thumbnails }] }

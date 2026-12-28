@@ -68,7 +68,7 @@ api.MapGet    ("/sequences",        SequenceEndpoints.GetSequences);   // rememb
 api.MapPost   ("/sequences",        SequenceEndpoints.Remember);       // remember a sequence
 api.MapPost   ("/sequence-input",   SequenceEndpoints.ReplaceInput);   // replace the live color input
 
-// Algorithms (Lab 5): actions, and the sandbox's AlgorithmRunner
+// Algorithms (Lab 6): actions, and the sandbox's AlgorithmRunner
 api.MapPost   ("/actions",          ActionEndpoints.Apply);            // carry out [a->TYPE.?->b] (ask) or [a->TYPE.!->b] (write)
 api.MapGet    ("/runner",           RunnerEndpoints.GetState);         // what the run is doing
 api.MapPost   ("/runner/start",     RunnerEndpoints.Start);            // start a task (?task=)
@@ -79,13 +79,13 @@ api.MapPost   ("/runner/execute",   RunnerEndpoints.ExecuteInstruction); // exec
 api.MapGet    ("/runner/context",   RunnerEndpoints.GetContextCases);  // how a context block's cases score now (?block=)
 api.MapGet    ("/runner/program",   RunnerEndpoints.GetProgram);       // a program's code and context blocks (?task=)
 
-// Learning (Lab 6, Experiment 1)
+// Learning (Lab 5, Experiment 1)
 api.MapPost   ("/agents/create-classes",    LearningEndpoints.CreateClasses);    // group Thoughts sharing attributes into classes
 api.MapPost   ("/agents/bubble-attributes", LearningEndpoints.BubbleAttributes); // move shared attributes up to the class
 api.MapPost   ("/hear",             LearningEndpoints.Hear);           // hear a phrase while attending to something
 api.MapGet    ("/meanings",         LearningEndpoints.GetMeanings);    // every word heard and what it may mean
 
-// Language (Lab 6, Experiments 2-4)
+// Language (Lab 5, Experiments 2-4)
 api.MapPost   ("/language",         LanguageEndpoints.Read);           // read a sentence: words, templates, meaning, answer
 api.MapGet    ("/language/words",   LanguageEndpoints.GetWords);       // the words known (?language=)
 api.MapGet    ("/language/forms",   LanguageEndpoints.GetForms);       // how words are inflected, by rule or exception (?text=)

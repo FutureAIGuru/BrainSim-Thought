@@ -1,4 +1,4 @@
-/* Lab 6, Experiment 5 (uks-talk.js). */
+/* Lab 5, Experiment 5 (uks-talk.js). */
 .talk-lines { max-height: 300px; min-height: 60px; overflow: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; }
 .talk-lines h4 { border-top: 1px solid var(--border); padding-top: 6px; }
 .talk-lines p { margin: 1px 0; font-size: 13px; }

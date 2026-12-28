@@ -1,4 +1,4 @@
-// Language (Lab 6, Experiments 2-5): a sentence read by the sandbox's language agent, returned as data.
+// Language (Lab 5, Experiments 2-5): a sentence read by the sandbox's language agent, returned as data.
 using Microsoft.AspNetCore.Mvc;
 using UKS.Agents;
 

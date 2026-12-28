@@ -1,4 +1,4 @@
-// Shared by the pages of the language lab (Lab 6: uks-inflection.js, uks-reading.js, uks-talk.js): how templates,
+// Shared by the pages of the language lab (Lab 5: uks-inflection.js, uks-reading.js, uks-talk.js): how templates,
 // rules and meanings are written.
 const css = new URL('./uks-language-parts.css?v=20261228-slots', import.meta.url).href;
 

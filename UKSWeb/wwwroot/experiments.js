@@ -38,7 +38,7 @@ export async function startExperiment({
     if (!options.automatic) size?.changed();
     return data;
   }
-  // A step's component may show something else in a panel and name it (Lab 5: the program
+  // A step's component may show something else in a panel and name it (Lab 6: the program
   // where the graph was); a null title restores the panel's own.
   const panelTitles = { graph: 'Knowledge graph' };
   const panelTitle = (id, title) => dock?.getPanel(id)?.api.setTitle(title || panelTitles[id] || id);

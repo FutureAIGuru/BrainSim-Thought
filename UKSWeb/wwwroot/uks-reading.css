@@ -1,4 +1,4 @@
-/* Lab 6, Experiment 4 (uks-reading.js). */
+/* Lab 5, Experiment 4 (uks-reading.js). */
 .reading-examples { display: flex; flex-direction: column; gap: 4px; }
 .reading-examples button { text-align: left; font-size: 12px; padding: 5px 8px; }
 .reading-outcome p { margin: 3px 0; font-size: 12px; }

@@ -1,4 +1,4 @@
-// Algorithms (Lab 5): starting a task in the sandbox's AlgorithmRunner, running it one
+// Algorithms (Lab 6): starting a task in the sandbox's AlgorithmRunner, running it one
 // wave at a time or on a timer, and reading what it did.
 using Microsoft.AspNetCore.Mvc;
 using UKS.Agents;
@@ -276,7 +276,7 @@ public static class RunnerEndpoints
     private static AlgorithmRunner RunnerOf(Sandbox sandbox, SandboxSettings settings)
     {
         if (sandbox.Runner is { } existing) return existing;
-        // Links a program writes stay until changed, so readers can examine them (Lab 5).
+        // Links a program writes stay until changed, so readers can examine them (Lab 6).
         var runner = new AlgorithmRunner(sandbox.Store) { WorkingLinkLifetime = Thought.Forever };
         runner.WaveExecuting += wave =>
         {

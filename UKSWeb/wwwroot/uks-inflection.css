@@ -1,4 +1,4 @@
-/* Lab 6, Experiment 3 (uks-inflection.js). */
+/* Lab 5, Experiment 3 (uks-inflection.js). */
 .word-strip { display: flex; flex-wrap: wrap; gap: 8px; }
 .word-strip button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 84px; padding: 6px 12px; }
 .word-strip button[aria-pressed="true"], .work-tabs button[aria-pressed="true"] { border-color: var(--blue); background: #33204b; }

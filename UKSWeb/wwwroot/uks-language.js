@@ -1,7 +1,7 @@
-// Components for Lab 6, Experiment 2: a sentence becomes a meaning, and a meaning becomes a sentence.
+// Components for Lab 5, Experiment 2: a sentence becomes a meaning, and a meaning becomes a sentence.
 // demo-components.js routes these names here; a page lists them in steps[].choices.
 //
-//   { component: 'language-lesson', sentences: 'lab6-sentences.json' }
+//   { component: 'language-lesson', sentences: 'lab5-sentences.json' }
 //       sentences with blanks (combo boxes: pick a word or type one) in a chosen language, and the answer
 //   { component: 'language-figure', title }
 //       in the graph's panel: the figure (input language, templates and classes, meanings, output language),

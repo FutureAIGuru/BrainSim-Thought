@@ -1,5 +1,5 @@
-# Lab 6, Experiment 1 (UKSWeb/wwwroot/lab6.html): three animals seen, no word heard.
-# DemoWords.xml is made from this file by UKS.Tests/Lab6WordsTests.cs (UPDATE_LAB6=1); the lab loads the XML.
+# Lab 5, Experiment 1 (UKSWeb/wwwroot/lab5.html): three animals seen, no word heard.
+# DemoWords.xml is made from this file by UKS.Tests/Lab5WordsTests.cs (UPDATE_LAB5=1); the lab loads the XML.
 
 # Seeing. A picture's label is a file name in UKSWeb/wwwroot/images, without .jpg.
 [Image->is-a->Abstract]

@@ -13,8 +13,8 @@ const sequenceNames=new Set(['word-input','color-pad','note-keyboard','sequence-
 // Components share the page's UKS and graph, but own their controls/results.
 // A page lists component names in steps[].choices. createComponent() below routes
 // query/editor names to uks-query.js, sequence/music names to uks-sequences.js and
-// algorithm names (Lab 5) to uks-algorithms.js, word names (Lab 6) to uks-words.js,
-// language names (Lab 6, Experiment 2) to uks-language.js, inflection names
+// algorithm names (Lab 6) to uks-algorithms.js, word names (Lab 5) to uks-words.js,
+// language names (Lab 5, Experiment 2) to uks-language.js, inflection names
 // (Experiment 3) to uks-inflection.js, reading names (Experiment 4) to uks-reading.js, talk names (Experiment 5) to uks-talk.js.
 // Labels and actual control markup are created in those two files, not here.
 export function createDemoComponents({request,graph,perform,feedback,onSubject,onStoreChange,windows,query,sequence,facts,steps,panelTitle}) {

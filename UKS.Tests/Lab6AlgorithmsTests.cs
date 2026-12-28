@@ -11,7 +11,7 @@
  * See the LICENSE file in the project root for full license information.
  */
 
-// Lab 5 (UKSWeb): the actions of its experiments and the programs of UKSWeb/wwwroot/lab5-algorithms.txt, headless.
+// Lab 6 (UKSWeb): the actions of its experiments and the programs of UKSWeb/wwwroot/lab6-algorithms.txt, headless.
 
 #nullable enable
 
@@ -22,19 +22,19 @@ using Xunit.Abstractions;
 
 namespace UKS.Tests;
 
-public class Lab5AlgorithmsTests
+public class Lab6AlgorithmsTests
 {
     private readonly ITestOutputHelper output;
     private readonly UKS store;
     private readonly AlgorithmRunner runner;
 
-    public Lab5AlgorithmsTests(ITestOutputHelper output)
+    public Lab6AlgorithmsTests(ITestOutputHelper output)
     {
         this.output = output;
         store = new UKS();
         store.CreateInitialStructure();
         store.EnsureAlgorithmStructure();
-        store.ImportTextFile(Path.Combine(RepositoryRoot(), "UKSWeb", "wwwroot", "lab5-algorithms.txt"));
+        store.ImportTextFile(Path.Combine(RepositoryRoot(), "UKSWeb", "wwwroot", "lab6-algorithms.txt"));
         runner = new AlgorithmRunner(store);
     }
 

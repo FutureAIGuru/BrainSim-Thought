@@ -1,6 +1,6 @@
 // The UKS tree: an expandable outline of the UKS, like the desktop UKS dialog (ModuleUKSDlg).
 //
-//   const tree = createUKSTree(container, { request, root: 'Thought', storageKey: 'lab5' });
+//   const tree = createUKSTree(container, { request, root: 'Thought', storageKey: 'lab6' });
 //   tree.refresh({ automatic: true });   // reread what is shown, keeping what is open
 //   tree.setRoot('Fido');
 //

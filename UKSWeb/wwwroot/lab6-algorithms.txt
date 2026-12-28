@@ -1,4 +1,4 @@
-# Lab 5: algorithms made of Thoughts, and the facts its first experiments ask about. The programs
+# Lab 6: algorithms made of Thoughts, and the facts its first experiments ask about. The programs
 # are excerpted from Algorithm.xml: FollowWord (FollowSequence, walking a word instead of the
 # alphabet) and Alphabetize (GetInputParameters inlined).
 # Load after CreateInitialStructure and EnsureAlgorithmStructure (REF exclusive, @ followPath, same isEqual).

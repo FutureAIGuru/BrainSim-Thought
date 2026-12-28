@@ -1,4 +1,4 @@
-// Components for Lab 6, Experiment 3: words are stored in one form, and modifiers change them, by rule or by exception.
+// Components for Lab 5, Experiment 3: words are stored in one form, and modifiers change them, by rule or by exception.
 //   { component: 'inflection-input', examples: [{ title, words: [...] }] }   words to type or choose, and a word's other forms
 //   { component: 'inflection-figure', title }   in the graph's panel: how the word was taken apart, from GET /api/language/forms
 import { useStyles, element, button, stillMotion, meaningText, sequence, slot, createCover } from './uks-language-parts.js?v=20261228-any';

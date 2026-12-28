@@ -5,10 +5,10 @@ using Xunit;
 namespace UKS.Tests;
 
 /// <summary>
-/// Lab 6, Experiment 2 (UKSWeb/wwwroot/lab6-sentences.json): every sentence the page offers, with every choice for its
+/// Lab 5, Experiment 2 (UKSWeb/wwwroot/lab5-sentences.json): every sentence the page offers, with every choice for its
 /// blanks, means the same in each language, and every answer can be said in each.
 /// </summary>
-public class Lab6LanguageTests
+public class Lab5LanguageTests
 {
     private static readonly string[] languages = ["EN", "ES", "FR"];
 
@@ -22,7 +22,7 @@ public class Lab6LanguageTests
     [InlineData("askKind")]
     public void ASentenceMeansTheSameInEveryLanguage(string id)
     {
-        using JsonDocument data = JsonDocument.Parse(File.ReadAllText(PageFile("lab6-sentences.json")));
+        using JsonDocument data = JsonDocument.Parse(File.ReadAllText(PageFile("lab5-sentences.json")));
         JsonElement sentence = data.RootElement.GetProperty("sentences").EnumerateArray().Single(item => item.GetProperty("id").GetString() == id);
         LanguageAgent agent = NewAgent();
         // Something to find for whoever is asked about.
@@ -82,7 +82,7 @@ public class Lab6LanguageTests
         Assert.Equal("Rover is black.", agent.Read("What color is Rover?").Answer);
     }
 
-    [Theory]  // Experiment 4's examples (lab6.html), in the page's order
+    [Theory]  // Experiment 4's examples (lab5.html), in the page's order
     [InlineData("Dogs are animals.", "stated")]
     [InlineData("The black dog is in the yard.", "stated")]
     [InlineData("Is the black dog in the yard?", "asked")]
@@ -109,12 +109,12 @@ public class Lab6LanguageTests
         Assert.DoesNotContain(Assert.Single(agent.Read("The zorp is black.").Sentences).Words, word => word.IsNew && word.Text != "zorp");
     }
 
-    // Experiment 5's examples (lab6-examples.json), played in the page's order as the page plays them.
+    // Experiment 5's examples (lab5-examples.json), played in the page's order as the page plays them.
     [Fact]
     public void TheExamplesTeachWhatTheySay()
     {
         LanguageAgent agent = NewAgent();
-        using JsonDocument examples = JsonDocument.Parse(File.ReadAllText(PageFile("lab6-examples.json")));
+        using JsonDocument examples = JsonDocument.Parse(File.ReadAllText(PageFile("lab5-examples.json")));
         var last = new List<LanguageResult>();
         var learned = new List<string>();
         foreach (JsonElement example in examples.RootElement.EnumerateArray())

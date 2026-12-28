@@ -1,6 +1,6 @@
-// Lab 6, Experiment 1 (UKSWeb): learning what words mean while looking at three dogs, headless. The knowledge is
-// UKSContent/DemoWords.txt and the lessons are UKSWeb/wwwroot/lab6-lessons.json, as the page uses them.
-// After changing DemoWords.txt, run with UPDATE_LAB6=1 to make DemoWords.xml, which the lab loads.
+// Lab 5, Experiment 1 (UKSWeb): learning what words mean while looking at three dogs, headless. The knowledge is
+// UKSContent/DemoWords.txt and the lessons are UKSWeb/wwwroot/lab5-lessons.json, as the page uses them.
+// After changing DemoWords.txt, run with UPDATE_LAB5=1 to make DemoWords.xml, which the lab loads.
 
 #nullable enable
 
@@ -17,7 +17,7 @@ using Xunit.Abstractions;
 
 namespace UKS.Tests;
 
-public class Lab6WordsTests(ITestOutputHelper output)
+public class Lab5WordsTests(ITestOutputHelper output)
 {
     private static string Content(string file) => Path.Combine(Root(), "BrainSimulator", "UKSContent", file);
 
@@ -27,7 +27,7 @@ public class Lab6WordsTests(ITestOutputHelper output)
         var fromText = new UKS();
         fromText.CreateInitialStructure();
         fromText.ImportTextFile(Content("DemoWords.txt"));
-        if (Environment.GetEnvironmentVariable("UPDATE_LAB6") == "1") Assert.True(fromText.SaveXml(Content("DemoWords.xml")));
+        if (Environment.GetEnvironmentVariable("UPDATE_LAB5") == "1") Assert.True(fromText.SaveXml(Content("DemoWords.xml")));
         Assert.Equal(Facts(fromText), Facts(Loaded()));
 
         static List<string> Facts(UKS store) => new[] { "O1", "O2", "O3", "Image", "word", "language", "hasImage", "means" }
@@ -92,7 +92,7 @@ public class Lab6WordsTests(ITestOutputHelper output)
     // As POST /api/hear does.
     private static void Lesson(UKS store, string languageLabel)
     {
-        using JsonDocument lessons = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "UKSWeb", "wwwroot", "lab6-lessons.json")));
+        using JsonDocument lessons = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "UKSWeb", "wwwroot", "lab5-lessons.json")));
         Thought language = store.Labeled(languageLabel)!;
         foreach (JsonElement scene in lessons.RootElement.GetProperty(languageLabel).EnumerateArray())
         {

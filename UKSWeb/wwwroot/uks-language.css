@@ -1,4 +1,4 @@
-/* Lab 6, Experiment 2 (uks-language.js). */
+/* Lab 5, Experiment 2 (uks-language.js). */
 .language-lesson { display: flex; flex-direction: column; gap: 14px; }
 .language-lesson section { display: flex; flex-direction: column; gap: 6px; }
 .language-lesson [hidden] { display: none !important; }

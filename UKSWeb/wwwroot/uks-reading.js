@@ -1,4 +1,4 @@
-// Components for Lab 6, Experiment 4: any sentence, and how templates, each a sequence with wildcards, build its meaning.
+// Components for Lab 5, Experiment 4: any sentence, and how templates, each a sequence with wildcards, build its meaning.
 // demo-components.js routes these names here; a page lists them in steps[].choices.
 //
 //   { component: 'reading-input', examples: ['Dogs are animals.', ...] }
