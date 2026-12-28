@@ -3,16 +3,16 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Language and Meaning · BrainSim Thought</title>
+    <title>Algorithms in the Graph · BrainSim Thought</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="experiments.css?v=20261217-close">
 </head>
-<body class="guided-demo relationship-demo" data-demo="words">
+<body class="guided-demo relationship-demo">
     <main>
         <aside>
-            <div class="chapter">Chapter 9: Language and Meaning</div>
+            <div class="chapter">Chapter 10: Algorithms in the Graph</div>
             <div class="progress" aria-label="Experiment progress"></div>
             <p id="step-number" class="eyebrow"></p>
             <div class="prompt-content"><h1 id="prompt-title"></h1><div id="prompt-copy"></div></div>
@@ -35,7 +35,7 @@
             <div class="graph-toolbar">
                 <form id="root-form">
                     <label for="root">Root</label>
-                    <input id="root" value="Object" list="root-options" autocomplete="off" required>
+                    <input id="root" value="Fido" list="root-options" autocomplete="off" required>
                     <datalist id="root-options"></datalist>
                     <button id="load-root">Show</button>
                 </form>
@@ -70,254 +70,232 @@
     <script src="external/dockview-core-8.9.0.min.js"></script>
 
     <script type="module">
-        import { startExperiment } from './experiments.js?v=20261228-size';
+        import { startExperiment } from './experiments.js?v=20261217-close';
 
-        // The lab starts from UKSContent/DemoWords.xml (<body data-demo="words">): three animals seen, no word
-        // heard. The XML is made from DemoWords.txt by UKS.Tests/Lab6WordsTests.cs, which also runs the lessons.
-        const images = label => `images/${encodeURIComponent(label)}.jpg`;
-
+        // The facts, programs (FollowWord, Alphabetize) and their data are in lab5-algorithms.txt,
+        // imported into a new sandbox (seedText below).
+        //
+        // Each experiment's graph shows exactly what it needs: graph: { show: [...] } lists
+        // relationships ('[Fido->is-a->dog]'; ?? matches anything, so '[a1->REF->??]' is whatever
+        // a1 points at now) and lone Thoughts ('a1'). Nothing else appears until clicked open,
+        // the Root field is empty, and nodes stay where they were first laid out, so a moving link
+        // (a1's REF) moves among fixed Thoughts. List a moving link's source by itself ('a1') to
+        // give it a place before it links to anything. Relationship types match exactly: '[a1->REF->??]' never shows the
+        // instructions stored on a1, whose type is REF.!.
         const steps = [
             {
-                title: 'Learning What Words Mean',
-                freshUKS: { root: 'Object', facts: [], demo: 'words' },
+                title: 'Does a Relationship Exist?',
                 inheritChoices: false,
-                choices: [
-                    { component: 'word-lesson', things: ['O1', 'O2', 'O3'], lessons: 'lab6-lessons.json', images },
-                    // Beside the actions, where the graph was: the UKS itself.
-                    { component: 'learning-trees', images, title: 'Inside the UKS',
-                      trees: [
-                        { title: 'What it has seen', root: 'Object', expand: 3 },
-                        { title: 'Words it has heard', root: 'word', expand: 2,
-                          linkTypes: ['means'], thumbnails: false }
-                      ] }
-                ],
+                choices: [{
+                    component: 'action-buttons', id: 'ask',
+                    graph: { show: ['[Fido->is-a->dog]', '[Fido->is->brown]'] },
+                    actions: [
+                        { caption: 'Is Fido a dog? — [Fido → is-a.? → dog]', action: '[Fido->is-a.?->dog]' },
+                        { caption: 'Is Fido brown? — [Fido → is.? → brown]', action: '[Fido->is.?->brown]' },
+                        { caption: 'Is Fido a cat? — [Fido → is-a.? → cat]', action: '[Fido->is-a.?->cat]' },
+                        { caption: 'What is Fido? — [Fido → is-a.? → ??]', action: '[Fido->is-a.?->??]' }
+                    ]
+                }],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    The UKS has seen three animals, O1, O2, and O3, but has never heard a word.
-                    Its knowledge of the animals already exists, independent of language.
-                    <p>When a child hears “Good dog,” how does the child know what each word means?
-                    Watch possible meanings compete as the UKS learns from repeated examples.
-                    Notice the Thought count at the lower right: language takes remarkably little storage here.</p>
+                    We know that brains can learn and execute small programs, from alphabetizing words to
+                    following instructions. But neurons have no conventional processor or programming language.
+                    How might they do it? Chapter 10 of <em>AI With Understanding</em> proposes that algorithms
+                    can be built from ordinary Atomic Thoughts and Relationships.
+                    <p>First, a program must test what it knows. Adding <em>.?</em> to a Relationship type asks
+                    whether that Relationship exists, without changing anything. A wildcard (<em>??</em>) can
+                    ask which targets match.</p>
+                    <p>Begin with <strong>Is Fido a dog?</strong></p>
                 `,
                 try: `
                     <ol>
-                        <li>Click <strong>Find what they have in common</strong>. The class-creation agent finds the
-                            shared properties and creates <em>class0</em>. Attribute bubbling moves the common
-                                properties
-                            to that class. The system now has a concept of a dog, but no word for it.</li>
-                        <li>Click <strong>Play the lesson</strong>. Each heard word initially gets weak <em>means</em>
-                            Relationships to the animal being viewed and to its class. Watch the weight bars as
-                                recurring
-                            associations strengthen and competing ones fade.</li>
-                        <li>Let the lesson repeat, then click <strong>Stop</strong>. Notice in the right-hand pane that the word <em>Fido</em> (w:fido)
-                            comes to mean O1, while <em>dog</em>, heard with all three animals, comes to mean their
-                            common class. See how the ambiguity about Spot is resolved.</li>
-                        <li>Choose <strong>Spanish</strong> or <strong>French</strong> and play that lesson.
-                            <em>Perro</em> and <em>chien</em> become associated with the same class as
-                                <em>dog</em>.</li>
-                 </ol>
-                    <p>Notice that <em>good</em> may initially also become associated with class0. With only dogs to observe,
-                        the UKS lacks the experience to distinguish these meanings. More varied examples would help.</p>
-                    <p><strong>Result:</strong> Class creation, attribute bubbling, and competitive learning are
-                        general-purpose mechanisms, not language-specific rules. The word and the meaning are separate
-                        Thoughts connected by a <em>means</em> Relationship.</p>
+                        <li>Click <strong>Is Fido a dog?</strong> The UKS finds the Relationship
+                            <em>[Fido → is-a → dog]</em>, the one in the graph, and answers TRUE, with the
+                            Relationship's weight.</li>
+                        <li>Ask <strong>Is Fido brown?</strong> in the same way.</li>
+                        <li>Ask <strong>Is Fido a cat?</strong> There is a Thought <em>cat</em>, but no Relationship
+                            from Fido to it, so the answer is FALSE. Here FALSE means only that the UKS has no such
+                            Relationship: not knowing that Fido is a cat is different from knowing that he isn't one.</li>
+                        <li>Ask <strong>What is Fido?</strong> The wildcard <em>??</em> matches anything, so the
+                            answer is every Relationship of that type.</li>
+                    </ol>
+                    <p>A question changes nothing in the UKS: the graph stays the same.</p>
                 `
             },
             {
-                title: 'Language Is Not Meaning',
+                title: 'Creating a Relationship',
                 inheritChoices: false,
-                // The standard UKS: the language agent adds its words and templates when the first sentence is said.
-                freshUKS: { root: 'Object', facts: [], demo: '' },
-                prepare: '/api/language/words?language=EN',
-                choices: [
-                    { component: 'language-lesson', sentences: 'lab6-sentences.json' },
-                    { component: 'language-figure', title: 'From language to meaning and back' }
-                ],
+                choices: [{
+                    component: 'action-buttons', id: 'tell',
+                    graph: { show: ['[Fido->is-a->dog]', '[Fido->is->brown]', '[Fido->is->friendly]'] },
+                    actions: [
+                        { caption: 'Is Fido friendly? — [Fido → is.? → friendly]', action: '[Fido->is.?->friendly]' },
+                        { caption: 'Fido is friendly — [Fido → is.! → friendly]', action: '[Fido->is.!->friendly]' },
+                        { caption: 'What is Fido like? — [Fido → is.? → ??]', action: '[Fido->is.?->??]' }
+                    ]
+                }],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    “What are dogs?” and “¿Qué son los perros?” ask the same question using different words and
-                        sequences.
-                    <p>Language templates are sequences that connect words to meaning. An incoming sentence is
-                        interpreted,
-                        the UKS retrieves or modifies the underlying knowledge, and an appropriate template can express
-                        that knowledge in another language. This UKS has a small vocabulary in three languages.</p>
+                    Testing knowledge is useful, but a program must also be able to change its working state.
+                    Adding <em>.!</em> to a Relationship type means "create or update this Relationship."
+                    It writes an ordinary Relationship into the UKS, where later tests can find it.
+                    <p>Combined, <em>.?</em> and <em>.!</em> let a procedure respond to what it knows and
+                    record new information. Try asking whether Fido is friendly, then make it so.</p>
                 `,
                 try: `
                     <ol>
-                        <li>Enter <strong>What are dogs?</strong> and follow the arrows in the figure. The template
-                            turns
-                            the question into a Relationship with a missing element. The UKS finds that element.</li>
-                        <li>Choose <strong>Español</strong>, then <strong>Français</strong>, and ask the same question.
-                            Notice that the words and templates change, but the underlying meaning does not.</li>
-                        <li>Tell the UKS where Fido is in one language. Switch to another language and ask where he is.
-                            Notice that you retrieve the newly entered knowledge.</li>
-                        <li>Change Fido’s location or color in a third language. Ask about it in the original language
-                            and inspect the updated Relationship below the figure.</li>
-                        <li>Try substituting another name or place in an example. Notice how the meaning changes while
-                            the same sentence pattern can still be used.</li>
+                        <li>Click <strong>Is Fido friendly?</strong> FALSE: the UKS doesn't know.</li>
+                        <li>Click <strong>Fido is friendly</strong>. The <em>.!</em> writes
+                            <em>[Fido → is → friendly]</em>, and it appears in the graph.</li>
+                        <li>Ask <strong>Is Fido friendly?</strong> again. The same question now answers TRUE.</li>
+                        <li>Ask <strong>What is Fido like?</strong> Both of Fido's <em>is</em> Relationships
+                            answer.</li>
                     </ol>
-                    <p><strong>Result:</strong> A fact added or changed in one language is immediately available to the
-                        other languages. The label <em>dog</em> is for our convenience: the concept could just as well
-                        be called <em>class0</em>, as in Experiment 1.</p>
+                    <p>Asking (<em>.?</em>) and telling (<em>.!</em>) are the two things every instruction of a
+                    program does. The instructions themselves are stored as Thoughts, to be carried out later.</p>
                 `
             },
             {
-                title: 'One Word, Many Forms',
+                title: 'A Pointer: REF and @',
                 inheritChoices: false,
-                freshUKS: { root: 'Object', facts: [], demo: '' },
-                prepare: '/api/language/forms?text=dog',
-                choices: [
-                    { component: 'inflection-input', examples: [
-                        { title: 'By rule', words: ['dogs', 'chased', 'chasing', 'bigger', 'happier'] },
-                        { title: 'By exception', words: ['feet', 'ran', 'went', 'were'] },
-                        { title: 'An exception blocks the rule', words: ['foots', 'goed'] },
-                        { title: 'Words it has never heard', words: ['wugs', 'ponies', 'glorped'] },
-                        { title: 'Several at once', words: ['Dogs chased bigger cats'] }
-                    ] },
-                    { component: 'inflection-figure', title: 'What is stored, and what changed it' }
-                ],
+                choices: [{
+                    component: 'action-buttons', id: 'pointer', variable: 'a1',
+                    graph: { show: ['a1', '[a1->REF->??]', '[Fido->is-a->dog]', '[Felix->is-a->cat]'] },
+                    actions: [
+                        { caption: 'Point a1 at Fido — [a1 → REF.! → Fido]', action: '[a1->REF.!->Fido]' },
+                        { caption: 'Point a1 at Felix — [a1 → REF.! → Felix]', action: '[a1->REF.!->Felix]' },
+                        { caption: 'Is what a1 points at a dog? — [@.^a1 REF → is-a.? → dog]', action: '[@.^a1 REF->is-a.?->dog]' },
+                        { caption: 'What is the thing a1 points at? — [@.^a1 REF → is-a.? → ??]', action: '[@.^a1 REF->is-a.?->??]' }
+                    ]
+                }],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    Rather than storing every form of a word, the Inflector uses a basic form and modifiers.
-                    For example, <em>dogs</em> is plural <em>dog</em>, <em>chased</em> is <em>was.chases</em>,
-                    and <em>better</em> is <em>more.good</em>.
-                    <p>Inflection rules are templates: sequences of letters and class-based wildcards. The system
-                        searches
-                        for the best matching rule, but a stored exception takes precedence.</p>
+                    A reusable program must work on different Thoughts without changing its instructions.
+                    For that, it needs a temporary reference. Here, <em>a1</em> is a Thought whose exclusive
+                    <em>REF</em> Relationship points to Fido or Felix.
+                    <p>The <em>@</em> mechanism follows a path through Relationships:
+                    <em>@.^a1 REF</em> means "whatever a1 currently points to." We can test that Thought
+                    without knowing in advance which one it will be.</p>
+                    <p>Start with <strong>Point a1 at Fido</strong>.</p>
                 `,
                 try: `
                     <ol>
-                        <li>Choose <strong>dogs</strong>. Notice that the plural form can be derived from the singular
-                            <em>dog</em> using the rule that adds <em>s</em>.</li>
-                        <li>Choose <strong>happier</strong>. Look at the rules that match. The more specific rule
-                            replaces
-                            consonant-plus-<em>y</em> with the same consonant followed by <em>ier</em>, preserving the
-                            <em>p</em> by using a wildcard.</li>
-                        <li>Choose <strong>feet</strong>, then <strong>foots</strong>. Notice that the stored exception
-                            supplies the correct plural and prevents the general rule from producing the wrong one.</li>
-                        <li>Choose <strong>wugs</strong>. Even though the system has never heard the word, it can infer
-                            that its likely singular form is <em>wug</em>. It does not yet know what a wug is.</li>
-                        <li>Choose <strong>Dogs chased bigger cats</strong> and click each word. Notice how the
-                            Inflector
-                            represents the words in their basic forms, with modifiers for plural, past tense, and
-                            comparison. Try <strong>better</strong> to see another exception.</li>
-                        <li>Try your own words. Compare regular forms, irregular forms, and invented words. Which rule
-                            or exception does the system select?</li>
+                        <li>Click <strong>Point a1 at Fido</strong>. The arrow <em>a1 → REF → Fido</em> appears.</li>
+                        <li>Ask <strong>Is what a1 points at a dog?</strong> The path leads to Fido, so this asks
+                            whether Fido is a dog: TRUE.</li>
+                        <li>Click <strong>Point a1 at Felix</strong>. The arrow moves: a1 can point at only one
+                            Thought, so the old REF link is replaced.</li>
+                        <li>Ask the same question again. Now it is about Felix, and the answer is FALSE. Ask
+                            <strong>What is the thing a1 points at?</strong> to see what Felix is.</li>
                     </ol>
-                    <p><strong>Result:</strong> Thoughts use present-tense, singular forms where applicable; modifiers
-                        express differences such as tense, number, and comparison. Rules and exceptions are stored
-                        as knowledge rather than requiring a separate Thought for every word form.</p>
+                    <p>The question didn't change; only the pointer did. This is how a stored program works on
+                    different Thoughts each time it runs.</p>
                 `
             },
             {
-                title: 'How Templates Build Meaning',
+                title: 'Following a Sequence',
                 inheritChoices: false,
-                freshUKS: { root: 'Object', facts: [], demo: '' },
-                prepare: '/api/language/words?language=EN',
                 choices: [
-                    { component: 'reading-input', examples: [
-                        'Dogs are animals.',
-                        'The black dog is in the yard.',
-                        'Is the black dog in the yard?',
-                        'Fido chased the small brown cat in the kitchen.',
-                        'What did Fido chase?',
-                        'The dog that chased the cat is brown.',
-                        'Fido is cold if Fido is outside.',
-                        'The dog glorps the zorp.',
-                        'El gato negro está en la casa.'
-                    ] },
-                    { component: 'reading-tree', title: 'How the meaning is built' }
+                    {
+                        component: 'program-blocks', id: 'walk', task: 'FollowWord', variables: ['a1'],
+                        graph: { show: ['[cat->spelled->??]', 'a1', '[a1->REF->??]'] }
+                    },
+                    { component: 'runner-controls', task: 'FollowWord', intervalMs: 800 }
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    A language template is a sequence, like a tune or a spelling, but some elements are wildcards.
-                    For example, article–adjective–noun can match both “the black dog” and “a small cat.”
-                    <p>The result of one template can fill a wildcard in another. These cascading templates build up
-                        the meaning of a sentence. The same templates can also be used in reverse to express
-                            meaning.</p>
+                    Now the pieces work together as a small program, FollowWord. It walks a1 along the spelling
+                    of <em>cat</em>, a sequence whose elements are connected by <em>NXT</em>.
+                    <p>The program is made of blocks, shown in the Actions panel. An <strong>instruction
+                    block</strong> carries out its instructions, then hands on to the next block. A
+                    <strong>context block</strong> chooses: each of its cases tests the UKS, and the case that
+                    scores highest runs its block.</p>
+                    <p>Click <strong>Start over</strong>, then <strong>Single step</strong>.</p>
                 `,
                 try: `
                     <ol>
-                        <li>Choose <strong>The black dog is in the yard.</strong> The words are at the bottom of the
-                            tree.
-                            Each box is a matching template, with its sequence along its lower edge. Follow a wildcard
-                            to see what fills it.</li>
-                        <li>Use <strong>Down</strong> and <strong>Up</strong> to explore one level at a time. Find where
-                            the meaning of the subject is built and where it fills the <em>‹subject›</em> gap in a
-                            higher-level template.</li>
-                        <li>Click a template box. Compare its stored sequence and meaning with the specific meaning
-                            produced by this sentence.</li>
-                        <li>Choose <strong>Is the black dog in the yard?</strong> Notice how many of the same templates
-                            are reused. The top-level template now creates a question rather than an assertion.</li>
-                        <li>Choose <strong>Fido chased the small brown cat in the kitchen.</strong> or
-                            <strong>The dog that chased the cat is brown.</strong> Follow the tree to see how templates
-                            combine to interpret more complex sentences.</li>
-                        <li>Choose <strong>The dog glorps the zorp.</strong> The wildcard positions provide clues about
-                            the kinds of words <em>glorps</em> and <em>zorp</em> might be, even though their meanings
-                            are not known.</li>
-                        <li>Try changing one of the example sentences. Compare the resulting template trees.</li>
+                        <li>Click <strong>Start over</strong>, then <strong>Single step</strong>. Each step executes
+                            one wave, and what it executed is highlighted. First the instruction
+                            <em>[a1 → REF.! → @.^cat spelled]</em> follows the path from cat to its first letter,
+                            and a1 points at C.</li>
+                        <li>Keep stepping. When the context block <em>FollowWord_Responses</em> is evaluated, it
+                            asks "does the letter a1 points at have a next one?" and marks the case it chose.
+                            At C, <em>cFollowContinue</em> wins and runs <em>FollowWord_Continue</em>.</li>
+                        <li><em>FollowWord_Continue</em>'s instruction, <em>@.^a1 REF NXT</em>, is "the letter after
+                            the one a1 points at". Then it hands back to the context block, which chooses again.</li>
+                        <li>At T there is no next letter, so <em>cFollowDone</em> wins. It adds an always-true test
+                            to "has a next letter" weighted −1, so it scores above 0 only at the end.
+                            <em>FollowWord_Done</em> has no instructions, so the run ends there.</li>
+                        <li><strong>Run in slow motion</strong> does the same thing by itself.</li>
                     </ol>
-                    <p>If a sentence cannot be interpreted, the tree can still show partial matches and where the
-                        available templates fail to cover the sentence.</p>
-                    <p><strong>Result:</strong> A compact collection of reusable templates can interpret many different
-                        sentence structures. The same mapping between language and meaning can also be used to
-                        construct a reply, as illustrated in Experiment 2.</p>
+                    <p>There is no program counter. Each step that runs fires the next one, and the context block
+                    fires the block of the case it chooses.</p>
                 `
             },
             {
-                title: 'Learning from Examples and Corrections',
+                title: 'Which Word Comes First?',
                 inheritChoices: false,
-                freshUKS: { root: 'Object', facts: [], demo: '' },
-                prepare: '/api/language/words?language=EN',
+                clearGraph: true,
                 choices: [
-                    { component: 'talk-input', examples: 'lab6-examples.json' },
-                    { component: 'talk-knowledge', title: 'Inside the UKS' }
+                    { component: 'word-order', task: 'Alphabetize', words: ['cat', 'car', 'cart', 'apple', 'zebra'], stepwise: true },
+                    // The program as blocks, where the graph was: this step doesn't need the graph.
+                    { component: 'program-blocks', task: 'Alphabetize', variables: ['p1', 'p2', 'a2'],
+                      place: 'graph', title: 'The Alphabetize program',
+                      source: { file: 'lab5-algorithms.txt', from: '# Alphabetize', title: 'The Alphabetize program (source)' } }
                 ],
                 removeChoices: ['attribute-editor'],
                 copy: `
-                    What happens when the system misunderstands a sentence or says “I don’t know”?
-                    Teach it by giving a correction, an example, or a reason for the answer.
-                    <p>This is supervised learning: you supply guidance, and the system incorporates new
-                        knowledge. It can learn new language templates, facts, and rules without changing its
-                            software.</p>
+                    If a brain can follow a sequence, test conditions, and update Relationships, can it
+                    alphabetize unfamiliar words? Chapter 10 combines those operations into a larger procedure.
+                    Two references move through the words; a Context Block recognizes whether their letters
+                    differ or a word has ended.
+                    <p>When letters differ, another procedure follows the learned alphabet sequence to find
+                    which comes first. The result is stored as an ordinary Relationship, not just displayed.
+                    Type two words, or pick them from the lists, and click <strong>Which comes first?</strong>
+                    The program itself is shown where the graph was.</p>
                 `,
                 try: `
                     <ol>
-                        <li>Play <strong>Teach a new wording</strong>. When the original wording is not understood,
-                            an equivalent sentence explains its meaning. Look under <em>What it has learned</em>
-                            for the new template. In this example, one explanation is enough to interpret the next
-                                sentence.</li>
-                        <li>Play <strong>Make “bigger” transitive</strong>. At first, the UKS cannot answer whether Spot
-                            is bigger than Fido. See how providing the answer with a reason establishes transitivity
-                            for <em>big.more</em>, allowing it to infer further size Relationships.</li>
-                        <li>Play <strong>Teach that “smaller” is the opposite</strong>. Notice how the new opposite
-                            Relationship allows the system to use its existing size knowledge to interpret and
-                            answer questions about smaller things.</li>
-                        <li>Play <strong>Make “more” transitive</strong>. Watch how two specific examples lead to a
-                            more general rule for <em>more</em>. The new rule also applies to <em>happier</em>.</li>
-                        <li>Click a learned template, fact, or rule to inspect it in the UKS. You can also enter a
-                            Thought label in <strong>Root</strong> to explore the graph.</li>
-                        <li>Try modifying one of the sample sentences. If the system does not understand or answers
-                            incorrectly, supply a correction, an example, or a reason and try again.</li>
+                        <li>Compare <strong>zebra</strong> and <strong>apple</strong>, then the same words in the
+                            other order.</li>
+                        <li>Try <strong>car</strong> and <strong>cart</strong>. Their letters agree until car runs
+                            out, so a different case of the context block decides.</li>
+                        <li>Try a word with itself, then words of your own. A new word is spelled in the UKS
+                            first, as a sequence of letters.</li>
+                        <li>Look at the program. It walks both words together, a pointer on
+                            each (<em>cWords</em>). At the first pair of different letters, it walks the alphabet from
+                            A (<em>cLetters</em>): whichever word's letter it reaches first comes first.</li>
+                        <li>Choose two words, click <strong>Start over</strong>, then <strong>Single step</strong> to
+                            watch it: p1 and p2 move along the words, a2 along the alphabet, and each context block
+                            marks the case it chose. <strong>Show the source</strong>, above the program, shows the
+                            same program as text.</li>
                     </ol>
-                    <p><strong>Result:</strong> Learning from correction and examples adds ordinary Thoughts and
-                        Relationships to the same knowledge store. Notice how much language knowledge and functionality
-                        can be represented with so few Thoughts.</p>
+                    <p>The answer is written as a Relationship: <em>[zebra → GT → apple]</em> says zebra comes after
+                    apple. The program is stored as Thoughts, so another program could read it, or change it.</p>
                 `
             }
         ];
 
         await startExperiment({
-            facts: [], steps, showSize: true,
-            tree: { images, weightBars: true },   // the UKS tree window (Panels menu)
-            // Starting panel layout (lab-dock.js): see lab5.html for the options.
+            facts: [], steps,
+            seedText: [{ thought: 'Felix', file: 'lab5-algorithms.txt' }],
+            // Starting panel layout (lab-dock.js). These are the defaults, stated so they can be changed.
+            // Panels: experiment, actions, tryThis, graph. Each row is [panel, share of the column's height];
+            // the last row takes the rest. [['experiment', 'tryThis'], 0.5] stacks panels as tabs.
+            // A panel left out starts closed (the Panels menu reopens it).
+            // Three columns: the Actions panel gets a full column, room to read its answers.
             layout: {
-                leftWidth: 0.24,
-                middleWidth: 0.27,
-                left: [['experiment', 0.36], ['tryThis']],
+                leftWidth: 0.22,     // the left column's share of the page width
+                middleWidth: 0.30,   // the middle column's share; the graph takes the rest
+                left: [['experiment', 0.45], ['tryThis']],
                 middle: [['actions']],
                 right: [['graph']]
             },
+            // First position of the floating windows, measured from a corner of an area.
+            // panel: 'graph' (its drawing area) | 'experiment' | 'actions' | 'tryThis' | 'page' (the browser window);
+            //   a closed or hidden panel falls back to the graph.
+            // corner: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'; x, y: pixels in from that corner.
+            // Readers can drag them; Reset layout puts them back here.
             windows: {
                 attributeEditor: { panel: 'graph', corner: 'top-left', x: 12, y: 12, width: 600 },
                 graphHelp:       { panel: 'graph', corner: 'top-right', x: 12, y: 12 }
