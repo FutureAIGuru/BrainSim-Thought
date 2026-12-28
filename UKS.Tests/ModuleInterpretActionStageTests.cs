@@ -1,4 +1,3 @@
-using BrainSimulator.Modules;
 using UKS.Agents;
 using UKS.Helpers;
 using Xunit;
@@ -9,11 +8,11 @@ namespace UKS.Tests;
 // and what the interpreter says about its own state is a phrase meaning that state: both are data.
 public class ModuleInterpretActionStageTests
 {
-    private static (UKS store, ModuleInterpret module) FreshInterpreter()
+    private static (UKS store, LanguageAgent module) FreshInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }
@@ -31,23 +30,6 @@ public class ModuleInterpretActionStageTests
         var link = new Link(store.GetOrAddThought(parts[0])!, store.GetOrAddThought(parts[1])!, store.GetOrAddThought(parts[2])!);
 
         Assert.Equal(action, store.MatchMeaning(store.Labeled("actionStage")!, link)[0].Label);
-    }
-
-    [Fact]
-    public void AReplyIsAPhraseMeaningAState()
-    {
-        var (store, module) = FreshInterpreter();
-        module.Input("Is Fido purple?", rememberUnknownWords: true);
-        Assert.Equal("I don't know.", module.Answer);
-
-        // Write the phrase for "not known" another way: the same question is answered in it.
-        Thought phrase = store.Labeled("notKnownReply")!, writtenAs = store.Labeled("writtenAs")!;
-        phrase.RemoveLinks(writtenAs);
-        store.AddSequenceAndLink(phrase, writtenAs,
-            [store.Labeled("capitalMark")!, .. "je ne sais pas.".Select(store.GetOrAddCharacter)], allowCompression: false);
-        module.Input("Is Fido purple?", rememberUnknownWords: true);
-
-        Assert.Equal("Je ne sais pas.", module.Answer);
     }
 
     [Fact]

@@ -1,0 +1,23 @@
+# After any answer, what is true can be typed in the Added box.
+What color is Fido?  =>  Fido is brown.
++ No, Fido is black.  =>  Thanks, I'll remember that.
+What color is Fido?  =>  Fido is black.
+
+What color is Rover?  =>  I don't know.
++ Rover is black.  =>  Thanks, I'll remember that.
+What color is Rover?  =>  Rover is black.
+
+Is Fido brown?  =>  Fido is brown.
++ no  =>  Thanks, I'll remember that.
+Is Fido brown?  =>  No, Fido is not brown.
+
+Is Fido hungry?  =>  I don't know.
++ yes  =>  Thanks, I'll remember that.
+Is Fido hungry?  =>  Fido is hungry.
+
+Where is Fido?  =>  I don't know.
++ He is in the yard.  =>  Thanks, I'll remember that.
+Where is Fido?  =>  Fido is in a yard.
+
+What color is Fido?  =>  Fido is brown.
++ no  =>  What is the answer to "What color is Fido?"? Tell me in a sentence.

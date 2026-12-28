@@ -46,9 +46,10 @@ public partial class UKS
 
         // does the exact sequence already exist?
         //  (wildcards are not allowed)
-        var existing = FindSequencesByActivation(targets, "ExactSequenceSearch");
-        if (existing.Count > 0)
-            return existing[0].seqNode;
+        // The search ranks partial matches too ("red" finds "redonnez" at 0.375): only the same sequence is it.
+        foreach (var (seqNode, confidence) in FindSequencesByActivation(targets, "ExactSequenceSearch"))
+            if (confidence >= 1 && FlattenSequence(seqNode).SequenceEqual(targets))
+                return seqNode;
 
         //check for any existing sequences which begins with the targets[startIndex]
         (Thought? seqStart, int length) FindExistingSubsequence(int startIndex)
@@ -57,7 +58,9 @@ public partial class UKS
             for (int len = remaining; len > 1; len--)
             {
                 var testSequence = resolvedTargets.GetRange(startIndex, len);
-                if (SequenceCache.TryGetValue(testSequence, out Thought? existing) && existing is not null)
+                Thought? existing;
+                lock (SequenceCache) SequenceCache.TryGetValue(testSequence, out existing);
+                if (existing is not null)
                     return (existing, len);
             }
             return (null, 0);
@@ -81,9 +84,24 @@ public partial class UKS
         //Finally, create the sequence and link to it
         SeqElement rawSequence = CreateRawSequence(resolvedTargets, label)!;
         var newSequence = FlattenSequence(rawSequence);
-        SequenceCache[newSequence] = rawSequence;
+        lock (SequenceCache) SequenceCache[newSequence] = rawSequence;
         return rawSequence;
 
+    }
+
+    /// <summary>
+    /// Stores a sequence of its own, flat: never an identical one already stored, and never one a later
+    /// AddSequence shares (an event, such as one input, is not the same Thought as another that says the same).
+    /// </summary>
+    /// <param name="label">The label of the first element.</param>
+    /// <param name="targets">The values in order.</param>
+    /// <returns>The first element, or null for no values.</returns>
+    public SeqElement? AddUnsharedSequence(string label, IReadOnlyList<Thought>? targets)
+    {
+        if (targets is null || targets.Count == 0) return null;
+        if (targets.Any(value => value is not null && !ReferenceEquals(value.Store, this)))
+            throw new ArgumentException("Sequence values must belong to this UKS.", nameof(targets));
+        return CreateRawSequence(new List<Thought>(targets), label);
     }
 
     /// <summary>
@@ -254,8 +272,10 @@ public partial class UKS
     }
 
     /// <summary>
-    /// Deletes a sequence's elements, given its first element. Nothing is deleted if another Thought also
-    /// refers to the sequence (it is shared) or if <paramref name="s"/> is not a first element.
+    /// Deletes a sequence's elements, given its first element, with everything recorded on them (their links, and the
+    /// links on those). Nothing is deleted if another Thought also refers to the sequence (it is shared) or if
+    /// <paramref name="s"/> is not a first element. What is recorded on the sequence itself may refer to its first
+    /// element ([[first→startsMatch→template]→endsAt→first]); that is no other Thought's reference.
     /// </summary>
     public void DeleteSequence(SeqElement? s)
     {
@@ -263,11 +283,15 @@ public partial class UKS
             throw new ArgumentException("Sequence belongs to another UKS.", nameof(s));
         //make sure there's only one reference to this sequence
         if (s is null || !IsSequenceFirstElement(s)) return;
-        if (s.LinksFrom.Count(x => x.LinkType != FrstType) > 1) return;
+        var owners = new HashSet<Thought>(ReferenceEqualityComparer.Instance);
+        foreach (Link reference in s.LinksFrom)
+            if (reference.LinkType != FrstType && reference.From is Thought owner && !IsRecordedOn(s, reference)) owners.Add(owner);
+        if (owners.Count > 1) return;
         // Remove its cache entry, if it has one (an identical sequence may own the entry instead).
         IReadOnlyList<Thought> sequenceContent = FlattenSequence(s);
-        if (SequenceCache.TryGetValue(sequenceContent, out Thought? cached) && ReferenceEquals(cached, s))
-            SequenceCache.Remove(sequenceContent);
+        lock (SequenceCache)
+            if (SequenceCache.TryGetValue(sequenceContent, out Thought? cached) && ReferenceEquals(cached, s))
+                SequenceCache.Remove(sequenceContent);
         //follow the chain and delete the elements.
         SeqElement? current = s;
         while (current is not null)
@@ -285,6 +309,14 @@ public partial class UKS
                 AtomicThoughts.Remove(current);
             current = next;
         }
+    }
+
+    // Whether a link belongs to a sequence itself: its source is one of the sequence's elements, or a link recorded on one.
+    internal static bool IsRecordedOn(SeqElement first, Link link)
+    {
+        Thought? source = link.From;
+        while (source is Link inner) source = inner.From;
+        return source is SeqElement element && ReferenceEquals(element.FRST, first);
     }
 
     /// <summary>The owners of a sequence: the sources of links of the given type to its element <paramref name="s"/>.</summary>
@@ -340,9 +372,13 @@ public partial class UKS
         foreach ((SeqElement sequence, IReadOnlyList<Thought> oldCacheKey) in oldCacheKeys)
         {
             // Only a sequence the cache holds is re-keyed.
-            if (!SequenceCache.TryGetValue(oldCacheKey, out Thought? cached) || !ReferenceEquals(cached, sequence)) continue;
-            SequenceCache.Remove(oldCacheKey);
-            SequenceCache[FlattenSequence(sequence)] = sequence;
+            IReadOnlyList<Thought> newCacheKey = FlattenSequence(sequence);
+            lock (SequenceCache)
+            {
+                if (!SequenceCache.TryGetValue(oldCacheKey, out Thought? cached) || !ReferenceEquals(cached, sequence)) continue;
+                SequenceCache.Remove(oldCacheKey);
+                SequenceCache[newCacheKey] = sequence;
+            }
         }
 
         void CollectAffectedSequence(SeqElement? sequence)
@@ -377,12 +413,12 @@ public partial class UKS
         return firstElement;
     }
 
-    //the sequence cache
+    //the sequence cache: every use locks it, since sequences may be added on several threads
     private readonly Dictionary<IReadOnlyList<Thought>, Thought> SequenceCache = new(new ThoughtListComparer());
 
     internal void ClearSequenceCache()
     {
-        SequenceCache.Clear();
+        lock (SequenceCache) SequenceCache.Clear();
     }
 
     // Reference-only comparer for a list of Thought

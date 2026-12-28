@@ -1,0 +1,306 @@
+# A condition is read in either order.
+If Fido is outside, Fido is cold.  =>  [[fido->is.?->cold]->IF->[fido->located.?->outside]]
+
+Fido is cold if Fido is outside.  =>  [[fido->is.?->cold]->IF->[fido->located.?->outside]]
+
+# A question after a condition asks on the assumption.
+Fido is green if Fido is outside.
+If Fido is outside, is Fido green?  =>  Fido is green if Fido is outside.
+
+# A reordered sentence means the plain one.
+The cat, Fido chases.  =>  [fido->chases->cat0]
+
+It is Fido that chases the cat.  =>  [fido->chases->cat0]
+
+What Fido likes is a bone.  =>  [fido->likes->bone]
+
+What Fido chases is the cat.  =>  [fido->chases->cat0]
+
+It was Fido who chased the cat.  =>  [fido->was.chases->cat0]
+
+Cats, Fido dislikes.  =>  [fido->dislikes->cat]
+
+Never has Fido chased a cat.  =>  [fido->was.chases.NOT->cat]
+
+# A report holds what is reported possible.
+Rover said that Fido was hungry.  =>  [rover->was.says->[fido->was.is.?->hungry]]
+
+I thought that Fido was outside.  =>  [speaker->was.thinks->[fido->was.located.?->outside]]
+
+Rover said Fido is green.  =>  [rover->was.says->[fido->is.?->green]]
+
+I suggest that Fido stay outside.  =>  [speaker->suggests->[[fido->stays.?]->located.?->outside]]
+
+Rover imagined that Fido is green.  =>  [rover->was.imagines->[fido->is.?->green]]
+
+# What is reported is not known.
+Rover said that Fido is green.  =>  [rover->was.says->[fido->is.?->green]]
+Is Fido green?  =>  I don't know.
+
+# An embedded question is asked.
+Fido is in the doghouse.
+Do you know where Fido is?  =>  Fido is in a doghouse.
+Do you know whether Fido is outside?  =>  No, Fido is in a doghouse.
+
+Fido is in the doghouse.
+Tell me where Fido is.  =>  Fido is in a doghouse.
+
+# A tag question asks its statement.
+Fido is green, isn't he?  =>  I don't know.
+Fido isn't green, is he?  =>  I don't know.
+Fido is brown, isn't he?  =>  Fido is brown.  (today: No, Fido is brown.)
+
+# An exclamation states its sentence.
+What a big dog Fido is!  =>  [fido->is-a->dog] [fido->is->big]
+
+How big Fido is!  =>  [fido->is->big]
+
+# An adverbial clause is stated.
+Fido is hungry because Fido didn't eat.  =>  [fido->is->hungry] [fido->was.eats.NOT] [[fido->is->hungry]->BECAUSE->[fido->was.eats.NOT]]
+
+Fido barked after the cat came.  =>  [fido->was.barks] [cat0->was.comes] [[fido->was.barks]->AFTER->[cat0->was.comes]]
+
+Fido barked when the cat came.  =>  [fido->was.barks] [cat0->was.comes] [[fido->was.barks]->atTime->[cat0->was.comes]]
+
+Fido barked before the cat came.  =>  [fido->was.barks] [cat0->was.comes] [[cat0->was.comes]->AFTER->[fido->was.barks]]
+
+# A verb takes an event.
+Fido is about to eat.  =>  [fido->eats.will]
+
+I made Fido sit.  =>  [fido->sits] [speaker->was.makes->[fido->sits]]
+
+I persuaded Rover to sit.  =>  [speaker->was.persuades->[rover->sits]]
+
+Fido used to chase cats.  =>  [fido->was.chases->cat]
+
+Fido promised Rover to behave.  =>  [fido->was.promises->[fido->behaves]] [[fido->was.promises->[fido->behaves]]->recipient->rover]
+
+# What seems is not known.
+Fido seems to be hungry.  =>  [fido->is.seems->hungry]
+Is Fido hungry?  =>  I don't know.
+
+# It is the weather.
+It is raining.  =>  [weather->rains.ongoing]
+
+It snowed.  =>  [weather->was.snows]
+
+# A relative clause describes its referent.
+The dog that chased the cat is hungry.  =>  [dog0->is->hungry]
+
+The dog chasing the cat is hungry.  =>  [dog0->is->hungry]
+
+The cat Fido chased was black.  =>  [cat0->was.is->black]
+
+The cat that Fido chased was black.  =>  [cat0->was.is->black]
+
+# An appositive says what its noun is.
+Fido, my brown dog, is hungry.  =>  [fido->is->hungry] [fido->is-a->dog] [fido->is->brown] [speaker->owns->fido]
+
+Fido, a small dog, chased the cat.  =>  [fido->was.chases->cat0] [fido->is-a->dog] [fido->is->small]
+
+# A relative clause finds what it describes.
+Fido is chasing the cat.  =>  [fido->chases.ongoing->cat0]
+The dog chasing the cat is hungry.
+
+# An event before the clause.
+Having eaten, Fido went to sleep.  =>  [fido->was.sleeps] [fido->was.eats] [[fido->was.sleeps]->AFTER->[fido->was.eats]]
+
+# What is known is stated.
+Rover knows that Fido is green.  =>  [fido->is->green] [rover->knows->[fido->is->green]]
+Is Fido green?  =>  Fido is green.
+
+# Lists and floating quantifiers.
+Fido, Rover, and Spot are green.  =>  [fido->is->green] [rover->is->green] [spot->is->green]
+Is Rover green?  =>  Rover is green.
+
+Fido and Rover are all in the yard.  =>  [fido->located->yard] [rover->located->yard]
+Is Rover in the yard?  =>  Rover is in the yard.
+
+Fido and Rover are both dogs.  =>  [fido->is-a->dog] [rover->is-a->dog]
+Is Rover a dog?  =>  Rover is a dog.
+
+Fido and Rover can all bark.  =>  [fido->barks.can] [rover->barks.can]
+Can Rover bark?  =>  Rover can bark.
+
+Fido, Rover and Spot are dogs.  =>  [fido->is-a->dog] [rover->is-a->dog] [spot->is-a->dog]
+Is Spot a dog?  =>  Spot is a dog.
+
+Fido and Rover all bark.  =>  [fido->barks] [rover->barks]
+Does Rover bark?  =>  Rover barks.
+
+Fido, Rover, Spot and Kenny are dogs.  =>  [fido->is-a->dog] [rover->is-a->dog] [spot->is-a->dog] [kenny->is-a->dog]
+Is Kenny a dog?  =>  Kenny is a dog.
+
+Dogs are all green.  =>  [dog->is->green]
+Are dogs green?  =>  Dogs are green.
+
+# Adjuncts.
+In the yard, Fido chased the cat.  =>  [fido->was.chases->cat0] [[fido->was.chases->cat0]->located->yard]
+Where did Fido chase the cat?  =>  Fido chased the cat in a yard.
+
+Fido waited until the cat came.  =>  [fido->was.waits] [cat0->was.comes] [[fido->was.waits]->until->[cat0->was.comes]]
+Did Fido wait?  =>  Fido waited.
+
+Last week, Fido chased the cat.  =>  [fido->was.chases->cat0] [[fido->was.chases->cat0]->atTime->week]
+Did Fido chase the cat?  =>  Fido chased the cat.
+
+Fido barks every day.  =>  [fido->barks] [[fido->barks]->atTime->day]
+Does Fido bark?  =>  Fido barks.
+
+This afternoon, Fido will go to the yard.  =>  [fido->goes.will->yard] [[fido->goes.will->yard]->atTime->afternoon]
+Where will Fido go?  =>  Fido will go to a yard.
+
+Fido chased the cat yesterday in the yard.  =>  [[fido->was.chases->cat0]->atTime->yesterday] [[[fido->was.chases->cat0]->atTime->yesterday]->located->yard]
+Did Fido chase the cat?  =>  Fido chased the cat.
+
+Fido is going to the yard this afternoon.  =>  [fido->goes.ongoing->yard] [[fido->goes.ongoing->yard]->atTime->afternoon]
+Where is Fido going?  =>  Fido is going to a yard.
+
+When the cat came, Fido barked.  =>  [fido->was.barks] [cat0->was.comes] [[fido->was.barks]->atTime->[cat0->was.comes]]
+Did Fido bark?  =>  Fido barked.
+
+Fido chased the cat in the yard yesterday.  =>  [[fido->was.chases->cat0]->located->yard] [[[fido->was.chases->cat0]->located->yard]->atTime->yesterday]
+Where did Fido chase the cat?  =>  Fido chased the cat in a yard.
+
+Fido plays fetch outside.  =>  [fido->plays->fetch] [[fido->plays->fetch]->located->outside]
+Where does Fido play fetch?  =>  Fido plays fetch outside.
+
+Because Fido didn't eat, Fido is hungry.  =>  [fido->is->hungry] [fido->was.eats.NOT] [[fido->is->hungry]->BECAUSE->[fido->was.eats.NOT]]
+Is Fido hungry?  =>  Fido is hungry.
+
+Fido barked although Fido was happy.  =>  [fido->was.barks] [fido->was.is->happy] [[fido->was.barks]->although->[fido->was.is->happy]]
+Did Fido bark?  =>  Fido barked.
+
+Fido was in the yard yesterday.  =>  [fido->was.located->yard] [[fido->was.located->yard]->atTime->yesterday]
+When was Fido in the yard?  =>  Fido was in the yard yesterday.
+
+# A place before a list.
+In the yard, Fido and Rover chased the cat.  =>  [fido->was.chases->cat0] [[fido->was.chases->cat0]->located->yard] [rover->was.chases->cat0] [[rover->was.chases->cat0]->located->yard]
+Did Rover chase the cat in the yard?  =>  Rover chased the cat in the yard.
+
+In the yard, the dog that chased the cat chased the cat.  =>  [dog0->was.chases->cat0] [[dog0->was.chases->cat0]->located->yard]
+Who chased the cat?  =>  The dog chased the cat.
+
+In the yard, Fido, Rover and Spot chased the cat.  =>  [fido->was.chases->cat0] [[fido->was.chases->cat0]->located->yard] [rover->was.chases->cat0] [[rover->was.chases->cat0]->located->yard] [spot->was.chases->cat0] [[spot->was.chases->cat0]->located->yard]
+Who chased the cat?  =>  Fido chased the cat. / Rover chased the cat. / Spot chased the cat.
+Where did Spot chase the cat?  =>  Spot chased the cat in a yard.
+
+This afternoon, Fido went to the yard.  =>  [fido->was.goes->yard] [[fido->was.goes->yard]->atTime->afternoon]
+Where did Fido go?  =>  Fido went to a yard.
+
+This afternoon, Fido and Rover chased the cat.  =>  [[fido->was.chases->cat0]->atTime->afternoon]  (today: OK.)
+Who chased the cat?  =>  Fido chased the cat. / Rover chased the cat.
+
+# A kind described by a clause.
+Rover is a big dog that barks.  =>  [rover->is-a->dog] [rover->barks] [rover->is->big]
+Is Rover big?  =>  Rover is big.
+
+Fido is a dog that barks.  =>  [fido->is-a->dog] [fido->barks]
+Does Fido bark?  =>  Fido barks.
+
+Rover is a dog who can read.  =>  [rover->is-a->dog] [rover->reads.can]
+Can Rover read?  =>  Rover can read.
+
+Fido is the dog that barks.  =>  [fido->is-a->dog0]
+Does Fido bark?  =>  Fido barks.
+
+Fido is a dog that is brown.  =>  [fido->is-a->dog] [fido->is->brown]
+Is Fido brown?  =>  Fido is brown.
+
+# Questions about events.
+Fido barks.  =>  [fido->barks]
+Who can bark?  =>  Fido can bark.
+Who barks?  =>  Fido barks.
+
+Fido hands the ball to the cat.  =>  [fido->hands->ball0] [[fido->hands->ball0]->recipient->cat0]
+Does Fido hand the ball to Rover?  =>  I don't know.
+Who hands the ball to the cat?  =>  Fido hands the ball to the cat.
+What does Fido hand to the cat?  =>  Fido hands the ball to the cat.
+
+Fido does not chase the cat.  =>  [fido->chases.NOT->cat0]
+Does Fido chase the cat?  =>  No, Fido does not chase the cat.
+
+Fido barked.  =>  [fido->was.barks]
+Who barked?  =>  Fido barked.
+
+Fido does not hand the ball to the cat.  =>  [fido->hands.NOT->ball0] [[fido->hands.NOT->ball0]->recipient->cat0]
+Does Fido hand the ball to Rover?  =>  I don't know.
+Does Fido hand the ball to the cat?  =>  No, Fido does not hand the ball to the cat.
+
+Fido chased the cat in the yard.  =>  [fido->was.chases->cat0] [[fido->was.chases->cat0]->located->yard]
+Did Fido chase the cat in the yard?  =>  Fido chased the cat in the yard.
+
+Fido can hand the ball to the cat.  =>  [fido->hands.can->ball0] [[fido->hands.can->ball0]->recipient->cat0]
+Can Fido hand the ball to the cat?  =>  Fido can hand the ball to the cat.
+
+Fido handed the ball to the cat.  =>  [fido->was.hands->ball0] [[fido->was.hands->ball0]->recipient->cat0]
+Did Fido hand the ball to the cat?  =>  Fido handed the ball to the cat.
+What did Fido hand to the cat?  =>  Fido handed the ball to the cat.
+
+Fido can not bark.  =>  [fido->barks.can.NOT]
+Can Fido bark?  =>  No, Fido can not bark.
+
+Fido doesn't bark.  =>  [fido->barks.NOT]
+Who barks?  =>  I don't know.
+
+Fido ran happily.
+How did Fido run?  =>  Fido ran happily.
+
+# Gaps.
+Fido hands the ball to the cat.
+Who does Fido hand the ball to?  =>  Fido hands the ball to the cat.
+
+What Fido chased was the cat.  =>  [fido->was.chases->cat0]
+Did Fido chase the cat?  =>  Fido chased the cat.
+
+The yard is where Fido is going.  =>  [fido->goes.ongoing->yard]
+Where is Fido going?  =>  Fido is going to a yard.
+
+The cat, Fido chased.  =>  [fido->was.chases->cat0]
+Did Fido chase the cat?  =>  Fido chased the cat.
+
+# A relative on a copula predicate is read.
+Rover is a dog.
+The dog that isn't Fido is green.  =>  [dog0->is->green]
+
+# Reports.
+Rover knows the fact that Fido is brown.  =>  [fido->is->brown] [rover->knows->[fido->is->brown]]
+Is Fido brown?  =>  Fido is brown.
+
+Fido and Spot said that Rover is green.  =>  [fido->was.says->[rover->is.?->green]] [spot->was.says->[rover->is.?->green]]
+Did Spot say that Rover is green?  =>  Spot said that Rover is green.
+
+Fido is outside, Rover thinks.  =>  [rover->thinks->[fido->located.?->outside]]
+Does Rover think Fido is outside?  =>  Rover thinks that Fido is outside.
+
+Rover said that Fido is brown.  =>  [rover->was.says->[fido->is.?->brown]]
+Who said Fido is brown?  =>  Rover said that Fido is brown.
+
+# More parts.
+Both Fido and Rover are dogs.  =>  [fido->is-a->dog] [rover->is-a->dog]
+Is Rover a dog?  =>  Rover is a dog.
+
+Every dog is an animal.  =>  [dog->is-a->animal]
+Is a dog an animal?  =>  A dog is an animal.
+
+Fido is in the yard.
+Which dog is in the yard?  =>  Fido is in the yard.
+
+The cat was chased by Fido.  =>  [fido->was.chases->cat0]
+Did Fido chase the cat?  =>  Fido chased the cat.
+
+Fido, he is green.  =>  [fido->is->green]
+Is Fido green?  =>  Fido is green.
+
+# Statements are read.
+The cat was chased.  =>  [unknownAgent->was.chases->cat0]
+
+Fido is big enough.  =>  [fido->is->big]
+
+One of the cats is black.  =>  [cat0->is.1->black]
+
+All the dogs are green.  =>  [dog0->is->green]
+
+Either Fido or Rover is green.  =>  not [fido->is->green]  (today: OK.)
+
+The biggest dog is Fido.

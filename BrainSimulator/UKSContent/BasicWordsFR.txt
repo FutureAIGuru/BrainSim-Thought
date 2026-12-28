@@ -14,7 +14,6 @@
 [queryMeaning->is-a->languageElement]
 [answerMeaning->is-a->languageElement]
 [replies->is-a->languageElement]
-[workingMemory->is-a->languageElement]
 [phrase->is-a->languageElement] 1.00
 
 [wordType->is-a->word] 1.00
@@ -38,8 +37,10 @@
 [copula->is-a->auxiliary]
 [frontingAuxiliary->is-a->auxiliary]
 [doAuxiliary->is-a->frontingAuxiliary]
-[possessionVerb->is-a->verb]
-[actionVerb->is-a->verb]
+# The verbs that are not auxiliaries (a predicate's verb; gappedPredicate takes any of them).
+[mainVerb->is-a->verb]
+[possessionVerb->is-a->mainVerb]
+[actionVerb->is-a->mainVerb]
 [negationWord->is-a->wordType]
 [numberWord->is-a->wordType]
 
@@ -143,7 +144,7 @@
 # A small fixed set; "Fido is hungry." must not learn "hungry" as a place.
 [locativeAdverb->hasProperty->closedClass]
 # "Fido went outside." A motion verb takes where the subject went (not an object).
-[motionVerb->is-a->verb]
+[motionVerb->is-a->mainVerb]
 [goes->is-a->action]
 # its plain form (did go = went, was.goes).
 [lendsInflection->is-a->Property]
@@ -281,9 +282,7 @@
 # Stored the other way round (the UKS writes an inverse type's links reversed): [fido->owns->collar0].
 [owns->is-a->LinkType]
 [owned-by->inverseOf->owns]
-# Feet: an irregular plural; a dog's feet are a part of it ("the dogs' feet": has, not owns).
-[dog->has.4->foot]
-[cat->has.4->foot]
+
 
 # Classes for concepts the vocabulary names (otherwise they land under Unknown).
 [agreesWithPlural->is-a->Property]
@@ -383,7 +382,6 @@
 [hasCharacters->is-a->readingLink]
 [inflectedAs->is-a->readingLink]
 [alternativeValue->is-a->readingLink]
-[matchesTemplate->is-a->readingLink]
 [fills->is-a->readingLink]
 [inMatch->is-a->readingLink]
 # Where a kept fact came from.
@@ -493,6 +491,15 @@
 [wf:patte->means->leg]
 [wf:patte->spelled->^p a t t e]
 
+[wf:niche->is-a->countNoun]
+[wf:niche->is-a->feminineGender]
+[wf:niche->means->doghouse]
+[wf:niche->spelled->^n i c h e]
+[wf:couleur->is-a->countNoun]
+[wf:couleur->is-a->feminineGender]
+[wf:couleur->means->color]
+[wf:couleur->spelled->^c o u l e u r]
+
 # Adjectives (masculine forms).
 [wf:noir->is-a->adjective]
 [wf:noir->means->black]
@@ -503,6 +510,30 @@
 [wf:vert->is-a->adjective]
 [wf:vert->means->green]
 [wf:vert->spelled->^v e r t]
+[wf:rouge->is-a->adjective]
+[wf:rouge->means->red]
+[wf:rouge->spelled->^r o u g e]
+[wf:orange->is-a->adjective]
+[wf:orange->means->orange]
+[wf:orange->spelled->^o r a n g e]
+[wf:jaune->is-a->adjective]
+[wf:jaune->means->yellow]
+[wf:jaune->spelled->^j a u n e]
+[wf:bleu->is-a->adjective]
+[wf:bleu->means->blue]
+[wf:bleu->spelled->^b l e u]
+[wf:violet->is-a->adjective]
+[wf:violet->means->purple]
+[wf:violet->spelled->^v i o l e t]
+[wf:rose->is-a->adjective]
+[wf:rose->means->pink]
+[wf:rose->spelled->^r o s e]
+[wf:blanc->is-a->adjective]
+[wf:blanc->means->white]
+[wf:blanc->spelled->^b l a n c]
+[wf:gris->is-a->adjective]
+[wf:gris->means->gray]
+[wf:gris->spelled->^g r i s]
 [wf:petit->is-a->adjective]
 [wf:petit->means->small]
 [wf:petit->spelled->^p e t i t]
@@ -567,6 +598,15 @@
 [wf:est-ce->spelled->^e s t - c e]
 [wf:que->is-a->phraseWord]
 [wf:que->spelled->^q u e]
+# "C'est quoi, les chiens ?"; "De quelle couleur est Fido ?".
+[wf:c'est->is-a->phraseWord]
+[wf:c'est->spelled->^c ' e s t]
+[wf:quoi->is-a->phraseWord]
+[wf:quoi->spelled->^q u o i]
+[wf:de->is-a->phraseWord]
+[wf:de->spelled->^d e]
+[wf:quelle->is-a->phraseWord]
+[wf:quelle->spelled->^q u e l l e]
 
 # Joining clauses: "Fido est noir et Rover est brun", "Fido est mouillé si Fido est dehors".
 [wf:et->is-a->conjunction]

@@ -37,6 +37,18 @@ public static class ThoughtHelpers
         linkType.Find(thought.Store) is Thought type
             ? thought.LinksTo.Where(link => link.LinkType == type).MaxBy(link => link.Weight)?.To : null;
 
+    /// <summary>
+    /// Whether a link is a possibility someone holds ([Rover→is.?→hungry], which Fido thinks) or that something is said
+    /// of (it is likely), rather than one that is only part of a rule.
+    /// </summary>
+    public static bool IsHeldPossible(this Link link)
+    {
+        if (link.LinkType?.HasProperty("isPossible") != true) return false;
+        foreach (Link holder in link.LinksFrom.Concat(link.LinksTo))
+            if (holder.LinkType is Thought type && !type.HasProperty("isConditional") && !type.HasProperty("isConjunction")) return true;
+        return false;
+    }
+
     /// <summary>Removes every link of the given type from this Thought; an unknown label removes nothing.</summary>
     public static void RemoveLinks(this Thought thought, ThoughtRef linkType)
     {

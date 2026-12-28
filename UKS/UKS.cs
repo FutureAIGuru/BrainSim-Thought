@@ -168,9 +168,30 @@ public partial class UKS
             // Merging a parent with its child would otherwise manufacture A is-a A.
             bool selfInheritance = newType == Labeled("is-a") && ReferenceEquals(newSource, newTarget);
             if (!selfInheritance && newSource.AddLink(newType, newTarget) is Link replacement)
+            {
                 CombineReinforcement(replacement, oldLink);
+                // What is known of the link, and what holds it ([Fido→thinks→[it→is.?→hungry]]), goes with it.
+                if (!ReferenceEquals(replacement, oldLink))
+                {
+                    foreach (Link about in oldLink.LinksTo)
+                        if (about.LinkType is not null) replacement.AddLink(Redirect(about.LinkType), about.To is null ? null : Redirect(about.To));
+                    foreach (Link holder in oldLink.LinksFrom)
+                        if (holder.LinkType is not null && holder.From is Thought source) Redirect(source).AddLink(Redirect(holder.LinkType), replacement);
+                }
+            }
 
             oldLink.From.RemoveLink(oldLink);
+            replacedCount++;
+        }
+
+        // What only mentions the redundant Thought ([Fido→thinks→[it→is→hungry]]) mentions the canonical one.
+        foreach (Link holder in redundantThought.MentionedIn)
+        {
+            if (holder.From is null || holder.LinkType is null || holder.LinkType == VluType) continue;
+            Thought source = Replaced(holder.From, redundantThought, canonicalThought)!;
+            Thought? target = Replaced(holder.To, redundantThought, canonicalThought);
+            if (source.AddLink(holder.LinkType, target) is Link replacement) CombineReinforcement(replacement, holder);
+            holder.From.RemoveLink(holder);
             replacedCount++;
         }
 

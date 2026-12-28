@@ -1,0 +1,35 @@
+/* Lab 5, Experiment 1 (uks-words.js). */
+.word-lesson { display: flex; flex-direction: column; gap: 14px; }
+.word-lesson section { display: flex; flex-direction: column; gap: 8px; }
+.word-lesson h3 { margin: 0; font-size: 12px; color: var(--blue); }
+.word-lesson [hidden] { display: none !important; }
+.word-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.word-card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px; min-width: 0; }
+.word-card img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; background: #1d1030; }
+.word-card strong, .word-family strong { font-size: 15px; color: #efbd64; }
+.word-card small, .word-family small, .word-progress { color: var(--muted); font-size: 11px; }
+.word-card[aria-pressed="true"] { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); background: #2b1a45; }
+.word-heard { min-height: 1.6em; font-size: 16px; text-align: center; }
+.word-family { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 8px 10px; border: 1px solid #76559a; border-radius: 5px; }
+.word-family span { flex: 1; font-size: 12px; }
+.word-languages { display: flex; gap: 6px; }
+.word-languages button { flex: 1; font-size: 12px; padding: 5px 6px; }
+.word-languages button[aria-pressed="true"] { border-color: var(--blue); background: #33204b; }
+.word-controls { display: flex; gap: 6px; }
+.word-form { display: flex; gap: 6px; }
+.word-form input { flex: 1; min-width: 0; }
+.word-form button { flex: none; font-size: 12px; }
+
+/* The trees, over the graph's panel. */
+.word-trees { position: absolute; inset: 0; z-index: 50; background: var(--panel); display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 10px; }
+.word-trees section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.word-trees h2 { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+.word-tree { flex: 1; min-height: 0; }
+.word-tree .uks-tree { min-height: 0; font-size: 12px; }
+/* Lines close together, so more of the UKS shows. */
+.word-tree .tree-row { padding-block: 0; line-height: 1.25; }
+.word-tree .tree-image { width: 18px; height: 18px; margin-block: 0; }
+.word-tree .tree-bar { height: 7px; }
+.word-tree .tree-make-root { display: none; }  /* its space would cut off the ends of the links */
+@media (max-width: 1100px) { .word-trees { grid-template-columns: 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); } }

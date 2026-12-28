@@ -101,6 +101,36 @@ public partial class Thought
 
     // LINK OPERATIONS
 
+    private List<Link>? _mentionedIn;
+
+    /// <summary>
+    /// The stored links that hold a link this Thought is part of which is not itself stated: for Rover,
+    /// [Fido→thinks→[Rover→is→hungry]]. Such a link is not among Rover's own links, since Rover is not said to be
+    /// hungry. A remembered value ([Rover→was.located→yard] in Rover's events) counts, held by its sequence element.
+    /// </summary>
+    public IReadOnlyList<Link> MentionedIn
+    {
+        get
+        {
+            List<Link>? mentions = _mentionedIn;
+            if (mentions is null) return [];
+            lock (mentions) return mentions.ToList();
+        }
+    }
+
+    internal void AddMention(Link holder)
+    {
+        List<Link> mentions = LazyInitializer.EnsureInitialized(ref _mentionedIn)!;
+        lock (mentions) mentions.Add(holder);
+    }
+
+    internal void RemoveMention(Link holder)
+    {
+        List<Link>? mentions = _mentionedIn;
+        if (mentions is null) return;
+        lock (mentions) mentions.RemoveAll(link => ReferenceEquals(link, holder));
+    }
+
     /// <summary>
     /// Adds the link [this → linkType → to] unless it already exists. An unknown label creates the
     /// Thought (under LinkType for the link type, else under Unknown). The target may be empty.
@@ -150,6 +180,7 @@ public partial class Thought
                 type._linksAsType.Add(r);
             }
         }
+        if (target is Link || this is Link) UKS.AddMentions(r);
         Store.Record(UKSTransaction.Change.LinkAdded, r);
         return r;
     }
@@ -232,6 +263,7 @@ public partial class Thought
 
         storedLink.Store.Record(UKSTransaction.Change.LinkRemoved, storedLink);
         storedLink.Delete();
+        if (storedLink.To is Link || storedLink.From is Link) Store.RemoveMentions(storedLink);
     }
 
     /// <summary>The direct parents: targets of this Thought's is-a links.</summary>
@@ -240,8 +272,28 @@ public partial class Thought
         get
         {
             if (Store.IsAType is not Thought isA) return [];
-            lock (_linksTo) return _linksTo.Where(x => x.LinkType == isA).Select(x => x.To).OfType<Thought>().ToList();
+            var parents = new List<Thought>();
+            AddParentsTo(parents, isA);
+            return parents;
         }
+    }
+
+    // Parents and the ancestor checks are asked thousands of times for each thing recognized, so they are written as
+    // loops over one list: they made most of the garbage of reading a sentence.
+    private void AddParentsTo(List<Thought> parents, Thought isA)
+    {
+        lock (_linksTo)
+            foreach (Link link in _linksTo)
+                if (link.LinkType == isA && link.To is Thought parent && !parents.Contains(parent)) parents.Add(parent);
+    }
+
+    // This Thought and every ancestor, nearest first, each once.
+    private List<Thought> SelfAndAncestors()
+    {
+        var reached = new List<Thought> { this };
+        if (Store.IsAType is Thought isA)
+            for (int next = 0; next < reached.Count; next++) reached[next].AddParentsTo(reached, isA);
+        return reached;
     }
 
     /// <summary>The direct children: sources of is-a links to this Thought.</summary>
@@ -275,18 +327,13 @@ public partial class Thought
     {
         get
         {
-            var queue = new Queue<Thought>(Parents);
-            var seen = new HashSet<Thought>();
-
-            while (queue.Count > 0)
+            if (Store.IsAType is not Thought isA) yield break;
+            var reached = new List<Thought>();
+            AddParentsTo(reached, isA);
+            for (int next = 0; next < reached.Count; next++)
             {
-                var parent = queue.Dequeue();
-                if (parent is null || !seen.Add(parent)) continue;
-
-                yield return parent;
-
-                foreach (var gp in parent.Parents)
-                    queue.Enqueue(gp);
+                yield return reached[next];
+                reached[next].AddParentsTo(reached, isA);
             }
         }
     }
@@ -319,7 +366,7 @@ public partial class Thought
     public bool HasAncestor(ThoughtRef ancestor)
     {
         Thought? t = ancestor.Find(Store);
-        return t is not null && (t == this || Ancestors.Contains(t));
+        return t is not null && (t == this || SelfAndAncestors().Contains(t));
     }
 
     /// <summary>
@@ -340,8 +387,11 @@ public partial class Thought
     {
         Thought? t = property.Find(Store);
         if (t is null || Store.HasPropertyType is not Thought hasProperty) return false;
-        bool HasItself(Thought thought) => thought.LinksTo.FirstOrDefault(x => x.LinkType == hasProperty && x.To == t) is not null;
-        return HasItself(this) || Ancestors.Any(HasItself);
+        foreach (Thought thought in SelfAndAncestors())
+            lock (thought._linksTo)
+                foreach (Link link in thought._linksTo)
+                    if (link.LinkType == hasProperty && link.To == t) return true;
+        return false;
     }
 
     private float _weight = 1;
@@ -446,22 +496,26 @@ public partial class Thought
         List<Thought> childrenToReparent = this is Link ? new() : Children.ToList();
 
         if (this is not Link) Store.ReplaceDeletedSequenceValues(this);
-        foreach (Link typedLink in _linksAsType.ToList())
+        // LinksAsType, LinksTo and LinksFrom copy each list under its lock: other threads may be adding links.
+        foreach (Link typedLink in LinksAsType)
             typedLink.From?.RemoveLink(typedLink);
 
-        foreach (Link r in _linksTo
+        foreach (Link r in LinksTo
             .Where(candidate => candidate.To is SeqElement seq && ReferenceEquals(seq.FRST, seq))
             .ToList())
         {
-            if (r.To is SeqElement sequence)
+            // A record on a sequence that refers to its own first element doesn't own the sequence.
+            if (r.To is SeqElement sequence && !UKS.IsRecordedOn(sequence, r))
                 Store.DeleteSequence(sequence);
         }
 
-        foreach (Link r in _linksTo.ToList())
+        foreach (Link r in LinksTo)
             RemoveLink(r);
 
-        foreach (Link r in _linksFrom.ToList())
+        foreach (Link r in LinksFrom)
             (r.From ?? this).RemoveLink(r);
+
+        Store.DeleteMentions(this);
 
         foreach (Thought child in childrenToReparent)
         {
@@ -539,7 +593,8 @@ public partial class Thought
 
     // The closure from this Thought (the root), breadth first over links and is-a children: what a
     // file writes for the root.
-    internal IEnumerable<Thought> EnumerateSubThoughts()
+    // With withMentions, then also what only mentions them ([Lily→wants→[Lily→plays]]: the playing, on no Thought's own links).
+    internal IEnumerable<Thought> EnumerateSubThoughts(bool withMentions = false)
     {
         Thought? isA = Store.IsAType;
         // This is graph traversal, so distinct objects must remain distinct even
@@ -560,10 +615,18 @@ public partial class Thought
         foreach (var isaLink in this.LinksTo.Where(x => x.LinkType == isA))
             yield return isaLink;
 
-        while (q.Count > 0)
+        var holders = new List<Link>();
+        while (q.Count > 0 || holders.Count > 0)
         {
+            if (q.Count == 0)
+            {
+                foreach (Link holder in holders) EnqueueIfNew(holder);
+                holders.Clear();
+                continue;
+            }
             var t = q.Dequeue();
             if (t is null) continue;
+            if (withMentions) holders.AddRange(t.MentionedIn);
 
             if (t is Link lnk)
             {

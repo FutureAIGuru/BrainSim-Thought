@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -22,7 +22,7 @@ public class InflectionRuleInheritanceTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        if (withVocabulary) new ModuleInflect { theUKS = store, KnowledgeFiles = ModuleInflect.CoreFiles }.Initialize();
+        if (withVocabulary) new InflectionAgent(store) { KnowledgeFiles = InflectionAgent.CoreFiles }.Initialize();
         foreach (string line in new[]
         {
             "[ruleUnderTest->is-a->languageElement]",

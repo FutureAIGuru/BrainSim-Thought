@@ -76,6 +76,21 @@ public partial class UKS
         return last.Description;
     }
 
+    /// <summary>
+    /// Makes a change that no undo reverses, even inside an open transaction: a record of what happened (an
+    /// input read), not a change to knowledge. Thoughts it creates are not <see cref="CreatedInCurrentChange"/>.
+    /// A later recorded change to them (a link added) is still undone with its transaction.
+    /// </summary>
+    public void ChangeOutsideUndo(Action change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        Interlocked.Increment(ref outsideUndo);
+        try { change(); }
+        finally { Interlocked.Decrement(ref outsideUndo); }
+    }
+
+    private int outsideUndo;
+
     /// <summary>True if there is a remembered change to undo.</summary>
     public bool CanUndo { get { lock (undoHistory) return undoHistory.Count > 0; } }
 
@@ -110,7 +125,7 @@ public partial class UKS
 
     internal void Record(UKSTransaction.Change kind, Thought thought, string? oldLabel = null)
     {
-        if (journal is null || undoing) return;
+        if (journal is null || undoing || outsideUndo > 0) return;
         lock (journal.Changes) journal.Changes.Add((kind, thought, oldLabel));
     }
 
@@ -187,8 +202,9 @@ public partial class UKS
             // reusing it (to compress a new sequence) would build on empty elements.
             var created = new HashSet<Thought>(changes.Where(change => change.Kind == UKSTransaction.Change.ThoughtCreated)
                 .Select(change => change.Thought), ReferenceEqualityComparer.Instance);
-            foreach (var key in SequenceCache.Where(entry => created.Contains(entry.Value)).Select(entry => entry.Key).ToList())
-                SequenceCache.Remove(key);
+            lock (SequenceCache)
+                foreach (var key in SequenceCache.Where(entry => created.Contains(entry.Value)).Select(entry => entry.Key).ToList())
+                    SequenceCache.Remove(key);
             lock (transaction.Changes) transaction.Changes.Clear();
         }
         finally

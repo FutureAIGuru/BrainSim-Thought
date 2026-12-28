@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A growing UKS</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #06010f; color: #e8e2f4; font-family: 'Open Sans', 'Segoe UI', sans-serif; }
+    #graph { position: fixed; inset: 0; }
+    .overlay { position: fixed; pointer-events: none; transition: opacity .4s; }
+    body.clean .overlay.chrome { opacity: 0; }
+    #title { top: 22px; left: 28px; }
+    #title h1 { margin: 0; font-size: 22px; letter-spacing: .14em; text-transform: uppercase; color: #58adfe; font-weight: 700; }
+    #title p { margin: 4px 0 0; font-size: 14px; color: #a99bc0; }
+    #counts { top: 22px; right: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+    #counts .n { font-size: 34px; font-weight: 700; color: #ffd166; line-height: 1; }
+    #counts .label { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #a99bc0; margin-bottom: 10px; }
+    #counts .links { color: #c79bff; font-size: 22px; }
+    #caption { left: 50%; bottom: 34px; transform: translateX(-50%); width: min(1100px, 90vw); text-align: center; }
+    #heading { font-size: 15px; letter-spacing: .16em; text-transform: uppercase; color: #ffc23d; min-height: 1.4em; transition: opacity .4s; }
+    #lines { margin-top: 8px; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 19px; line-height: 1.45; }
+    #lines div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .5s; }
+    #lines div:last-child { color: #fff; }
+    #lines .old { color: #8c7fa6; }
+    #help { bottom: 14px; right: 18px; font-size: 11px; color: #6f6385; }
+    #help kbd { border: 1px solid #4a3a63; border-radius: 3px; padding: 0 4px; font-family: inherit; }
+  </style>
+</head>
+<body>
+  <div id="graph"></div>
+  <div id="title" class="overlay chrome">
+    <h1>Universal Knowledge Store</h1>
+    <p>Knowledge as a graph of Thoughts, growing one statement at a time</p>
+  </div>
+  <div id="counts" class="overlay chrome">
+    <div class="n" id="thoughts">1</div><div class="label">Thoughts</div>
+    <div class="n links" id="links">0</div><div class="label">Links (each one a Thought too)</div>
+  </div>
+  <div id="caption" class="overlay">
+    <div id="heading"></div>
+    <div id="lines"></div>
+  </div>
+  <div id="help" class="overlay chrome">
+    <kbd>Space</kbd> pause · <kbd>F</kbd> fly · <kbd>L</kbd> labels · <kbd>C</kbd> captions · <kbd>H</kbd> hide titles · <kbd>+</kbd>/<kbd>−</kbd> speed · <kbd>R</kbd> restart
+  </div>
+  <script src="external/3d-force-graph-1.80.1.min.js"></script>
+  <script type="module" src="growing-graph.js?v=20261218-grow"></script>
+</body>
+</html>

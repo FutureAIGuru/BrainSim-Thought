@@ -1,0 +1,100 @@
+# What a kind is: los perros is the kind, not particular dogs.
+¿Qué son los perros?  =>  Los perros son animales.
+¿Son los perros animales?  =>  Los perros son animales.
+Los pájaros son animales.  =>  [bird->is-a->animal] not [bird0->is-a->animal]
+¿Qué es Fido?  =>  Fido es un perro.
+
+# Colors go with es, conditions and places with está.
+El gato es negro.  =>  [cat0->is->black]
+¿De qué color es el gato?  =>  El gato es negro.
+¿Es el gato negro?  =>  El gato es negro.
+¿Es negro el gato?  =>  El gato es negro.
+El gato está en la casa.  =>  [cat0->located->house]
+¿Dónde está el gato?  =>  El gato está en una casa.
+El gato está fuera.  =>  De acuerdo.
+¿Está el gato fuera?  =>  El gato está fuera.
+
+# A rule is kept and used.
+Fido está mojado si Fido está fuera.  =>  De acuerdo.
+¿Está Fido mojado?  =>  No lo sé. Fido está mojado si Fido está fuera, pero no sé si Fido está fuera.
+Fido está fuera.  =>  De acuerdo.
+¿Está Fido mojado?  =>  Fido está mojado, porque Fido está fuera.
+
+# Told in one language, asked in the others: the knowledge is shared.
+Fido está en el jardín.  =>  [fido->located->yard]
+Where is Fido?  =>  Fido is in a yard.
+Où est Fido ?  =>  Fido est dans un jardin.
+Fido is in the kitchen.  =>  OK.
+¿Dónde está Fido?  =>  Fido está en una cocina.
+Fido est dans la niche.  =>  D'accord.
+¿Dónde está Fido?  =>  Fido está en una caseta.
+
+# Answers in a language of their own: each uses its articles.
+say in ES  =>  ...
+What are dogs?  =>  Los perros son animales.
+C'est quoi, les chiens ?  =>  Los perros son animales.
+What is Fido?  =>  Fido es un perro.
+Fido is in the kitchen.  =>  De acuerdo.
+Where is Fido?  =>  Fido está en una cocina.
+say in FR  =>  ...
+What are dogs?  =>  Les chiens sont des animaux.
+¿Qué son los perros?  =>  Les chiens sont des animaux.
+Where is Fido?  =>  Fido est dans une cuisine.
+say in EN  =>  ...
+¿Qué son los perros?  =>  Dogs are animals.
+C'est quoi, les chiens ?  =>  Dogs are animals.
+say in same  =>  ...
+¿Dónde está Fido?  =>  Fido está en una cocina.
+
+# With no word of any language, the one being spoken (Spanish has no action verbs yet).
+El gato es negro.  =>  De acuerdo.
+Fido glorps Rover.  =>  No entiendo. ¿Puede decirlo de otra manera?
+
+# A sentence it cannot read is said so.
+El perro zorp glorp.  =>  No entiendo. ¿Puede decirlo de otra manera?
+
+# Every color the UKS starts with, told in English and asked in the others.
+The cat is red.  =>  [cat0->is->red]
+¿Es el gato rojo?  =>  El gato es rojo.
+Est-ce que le chat est rouge ?  =>  Le chat est rouge.
+
+The cat is orange.  =>  [cat0->is->orange]
+¿Es el gato naranja?  =>  El gato es naranja.
+Est-ce que le chat est orange ?  =>  Le chat est orange.
+
+The cat is yellow.  =>  [cat0->is->yellow]
+¿Es el gato amarillo?  =>  El gato es amarillo.
+Est-ce que le chat est jaune ?  =>  Le chat est jaune.
+
+The cat is green.  =>  [cat0->is->green]
+¿Es el gato verde?  =>  El gato es verde.
+Est-ce que le chat est vert ?  =>  Le chat est vert.
+
+The cat is blue.  =>  [cat0->is->blue]
+¿Es el gato azul?  =>  El gato es azul.
+Est-ce que le chat est bleu ?  =>  Le chat est bleu.
+
+The cat is purple.  =>  [cat0->is->purple]
+¿Es el gato morado?  =>  El gato es morado.
+Est-ce que le chat est violet ?  =>  Le chat est violet.
+
+The cat is brown.  =>  [cat0->is->brown]
+¿Es el gato marrón?  =>  El gato es marrón.
+Est-ce que le chat est brun ?  =>  Le chat est brun.
+
+The cat is pink.  =>  [cat0->is->pink]
+¿Es el gato rosa?  =>  El gato es rosa.
+Est-ce que le chat est rose ?  =>  Le chat est rose.
+
+The cat is black.  =>  [cat0->is->black]
+¿Es el gato negro?  =>  El gato es negro.
+Est-ce que le chat est noir ?  =>  Le chat est noir.
+
+The cat is white.  =>  [cat0->is->white]
+¿Es el gato blanco?  =>  El gato es blanco.
+Est-ce que le chat est blanc ?  =>  Le chat est blanc.
+
+The cat is gray.  =>  [cat0->is->gray]
+¿Es el gato gris?  =>  El gato es gris.
+Est-ce que le chat est gris ?  =>  Le chat est gris.
+

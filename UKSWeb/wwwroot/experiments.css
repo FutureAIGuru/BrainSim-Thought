@@ -456,7 +456,7 @@ dialog.floating-window .window-close { flex-shrink: 0; font-size: 22px; padding:
 /* A dialog clips what overflows it; the list must be able to hang below. */
 dialog:has(#attribute-box) { overflow: visible; }
 
-/* Lab 5: algorithm components (uks-algorithms.js). */
+/* Lab 6: algorithm components (uks-algorithms.js). */
 .algorithm-actions { display: flex; flex-direction: column; gap: 7px; }
 .algorithm-actions + .algorithm-actions, .demo-component + .demo-component { margin-top: 10px; }
 .algorithm-answer { margin: 0 0 4px; font-weight: 600; }
@@ -466,14 +466,14 @@ dialog:has(#attribute-box) { overflow: visible; }
 .word-combo input { flex: 1; min-width: 0; border-radius: 5px 0 0 5px; }
 .word-combo > button { flex: 0 0 32px; padding: 4px; border-left: 0; border-radius: 0 5px 5px 0; }
 .word-order input[aria-invalid="true"] { border-color: #ff6b6b; box-shadow: 0 0 0 2px #ff6b6b55; }
-/* Lab 5 step 5: the program where the graph was (it covers the graph panel's content). */
+/* Lab 6 step 5: the program where the graph was (it covers the graph panel's content). */
 .workspace { position: relative; }
 .program-cover { position: absolute; inset: 0; z-index: 50; background: var(--panel); }  /* above the root combo (30) */
 .component-results .case-title { display: flex; justify-content: space-between; gap: 8px; }
 .component-results section.chosen-case { border: 2px solid var(--highlight); border-radius: 6px; padding: 6px 8px;
   background: var(--highlight-bg); box-shadow: 0 0 12px #ffc23d66; }
 
-/* Lab 5: a program as its instruction and context blocks. The chosen case and the step just executed
+/* Lab 6: a program as its instruction and context blocks. The chosen case and the step just executed
    are highlighted in amber, which stands out from the page's blues and purples. */
 :root { --highlight: #ffc23d; --highlight-bg: #3a2a08; }
 .program-blocks { display: flex; flex-direction: column; gap: 8px; }

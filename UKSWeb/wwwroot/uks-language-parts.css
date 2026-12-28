@@ -1,0 +1,23 @@
+/* The language lab's shared parts (uks-language-parts.js). */
+.lab-cover { position: absolute; inset: 0; z-index: 50; background: var(--panel); display: flex; flex-direction: column; padding: 10px; gap: 8px; }
+.lab-cover [hidden] { display: none !important; }
+.slots { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.slots-start { color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+.slot { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: 3px; min-width: 0; padding: 2px 6px; border-radius: 5px; font-size: 11px; line-height: 1.3; text-align: center; overflow-wrap: anywhere; }
+.slot.wildcard { border: 1px dashed #efbd64; color: #efbd64; background: rgb(239 189 100 / .08); }
+.slot.wildcard b { font-weight: 700; }
+.slot.wildcard small { flex-basis: 100%; font-size: 9px; color: var(--muted); font-family: inherit; }
+.slot.fixed { border: 1px solid #5b93c4; color: #fff; background: #1f4468; font-weight: 700; }
+
+.lab-meaning { font-family: ui-monospace, Consolas, monospace; color: #d2b4f5; overflow-wrap: anywhere; }
+.lab-form { display: flex; gap: 6px; }
+.lab-form input { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: inherit; background: #211331; border: 1px solid #5a426f; border-radius: 5px; padding: 7px 9px; }
+.lab-form button { flex: none; }
+.lab-actions { display: flex; flex-direction: column; gap: 8px; }
+.lab-actions [hidden] { display: none !important; }
+.lab-actions h3 { margin: 4px 0 0; font-size: 12px; color: var(--blue); }
+.lab-actions h4 { margin: 8px 0 3px; font-size: 11px; color: var(--muted); font-weight: 600; }
+.word-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.word-buttons button { font-size: 12px; padding: 3px 8px; }
+.yes-no { display: flex; gap: 6px; }
+.yes-no button { font-size: 12px; padding: 4px 14px; }

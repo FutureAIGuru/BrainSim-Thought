@@ -1,6 +1,6 @@
 // The UKS tree: an expandable outline of the UKS, like the desktop UKS dialog (ModuleUKSDlg).
 //
-//   const tree = createUKSTree(container, { request, root: 'Thought', storageKey: 'lab5' });
+//   const tree = createUKSTree(container, { request, root: 'Thought', storageKey: 'lab6' });
 //   tree.refresh({ automatic: true });   // reread what is shown, keeping what is open
 //   tree.setRoot('Fido');
 //
@@ -15,6 +15,11 @@
 //               The toolbar's "Only" field changes it (blank: every type).
 //   children    false: leave out is-a children
 //   controls    false: no toolbar (a facet a page sets up itself)
+//   expand      how many levels are open at first (default 1: the root's). Opening and closing works as usual
+//   weightBars  true: draw a bar for each weight that is being learned or isn't 1 (the toolbar has a checkbox)
+//   images      a function from a picture's label (hasImage) to its URL: rows show it as a thumbnail,
+//               a link its target's
+//   details     start with Details on (is-a links and counts)
 //   storageKey  remember the root, what is open and the checkboxes in sessionStorage
 //               (for this tab only) under this key
 //   onSelect(row)  a row was selected: { id, kind, text, weight }
@@ -23,11 +28,12 @@
 // it the root (← goes back). Keyboard: ↑ ↓ move, → opens, ← closes (or goes to the parent), Enter opens or
 // closes, Shift+Enter makes the row the root, Home and End.
 
-const css = new URL('./uks-tree.css?v=20261214-tree2', import.meta.url).href;
+const css = new URL('./uks-tree.css?v=20261227-bars', import.meta.url).href;
 const SEPARATOR = '\u001f';  // between the IDs of a path; labels don't contain it
 
 export function createUKSTree(container, {
   request, root = 'Thought', linkTypes = null, children = true, controls = true, storageKey = null,
+  expand = 1, weightBars = false, details = false, images = null,
   onSelect = () => {}, onError = error => console.error(error)
 } = {}) {
   if (!document.querySelector(`link[href="${css}"]`))
@@ -39,14 +45,16 @@ export function createUKSTree(container, {
   const state = {
     root: saved?.root || root,
     expanded: new Set(Array.isArray(saved?.expanded) ? saved.expanded : []),
-    options: { details: false, reverse: false, conditionals: false, ...(saved?.options || {}) },
+    // Rows closed by hand among those that are open at first.
+    collapsed: new Set(Array.isArray(saved?.collapsed) ? saved.collapsed : []),
+    options: { details, reverse: false, conditionals: false, weightBars, ...(saved?.options || {}) },
     back: Array.isArray(saved?.back) ? saved.back : [],
     linkTypes: Array.isArray(saved?.linkTypes) ? saved.linkTypes : linkTypes
   };
   let selected = null, signature = '', generation = 0;
   const save = () => {
     if (!key) return;
-    try { sessionStorage.setItem(key, JSON.stringify({ root: state.root, expanded: [...state.expanded], options: state.options, back: state.back.slice(-20), linkTypes: state.linkTypes })); }
+    try { sessionStorage.setItem(key, JSON.stringify({ root: state.root, expanded: [...state.expanded], collapsed: [...state.collapsed], options: state.options, back: state.back.slice(-20), linkTypes: state.linkTypes })); }
     catch { /* storage unavailable: the tree still works */ }
   };
 
@@ -67,6 +75,7 @@ export function createUKSTree(container, {
       <label><input type="checkbox" name="details"> Details</label>
       <label><input type="checkbox" name="reverse"> Reverse links</label>
       <label><input type="checkbox" name="conditionals"> Conditionals</label>
+      <label><input type="checkbox" name="weightBars"> Weight bars</label>
       <label class="tree-types" title="Show only links of these types, separated by commas; blank for every type">Only
         <input name="linkTypes" placeholder="every link type" autocomplete="off" spellcheck="false"></label>
     </div>`;
@@ -95,36 +104,53 @@ export function createUKSTree(container, {
   toolbar.querySelector('.tree-refresh').onclick = () => refresh();
 
   // READING: one level per Thought; a refresh reads each ID once.
-  function readLevel(id, automatic, cache) {
+  // depth: read the levels below it too, in the same request.
+  function readLevel(id, automatic, cache, depth = 1) {
     if (!cache.has(id)) {
       const parameters = new URLSearchParams({ id, details: state.options.details, reverse: state.options.reverse,
         conditionals: state.options.conditionals, children });
       if (state.linkTypes) parameters.set('linkTypes', state.linkTypes.join(','));
+      if (depth > 1) parameters.set('depth', depth);
       // === WEB SERVICE: GET /api/tree — one level of the tree: a Thought's links, children, sequence values. ===
       cache.set(id, request(`/api/tree?${parameters}`, { automatic }));
     }
     return cache.get(id);
   }
+  // Open: opened by hand, or one of the first levels and not closed by hand.
+  const isOpen = (path, level) => state.expanded.has(path) || level < expand && !state.collapsed.has(path);
   // The open part of the tree: the root's level and every open row's, as nested data.
   async function readOpen(automatic) {
     const cache = new Map();
-    async function open(row, path) {
+    async function open(row, path, depth) {
       const level = await readLevel(row.id, automatic, cache);
       const rows = await Promise.all(level.rows.map(async child => {
         const childPath = path + SEPARATOR + child.kind + ':' + child.id;
-        return child.expandable && state.expanded.has(childPath) ? { ...child, path: childPath, open: await open(child, childPath) }
+        return child.expandable && isOpen(childPath, depth) ? { ...child, path: childPath, open: await open(child, childPath, depth + 1) }
           : { ...child, path: childPath };
       }));
       return { rows, truncated: level.truncated };
     }
-    const top = await readLevel(state.root, automatic, cache);
-    return { ...top.thought, path: top.thought.id, open: await open(top.thought, top.thought.id) };
+    const top = await readLevel(state.root, automatic, cache, expand);
+    cache.set(top.thought.id, top);
+    for (const [id, level] of Object.entries(top.levels || {})) cache.set(id, level);
+    return { ...top.thought, path: top.thought.id, open: await open(top.thought, top.thought.id, 1) };
   }
 
   // DRAWING
   function weightText(row) {
-    if (!state.options.details) return '';
+    if (!state.options.details || state.options.weightBars && hasBar(row)) return '';
     return row.weight !== 1 ? `<${row.weight.toFixed(2)}> ` : '';
+  }
+  // A weight being learned, or one that isn't simply 1.
+  const hasBar = row => row.isPlastic || row.weight !== 1;
+  function weightBar(row) {
+    const bar = document.createElement('span'), fill = document.createElement('span'), value = document.createElement('span');
+    const weight = Math.max(0, Math.min(1, row.weight));
+    bar.className = 'tree-bar ' + (weight >= .7 ? 'strong' : weight >= .3 ? 'medium' : 'weak');
+    fill.style.width = `${weight * 100}%`;
+    bar.append(fill);
+    value.className = 'tree-weight'; value.textContent = row.weight.toFixed(2);
+    return [bar, value];
   }
   function draw(tree) {
     const focusedPath = document.activeElement?.closest?.('.uks-tree li')?.dataset.path;
@@ -150,7 +176,14 @@ export function createUKSTree(container, {
     const text = document.createElement('span');
     text.className = 'tree-text';
     text.textContent = weightText(row) + (row.kind === 'reverse' ? '← ' : '') + row.text;
-    line.append(toggle, text);
+    line.append(toggle);
+    if (state.options.weightBars && hasBar(row)) line.append(...weightBar(row));
+    if (row.image && images) {
+      const picture = document.createElement('img');
+      picture.className = 'tree-image'; picture.src = images(row.image); picture.alt = '';
+      line.append(picture);
+    }
+    line.append(text);
     if (state.options.details && row.children !== undefined) {
       const counts = document.createElement('small');
       counts.className = 'tree-counts';
@@ -216,7 +249,8 @@ export function createUKSTree(container, {
   function toggle(li) {
     const row = li?._row;
     if (!row?.expandable || li.parentElement === list) return;  // the root stays open
-    if (state.expanded.has(row.path)) state.expanded.delete(row.path); else state.expanded.add(row.path);
+    if (row.open) { state.expanded.delete(row.path); state.collapsed.add(row.path); }
+    else { state.expanded.add(row.path); state.collapsed.delete(row.path); }
     save(); refresh();
   }
   function select(li) {

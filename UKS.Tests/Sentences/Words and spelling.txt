@@ -1,0 +1,104 @@
+# The plural changes no meaning and is shown in the report.
+Dogs have tails.
+
+# Sentences with the same base words are each read with their own inflections.
+Fido was black.
+Was Fido black?  =>  Fido was black.
+Is Fido black?  =>  I don't know.
+The dog is chasing the cat.
+The dog is chases the cat.  =>  I don't understand. Can you put it another way?
+
+# The copula lends its tense to a relationship it does not supply.
+Fido was a dog.  =>  I don't understand. Can you put it another way?
+Fido was in the yard.  =>  [fido->was.located->yard]
+
+# The report shows each words classes and inflection.
+The dogs are chasing cats.  =>  [dog0->chases.ongoing->cat]
+
+# Regular plurals are read and said by rule.
+Fido is a dog.
+Dogs have tails.
+Do dogs have tails?  =>  Dogs have tails.
+
+# A noun learned in the singular is read in the plural by rule.
+The dog is chasing the pig.  =>  [dog0->chases.ongoing->pig0]
+Pigs are animals.
+
+# Reading by rule leaves other words alone.
+Fido goes outside.  =>  [fido->goes->outside]
+
+The dogs are chasing the cats.
+
+# The report says how each typed word was read.
+Horses are animals.  =>  Did you mean "houses"?
++ no
+Fdio isn't chasing Rover.  =>  OK. (I read "fdio" as "fido".)
+
+# A learned noun is told apart by how the sentence uses it.
+Horses are in the barn.  =>  Did you mean "houses"?
++ no
+Where are the horses?  =>  The horses are in the barn.
+A barn is a building.  =>  [barn->is-a->building]
+
+# A clear misspelling is read as the word it is close to.
+Fido is a dog.
+Fdio is a cat.  =>  OK. (I read "fdio" as "fido".)
+
+# A misspelled regular plural is read as the plural of the word it is close to.
+Dogs are anaimals.  =>  Did you mean "animals"?
++ yes  =>  OK. (I read "anaimals" as "animals".)
+
+# Asks yes or no holds while a did you mean question waits.
+Dogs are anaimals.  =>  Did you mean "animals"?
++ no
+
+Dogs are anaimals.  =>  Did you mean "animals"?
++  =>  OK, never mind.
+
+# A doubtful misspelling is asked about and yes reads it that way.
+Teh dog is brown.  =>  Did you mean "the"?
++ yes  =>  OK. (I read "teh" as "the".)
+
+# No takes the spelling as a new word.
+Fido is a dgo.  =>  Did you mean "dog"?
++ No.
+
+# Anything but yes or no is read as new input.
+Teh dog is brown.  =>  Did you mean "the"?
+The dog is black.  =>  [dog0->is->black]
+yes  =>  I don't understand. Can you put it another way?
+
+# An irregular plural can be told in a sentence.
+The plural of mouse is mice.
+
+The singular of mice is mouse.
+
+Mouse is the singular of mice.
+
+Mice is the plural of mouse.
+
+# The plural told is read and said.
+The dog is chasing the mouse.  =>  [dog0->chases.ongoing->mouse0]
+The plural of mouse is mice.
+Mice are animals.  =>  [mouse->is-a->animal]
+Are mice animals?  =>  Mice are animals.
+
+# A stored plural blocks the rule.
+The plural of goose is geese.
+gooses  =>  Did you mean "goose"?
+
+# A regular plural told is stored.
+The plural of dog is dogs.
+
+# Apostrophe s is the possessive unless a reading needs is.
+Fido is a dog.
+Fido's collar is red.
+Fido's outside.  =>  [fido->located->outside]
+Where is Fido?  =>  Fido is outside.
+
+# A close word is read only where it fits.
+Fido is wet.  =>  [fido->is->wet]
+Fdio is black.  =>  OK. (I read "fdio" as "fido".)
+
+# An unknown plural is read once either way.
+Fido glorps Rover.  =>  OK.

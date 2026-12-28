@@ -38,7 +38,23 @@
 [groupeNominalPlace->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.placeRole]]
 [groupeNominalPlace->hasProperty->describesReferent]
 
+# A kind in the plural. Unlike English, the article of "les chiens" doesn't pick out particular dogs: it is how the kind is
+# spoken of. As a phrase of its own ("les chiens" as what the sentence is about, "des animaux" as what they are), it is read as the
+# kind and the kind is said so, whatever the question's language.
+[genericSubject->is-a->template]
+[pluralComplement->is-a->template]
+[lesPluriel->is-a->genericSubject]
+[lesPluriel->hasWords->^wf:les ??.noun.plural]
+[lesPluriel->means->??.noun.plural]
+[complementPluriel->is-a->pluralComplement]
+[complementPluriel->hasWords->^wf:des ??.noun.plural]
+[complementPluriel->means->??.noun.plural]
+
 # Statements.
+# "Les chiens sont des animaux." (before the singular one: tried first when saying)
+[phrasePluriel->is-a->template]
+[phrasePluriel->hasWords->^??.genericSubject.subjectRole ??.copula ??.pluralComplement.complementRole]
+[phrasePluriel->means->[??.genericSubject.subjectRole->is-a.!->??.pluralComplement.complementRole]]
 # "Fido est un chien." / "Les chiens sont des animaux."
 [phraseClassification->is-a->template]
 [phraseClassification->hasWords->^??.nounPhrase.subjectRole ??.copula ??.nounPhrase.complementRole]
@@ -72,6 +88,21 @@
 [questionOu->is-a->template]
 [questionOu->hasWords->^wf:où ??.copula ??.nounPhrase]
 [questionOu->means->[??.nounPhrase->located.?->??]]
+# "C'est quoi, Fido ?" / "C'est quoi, les chiens ?" / "Que sont les chiens ?"
+[askedRole->is-a->templateRole]
+[questionQuoi->is-a->template]
+[questionQuoi->hasWords->^wf:c'est wf:quoi w:comma ??.nounPhrase]
+[questionQuoi->means->[??.nounPhrase->is-a.?->??]]
+[questionQuoiPluriel->is-a->template]
+[questionQuoiPluriel->hasWords->^wf:c'est wf:quoi w:comma ??.genericSubject]
+[questionQuoiPluriel->means->[??.genericSubject->is-a.?->??]]
+[questionQuePluriel->is-a->template]
+[questionQuePluriel->hasWords->^wf:que ??.copula ??.genericSubject]
+[questionQuePluriel->means->[??.genericSubject->is-a.?->??]]
+# "De quelle couleur est Fido ?" The noun names the class of the answer (askedRole).
+[questionCouleur->is-a->template]
+[questionCouleur->hasWords->^wf:de wf:quelle ??.noun.askedRole ??.copula ??.nounPhrase]
+[questionCouleur->means->[??.nounPhrase->is.?->??.noun.askedRole]]
 # "Est-ce que Fido est noir ?" "est-ce que" makes a statement a question.
 [questionAttribut->is-a->template]
 [questionAttribut->hasWords->^wf:est-ce wf:que ??.nounPhrase ??.copula ??.adjective]
@@ -80,6 +111,9 @@
 [questionClassification->is-a->template]
 [questionClassification->hasWords->^wf:est-ce wf:que ??.nounPhrase.subjectRole ??.copula ??.nounPhrase.complementRole]
 [questionClassification->means->[??.nounPhrase.subjectRole->is-a.?->??.nounPhrase.complementRole]]
+[questionPluriel->is-a->template]
+[questionPluriel->hasWords->^wf:est-ce wf:que ??.genericSubject.subjectRole ??.copula ??.pluralComplement.complementRole]
+[questionPluriel->means->[??.genericSubject.subjectRole->is-a.?->??.pluralComplement.complementRole]]
 [questionLieu->is-a->template]
 [questionLieu->hasWords->^wf:est-ce wf:que ??.nounPhrase.subjectRole ??.copula ??.preposition ??.nounPhrase.complementRole]
 [questionLieu->means->[??.nounPhrase.subjectRole->??.preposition->??.nounPhrase.complementRole]]
@@ -105,6 +139,7 @@
 [phraseCondition->hasWords->^??.clause.resultRole wf:si ??.clause.conditionRole]
 [phraseCondition->means->[??.clause.resultRole->conditionalOn.!->??.clause.conditionRole]]
 [phraseClassification->is-a->clause]
+[phrasePluriel->is-a->clause]
 [phraseAttribut->is-a->clause]
 [phraseLieu->is-a->clause]
 [phraseLieuAdverbe->is-a->clause]
@@ -115,6 +150,7 @@
 [questionClause->is-a->template]
 [questionAttribut->is-a->questionClause]
 [questionClassification->is-a->questionClause]
+[questionPluriel->is-a->questionClause]
 [questionLieu->is-a->questionClause]
 [questionLieuAdverbe->is-a->questionClause]
 [questionPossession->is-a->questionClause]

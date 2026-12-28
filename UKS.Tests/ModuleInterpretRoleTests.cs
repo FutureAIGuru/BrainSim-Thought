@@ -1,6 +1,6 @@
-using BrainSimulator.Modules;
 using Xunit;
 using UKS.Helpers;
+using UKS.Agents;
 
 namespace UKS.Tests;
 
@@ -11,17 +11,17 @@ namespace UKS.Tests;
 /// </summary>
 public class ModuleInterpretRoleTests
 {
-    private static (UKS store, ModuleInterpret module) FreshInterpreter()
+    private static (UKS store, LanguageAgent module) FreshInterpreter()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         return (store, module);
     }
 
     private static IEnumerable<Thought> Operands(Link definition) => definition.To is Link pattern
-        ? new[] { pattern.From, pattern.LinkType, pattern.To }
+        ? new[] { pattern.From, pattern.LinkType, pattern.To }.OfType<Thought>()  // a relationship may have no target
         : new[] { definition.To };
 
     [Fact]
@@ -32,8 +32,8 @@ public class ModuleInterpretRoleTests
         Thought wildcard = store.Labeled("??");
         var templates = store.Labeled("languagePattern").Descendants
             .Where(template => template.LinksTo.Any(link => link.LinkType == means)).ToList();
-        Assert.Contains(store.Labeled("sentenceTemplate"), templates);
-        Assert.Contains(store.Labeled("quantityPossession"), templates);
+        Assert.Contains(store.Labeled("clauseTemplate"), templates);
+        Assert.Contains(store.Labeled("quantityPredicate"), templates);
 
         foreach (Thought template in templates)
         {
@@ -44,8 +44,10 @@ public class ModuleInterpretRoleTests
                     Assert.IsNotType<SeqElement>(operand);
                     if (!operand.HasProperty("isWildcard")) continue;
                     var named = elements.Where(element => ReferenceEquals(element.VLU, operand)).ToList();
-                    // The bare ?? is an open query variable, never a template element.
-                    if (ReferenceEquals(operand, wildcard)) Assert.Empty(named);
+                    // The bare ?? is an open query variable, never a template element; a bare role
+                    // (staysOpen) is a place left open for the template that takes this one.
+                    if (ReferenceEquals(operand, wildcard) || operand.HasProperty("staysOpen") && !operand.Parents.Contains(wildcard))
+                        Assert.Empty(named);
                     else Assert.True(named.Count == 1, $"{template.Label}: {operand.Label} names {named.Count} elements.");
                 }
         }
@@ -72,14 +74,26 @@ public class ModuleInterpretRoleTests
         module.GetTemplates(sentence);
         module.GetMeanings(sentence);
 
-        var templateElements = store.EnumerateSequenceElements(
-            (SeqElement)store.Labeled("sentenceTemplate").GetTargetOfFirstLinkOfType("hasWords")).ToList();
-        SeqElement subjectElement = Assert.Single(templateElements, element => element.VLU == store.Labeled("??.nounPhrase.subjectRole"));
-        SeqElement complementElement = Assert.Single(templateElements, element => element.VLU == store.Labeled("??.nounPhrase.complementRole"));
+        // The subject is the clause's, the complement the verb's predicate's (nested templates, step d).
+        List<SeqElement> ElementsOf(string template) => store.EnumerateSequenceElements(
+            (SeqElement)store.Labeled(template).GetTargetOfFirstLinkOfType("hasWords")).ToList();
+        SeqElement subjectElement = Assert.Single(ElementsOf("clauseTemplate"), element => element.VLU == store.Labeled("??.nounPhrase.subjectRole"));
+        SeqElement complementElement = Assert.Single(ElementsOf("actionPredicate"), element => element.VLU == store.Labeled("??.nounPhrase.complementRole"));
 
         Thought fills = store.Labeled("fills");
         var words = store.EnumerateSequenceElements((SeqElement)sentence.GetTargetOfFirstLinkOfType("hasWords")).ToList();
-        bool Fills(SeqElement word, SeqElement element) => word.LinksTo.Any(link => link.LinkType == fills && link.To == element);
+        // What fills an element is a word, or a phrase's match (recorded on the sentence) covering its words.
+        bool Covers(Thought match, SeqElement word)
+        {
+            for (SeqElement covered = RecognitionAgents.StartOf(match); covered is not null; covered = covered.NXT)
+            {
+                if (covered == word) return true;
+                if (covered == RecognitionAgents.EndOf(match)) return false;
+            }
+            return false;
+        }
+        bool Fills(SeqElement word, SeqElement element) => element.LinksFrom.Any(link => link.LinkType == fills &&
+            (link.From == word || RecognitionAgents.IsMatch(link.From) && Covers(link.From, word)));
         Assert.Equal(new[] { "w:the", "w:black", "w:dog" }, words.Where(word => Fills(word, subjectElement)).Select(word => word.VLU.Label));
         Assert.Equal(new[] { "w:the", "w:cat" }, words.Where(word => Fills(word, complementElement)).Select(word => word.VLU.Label));
     }
@@ -90,21 +104,21 @@ public class ModuleInterpretRoleTests
         var store = new UKS();
         store.CreateInitialStructure();
         // A saved network already holds the earlier sequences, without roles.
-        store.ProcessSingleLine("[sentenceTemplate->hasWords->^??.nounPhrase ??.verbPhrase ??.nounPhrase]");
-        store.ProcessSingleLine("[copulaClassificationTemplate->hasWords->^??.nounPhrase ??.copula ??.nounPhrase]");
-        var module = new ModuleInterpret { theUKS = store };
+        store.ProcessSingleLine("[clauseTemplate->hasWords->^??.nounPhrase ??.predicate]");
+        store.ProcessSingleLine("[classificationTemplate->hasWords->^??.nounPhrase ??.classificationPhrase ??.noun]");
+        var module = new LanguageAgent(store);
 
-        module.UKSInitializedNotification();
+        module.Initialize();
 
         Thought hasWords = store.Labeled("hasWords");
-        foreach (string name in new[] { "sentenceTemplate", "copulaClassificationTemplate" })
+        foreach (string name in new[] { "clauseTemplate", "classificationTemplate" })
         {
             Link sequence = Assert.Single(store.Labeled(name).LinksTo, link => link.LinkType == hasWords);
             Assert.Same(store.Labeled("??.nounPhrase.subjectRole"), ((SeqElement)sequence.To).VLU);
         }
         string output = module.Input("Dogs are animals.", rememberUnknownWords: true);
         Assert.Contains("[dog→is-a.!→animal]", output);
-        Assert.DoesNotContain("subjectRole→", output);
+        Assert.DoesNotContain("??.nounPhrase.subjectRole→", output);
         Assert.Contains("[dog→chases.ongoing.!→cat]", module.Input("The dog is chasing the cat.", rememberUnknownWords: true));
     }
 
@@ -114,12 +128,12 @@ public class ModuleInterpretRoleTests
         var (store, module) = FreshInterpreter();
         Thought subject = store.Labeled("??.nounPhrase.subjectRole");
         // This template has no subjectRole element, so the role cannot be bound.
-        store.ProcessSingleLine("[copulaAttributeTemplate->means->[??.nounPhrase.subjectRole->is.!->??.adjective]]");
+        store.ProcessSingleLine("[attributeComplement->means->[??.nounPhrase.subjectRole->is.!->??.adjective]]");
 
         string output = module.Input("Fido is green.", rememberUnknownWords: true);
 
         Assert.Contains("[fido→is.!→green]", output);
-        Assert.DoesNotContain("subjectRole→", output);
+        Assert.DoesNotContain("??.nounPhrase.subjectRole→", output);
         Assert.DoesNotContain(subject.LinksTo, link => link.LinkType == store.Labeled("is"));
     }
 
@@ -128,7 +142,7 @@ public class ModuleInterpretRoleTests
     {
         var (store, module) = FreshInterpreter();
         Thought means = store.Labeled("means");
-        Thought template = store.Labeled("possessionTemplate");
+        Thought template = store.Labeled("classificationTemplate");
         SeqElement head = (SeqElement)template.GetTargetOfFirstLinkOfType("hasWords");
         // The form earlier versions built: operands are the template's own sequence elements.
         template.AddLink(means, new Link(head, head.NXT, head.NXT.NXT));

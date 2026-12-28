@@ -174,8 +174,12 @@ public class UKSSequenceTests
         SeqElement template = uks.AddSequence("unknownWordPattern", wildcards, allowCompression: false);
         Thought unknown = uks.GetOrAddThought("unclassifiedWord", unknownType);
         values[unknownPosition] = unknown;
+        // The search options say which values are guesses and what they may be guessed as (the core knows no words).
+        Thought guessing = uks.GetOrAddThought("GuessingTemplateSearch", uks.Labeled("TemplateSequenceSearch"));
+        guessing.AddLink("guessedValue", unknownType);
+        guessing.AddLink("guessableAs", wordType);
 
-        Assert.Contains(uks.FindSequencesByActivation(values, uks.Labeled("TemplateSequenceSearch")),
+        Assert.Contains(uks.FindSequencesByActivation(values, guessing),
             match => ReferenceEquals(match.seqNode, template));
         Assert.DoesNotContain(uks.FindSequencesByActivation(values, uks.Labeled("ExactSequenceSearch")),
             match => ReferenceEquals(match.seqNode, template));
@@ -189,12 +193,12 @@ public class UKSSequenceTests
         var unrelatedValues = wildcards.ToList();
         unrelatedValues[unknownPosition] = uks.CreateWildcard("??.unrelated", new List<Thought> { uks.GetOrAddThought("unrelated") });
         SeqElement unrelated = uks.AddSequence("unrelatedPattern", unrelatedValues, allowCompression: false);
-        var matches = uks.FindSequencesByActivation(values, uks.Labeled("TemplateSequenceSearch"));
+        var matches = uks.FindSequencesByActivation(values, guessing);
         Assert.DoesNotContain(matches, match => ReferenceEquals(match.seqNode, literal) || ReferenceEquals(match.seqNode, unrelated));
 
         unknown.RemoveParent(unknownType);
         unknown.AddParent(classes[(unknownPosition + 1) % classes.Count]);
-        Assert.DoesNotContain(uks.FindSequencesByActivation(values, uks.Labeled("TemplateSequenceSearch")),
+        Assert.DoesNotContain(uks.FindSequencesByActivation(values, guessing),
             match => ReferenceEquals(match.seqNode, template));
     }
 

@@ -4,6 +4,8 @@
     <IsPackable>false</IsPackable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
+    <!-- SentenceTests reads many conversations at once. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,6 +19,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\UKS\UKS.csproj" />
+  </ItemGroup>
+
+  <!-- The language tests: inputs and the outputs wanted. -->
+  <ItemGroup>
+    <None Include="Sentences\*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -42,12 +49,8 @@
     <Compile Include="..\Tests\NonUksP2FixesRegressionTests.cs" Link="NonUksP2FixesRegressionTests.cs" />
   </ItemGroup>
 
-  <!-- ModuleInterpret (all its partial files) runs headlessly against ModuleBaseStub.cs; it needs
-       only the UKS, ModuleWord's spelling lookup, and the vocabulary file. -->
+  <!-- What the language agent (UKS/Agents/Agent.Language.cs) loads. -->
   <ItemGroup>
-    <Compile Include="..\BrainSimulator\Modules\Experimental\ModuleInterpret.cs;..\BrainSimulator\Modules\Experimental\ModuleInterpret.*.cs" Link="Modules\%(Filename)%(Extension)" />
-    <Compile Include="..\BrainSimulator\Modules\ModuleWord.Spelling.cs" Link="Modules\ModuleWord.Spelling.cs" />
-    <Compile Include="..\BrainSimulator\Modules\Experimental\ModuleInflect.cs" Link="Modules\ModuleInflect.cs" />
     <None Include="..\BrainSimulator\UKSContent\BasicWords.txt" Link="UKSContent\BasicWords.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\BrainSimulator\UKSContent\Inflections.txt" Link="UKSContent\Inflections.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\BrainSimulator\UKSContent\Templates.txt" Link="UKSContent\Templates.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -56,6 +59,10 @@
     <None Include="..\BrainSimulator\UKSContent\InflectionsFR.txt" Link="UKSContent\InflectionsFR.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\BrainSimulator\UKSContent\TemplatesFR.txt" Link="UKSContent\TemplatesFR.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\BrainSimulator\UKSContent\RepliesFR.txt" Link="UKSContent\RepliesFR.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\BrainSimulator\UKSContent\BasicWordsES.txt" Link="UKSContent\BasicWordsES.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\BrainSimulator\UKSContent\InflectionsES.txt" Link="UKSContent\InflectionsES.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\BrainSimulator\UKSContent\TemplatesES.txt" Link="UKSContent\TemplatesES.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\BrainSimulator\UKSContent\RepliesES.txt" Link="UKSContent\RepliesES.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\BrainSimulator\UKSContent\WordNetWords.txt" Link="UKSContent\WordNetWords.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\BrainSimulator\UKSContent\InterpretTrials.txt" Link="UKSContent\InterpretTrials.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

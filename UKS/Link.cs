@@ -97,6 +97,19 @@ public class Link : Thought
         }
     }
 
+    // Whether its source has it: it is stated, not only mentioned inside another link or built as a pattern.
+    internal bool IsStored
+    {
+        get
+        {
+            if (from is null) return false;
+            lock (from.LinksToWriteable)
+                foreach (Link link in from.LinksToWriteable)
+                    if (ReferenceEquals(link, this)) return true;
+            return false;
+        }
+    }
+
     /// <summary>The link as text: [From→LinkType→To], preceded by its label if it has a name.</summary>
     public override string ToString()
     {

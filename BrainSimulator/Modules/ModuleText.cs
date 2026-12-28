@@ -493,7 +493,7 @@ public class ModuleText : ModuleBase
                 // ModuleWord returns null while its attention/mental-model
                 // streaming path is active. ModuleText still needs a stable
                 // word value now so the observed phrase can be learned.
-                wordThought ??= ModuleWord.RememberSpelling(theUKS, clean, out _);
+                wordThought ??= UKS.Agents.WordSpelling.RememberSpelling(theUKS, clean, out _);
                 if (wordThought is not null)
                 {
                     wordsInPhrase.Add(wordThought);

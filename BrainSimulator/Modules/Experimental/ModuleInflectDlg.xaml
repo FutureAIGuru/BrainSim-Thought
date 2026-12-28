@@ -2,16 +2,45 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:modules="clr-namespace:BrainSimulator.Modules"
-    Title="Inflect" Width="560" Height="460" MinWidth="360" MinHeight="260" Background="DarkGray" ShowInTaskbar="False">
+    Title="Inflect" Width="560" Height="560" MinWidth="460" MinHeight="340" Background="DarkGray" ShowInTaskbar="False">
     <Grid Margin="12,12,12,40" >
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Label Content="_Word (press Enter)" Target="{Binding ElementName=WordInput}"/>
         <TextBox x:Name="WordInput" Grid.Row="1" Margin="0,3,0,8" Text="chased" FontSize="16" KeyDown="WordInputKeyDown"/>
-        <TextBox x:Name="Output" Grid.Row="2" IsReadOnly="True" TextWrapping="Wrap" FontSize="14" FontFamily="Consolas"
+        <GroupBox Grid.Row="2" Header="Learn a rule from examples" Margin="0,0,0,8" Padding="6">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="ExampleWord" FontSize="16" KeyDown="ExampleWordKeyDown" ToolTip="dog"
+                             AutomationProperties.Name="Example word"/>
+                    <ComboBox x:Name="ExampleRelationship" Grid.Column="1" MinWidth="130" Margin="6,0" VerticalContentAlignment="Center"
+                              AutomationProperties.Name="Example relationship"/>
+                    <TextBox x:Name="ExampleForm" Grid.Column="2" FontSize="16" KeyDown="ExampleFormKeyDown" ToolTip="dogs"
+                             AutomationProperties.Name="Example form"/>
+                    <Button Grid.Column="3" Content="_Add example" Margin="6,0,0,0" Padding="8,2" Click="AddExampleClick"/>
+                </Grid>
+                <DockPanel Margin="0,6,0,0">
+                    <Button DockPanel.Dock="Right" Content="_Start over" Margin="6,0,0,0" Padding="8,2" Click="ForgetExamplesClick"
+                            ToolTip="Forget the examples and the template of this relationship"/>
+                    <Button DockPanel.Dock="Right" Content="_Remove regular" Margin="6,0,0,0" Padding="8,2" Click="RemoveRegularClick"
+                            ToolTip="Remove the examples the template can make by itself"/>
+                    <Button DockPanel.Dock="Right" Content="_Try it" Margin="6,0,0,0" Padding="8,2" Click="TryWordClick"/>
+                    <TextBox x:Name="TryWord" FontSize="16" KeyDown="TryWordKeyDown" ToolTip="wug, or wugs"
+                             AutomationProperties.Name="Word to try the template on"/>
+                </DockPanel>
+            </StackPanel>
+        </GroupBox>
+        <TextBox x:Name="Output" Grid.Row="3" IsReadOnly="True" TextWrapping="Wrap" FontSize="14" FontFamily="Consolas"
                  AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
                  AutomationProperties.Name="Inflection results"/>
     </Grid>

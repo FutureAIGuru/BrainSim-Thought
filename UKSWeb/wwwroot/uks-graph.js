@@ -683,7 +683,7 @@ export async function createUKSGraph(container, {
       onRoot(rootLabel); onInspect('');
       render(true);
     },
-    // Show exactly these relationships and Thoughts, and nothing else (Lab 5):
+    // Show exactly these relationships and Thoughts, and nothing else (Lab 6):
     //   '[Fido->is-a->dog]'  that relationship; types match exactly, so REF never matches REF.!
     //   '[a1->REF->??]'      ?? matches any source or target: whatever a1 points at now
     //   'cat'                a Thought by itself

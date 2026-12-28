@@ -1,7 +1,8 @@
-import { sandbox, request } from './sandbox.js?v=20261105-resume';
+import { sandbox, request as send } from './sandbox.js?v=20261105-resume';
 import { createUKSGraph, selectRelationship } from './uks-graph.js?v=20261213-root';
 import { dockLab } from './lab-dock.js?v=20261217-close';
 import { createDemoComponents } from './demo-components.js?v=20261216-combo2';
+import { createSizePanel } from './uks-size.js?v=20261228-size';
 import { createUKSTree } from './uks-tree.js?v=20261214-tree2';
 import { createWindow } from './lab-window.js?v=20261212-windows';
 
@@ -20,7 +21,9 @@ export async function startExperiment({
   windows,
   seedIfMissing,
   seedGroups = [],
-  seedText = []
+  seedText = [],
+  tree: treeOptions = {},  // options for the UKS tree window (uks-tree.js): images, weightBars
+  showSize = false  // a strip under the graph counting the whole UKS (uks-size.js); a step's prepare is a request it needs first
 }) {
   // ?ex=4 (or Ex=4) opens the lab at that experiment, as if the ones before it were done.
   const startAt = Number.parseInt([...new URLSearchParams(location.search)].find(([name]) => name.toLowerCase() === 'ex')?.[1], 10);
@@ -29,7 +32,13 @@ export async function startExperiment({
   // The Thought Manager and help windows (lab-window.js) float above the
   // panels; the Panels menu lists them too, so they can be opened in any step.
   const dock = dockLab(layout);
-  // A step's component may show something else in a panel and name it (Lab 5: the program
+  let size = null;  // the strip that counts the UKS, brought up to date after every request but the polls
+  async function request(path, options = {}) {
+    const data = await send(path, options);
+    if (!options.automatic) size?.changed();
+    return data;
+  }
+  // A step's component may show something else in a panel and name it (Lab 6: the program
   // where the graph was); a null title restores the panel's own.
   const panelTitles = { graph: 'Knowledge graph' };
   const panelTitle = (id, title) => dock?.getPanel(id)?.api.setTitle(title || panelTitles[id] || id);
@@ -302,7 +311,7 @@ export async function startExperiment({
       const fresh = index !== step && steps[index].freshUKS;
       // clearGraph: entering the step empties the graph view (the UKS is unchanged).
       const clear = index !== step && steps[index].clearGraph;
-      if (fresh) await sandbox.startFresh(fresh.root);
+      if (fresh) await sandbox.startFresh(fresh.root, fresh.demo);
       step = index;
       if (fresh) {
         created.clear();
@@ -321,6 +330,7 @@ export async function startExperiment({
       }
       if (clear && !fresh) await graph.loadThoughts([]);
       await queryPanel?.activate();
+      size?.changed();
       return false;
     });
   }
@@ -422,7 +432,7 @@ export async function startExperiment({
     busy = true; controls();
     try {
       const creation = new URL('/api/sandboxes', location.origin);
-      const demo = sandbox.demo || parameters.get('demo');
+      const demo = sandbox.demo || parameters.get('demo') || document.body.dataset.demo;
       if (demo) creation.searchParams.set('demo', demo);
       // === WEB SERVICE: POST /api/sandboxes — Reset Content creates a fresh UKS, optionally initialized from the selected XML demo. ===
       const response = await fetch(creation, {method:'POST',cache:'no-store'});
@@ -470,7 +480,7 @@ export async function startExperiment({
     // window the Panels menu opens. It rereads what is open after each change and on the poll.
     const treeContent = document.createElement('div');
     treeContent.className = 'tree-window';
-    uksTree = createUKSTree(treeContent, { request, root: 'Thought', storageKey: `${sandbox.id}:${location.pathname}`,
+    uksTree = createUKSTree(treeContent, { ...treeOptions, request, root: 'Thought', storageKey: `${sandbox.id}:${location.pathname}`,
       onError: error => feedback(error.message, true) });
     treeWindow = createWindow({ id: 'uks-tree', title: 'UKS tree', content: treeContent, width: 460,
       place: { panel: 'graph', corner: 'top-right', x: 16, y: 16 }, onOpen: () => uksTree.refresh() });
@@ -530,6 +540,7 @@ export async function startExperiment({
     for (let index = 0; index < target; index++) completed.add(index);
     await moveStep(target);
   }
+  if (showSize) { size = createSizePanel({ request: send, sandbox, prepare: () => steps[step].prepare }); size.changed(); }
   stateReady=sandbox.available && !!graph;
   saveState();
   document.addEventListener('input',scheduleSave);

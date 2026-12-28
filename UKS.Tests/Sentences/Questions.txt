@@ -1,0 +1,146 @@
+# A clause fills the predicates subject.
+No dogs are green.  =>  [dog->is.NOT->green]
+
+Fido should be in the yard.  =>  [fido->located.should->yard]
+
+Fido and Rover are not brown.  =>  [fido->is.NOT->brown] [rover->is.NOT->brown]
+
+Fido was not outside.  =>  [fido->was.located.NOT->outside]
+
+Fido and Rover are small and black.  =>  [fido->is->small] [rover->is->small] [fido->is->black] [rover->is->black]
+
+The cat was under the table.  =>  [cat0->was.located.under->table]
+
+# A question frame asks about its predicate.
+Fido can be in the yard.  =>  [fido->located.can->yard]
+Can Fido be in the yard?  =>  Fido can be in the yard.
+
+Rover was brown.  =>  [rover->was.is->brown]
+What color was Rover?  =>  Rover was brown.
+
+Fido is in the yard.
+Who is in the yard?  =>  Fido is in the yard.
+Is Fido not in the yard?  =>  No, Fido is in a yard.
+
+Fido was in the yard.
+Was Fido in the yard?  =>  Fido was in the yard.
+
+The cat is under the table.
+Where is the cat?  =>  The cat is under a table.
+
+Fido should be outside.  =>  [fido->located.should->outside]
+Should Fido be outside?  =>  Fido should be outside.
+
+Fido is a dog.
+Is Fido a dog?  =>  Fido is a dog.
+
+Fido was outside.  =>  [fido->was.located->outside]
+Who was outside?  =>  Fido was outside.
+
+# A question word is the query variable.
+Who is in the yard?  =>  I don't know.
+
+# Be is the copulas plain form.
+Rover can be brown.  =>  [rover->is.can->brown]
+
+# A modal fronts a question as do does.
+Can Fido chase cats?  =>  I don't know.
+Fido can chase cats.  =>  [fido->chases.can->cat]
+Can Fido chase cats?  =>  Fido can chase cats.
+Dogs will chase cats.  =>  [dog->chases.will->cat]
+Will dogs chase cats?  =>  Dogs will chase cats.
+
+# A statement can be placed at a time.
+Fido was in the yard yesterday.
+Where was Fido?  =>  Fido was in a yard.
+
+Fido chased the cat yesterday.  =>  [fido->was.chases->cat0] [[fido->was.chases->cat0]->atTime->yesterday]
+Did Fido chase the cat?  =>  Fido chased the cat.
+
+# A question can ask the time.
+Fido was in the yard yesterday.
+Fido chased the cat yesterday.
+Rover was in the kitchen.  =>  [rover->was.located->kitchen]
+Was Fido in the yard yesterday?  =>  Fido was in the yard yesterday.
+When was Rover in the kitchen?  =>  I don't know.
+Where was Fido yesterday?  =>  Fido was in a yard yesterday.
+When was Fido in the yard?  =>  Fido was in the yard yesterday.
+Where was Rover yesterday?  =>  I don't know.
+When did Fido chase the cat?  =>  Fido chased the cat yesterday.
+
+# What is happening or happened can happen.
+fido is chasing the cat.  =>  [fido->chases.ongoing->cat0]
+can fido chase the cat?  =>  Fido can chase the cat.
+What can Fido do?  =>  Fido can chase the cat.
+Who can chase the cat?  =>  Fido can chase the cat.
+Should Fido chase the cat?  =>  I don't know.
+Fido ate dinner.
+Can Fido eat dinner?  =>  Fido can eat dinner.
+
+# Who or what asks for the subject or object.
+Fido chases cats.  =>  [fido->chases->cat]
+What chases cats?  =>  Fido chases cats.
+What does Fido chase?  =>  Fido chases cats.  (today: Fido chases a cat.)
+Who chases cats?  =>  Fido chases cats.
+
+Rover is chasing the cat.  =>  [rover->chases.ongoing->cat0]
+What is Rover chasing?  =>  Rover is chasing the cat.
+Who is chasing the cat?  =>  Rover is chasing the cat.
+
+Fido has a ball.  =>  [fido->has->ball0]
+Who has a ball?  =>  Fido has a ball.
+
+Fido is outside.
+Who is outside?  =>  Fido is outside.
+
+Fido is black.
+Who is black?  =>  Fido is black.
+
+Fido went outside.
+Who went outside?  =>  Fido went outside.
+
+# A modal before be is stored and only a question asking it takes it.
+Fido is in the yard.
+Fido should be outside.
+Rover can be brown.
+Fido will be in the kitchen.  =>  [fido->located.will->kitchen]
+Should Fido be outside?  =>  Fido should be outside.
+Can Rover be brown?  =>  Rover can be brown.
+Will Fido be in the kitchen?  =>  Fido will be in the kitchen.
+Where is Fido?  =>  Fido is in a yard.
+
+# Where asks where something is going or happening.
+Rover is going to the yard.  =>  [rover->goes.ongoing->yard]
+Where is Rover going?  =>  Rover is going to a yard.
+Fido is chasing the cat in the yard.  =>  [fido->chases.ongoing->cat0] [[fido->chases.ongoing->cat0]->located->yard]
+Where is Fido chasing the cat?  =>  Fido is chasing the cat in a yard.
+
+# Why is answered with the reason a rule gives.
+Fido is black.
+Fido is hungry if Fido is outside.  =>  [[fido->is.?->hungry]->IF->[fido->located.?->outside]]
+Fido is inside.
+Why is Fido hungry?  =>  I don't know. Fido is hungry if Fido is outside, but Fido is inside.
+Fido is outside.
+Why is Fido hungry?  =>  Because Fido is outside.
+Why is Fido black?  =>  Fido is black, but I don't know why.
+Why is Fido green?  =>  I don't know.
+
+# How many is answered with the number the relationship carries.
+Fido is a dog.
+A dog has 4 legs.
+How many legs does a dog have?  =>  A dog has 4 legs.
+How many legs does Fido have?  =>  Fido has 4 legs.
+
+# A known fact rules out a yes no question.
+Fido is in the yard.
+Is Fido in the yard?  =>  Fido is in the yard.
+Is Fido in the doghouse?  =>  No, Fido is in a yard.
+Was Fido in the doghouse?  =>  I don't know.
+
+Fido is outside.
+Is Fido outside?  =>  Fido is outside.
+Is Fido inside?  =>  No, Fido is outside.
+
+Fido is not brown.
+Is Fido brown?  =>  No, Fido is not brown.
+Is Fido black?  =>  I don't know.

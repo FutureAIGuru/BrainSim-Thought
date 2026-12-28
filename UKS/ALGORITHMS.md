@@ -64,7 +64,7 @@ during each wave, in `Tests/ModuleAlgorithm.Traces.txt` (13 runs, 615 lines; reg
       negation, and the dotted-label path fallback in `HandleIndirection`. Assignments and case tests
       use the UKS's `GetPlainLinkType`; case tests are found by the `has` type's identity (`CaseTests`);
       the dialog's task completion excludes `variable` by identity. The trace is unchanged.
-- [x] **2. Vocabulary:** new `UKS/UKS.Agents.Algorithms.cs` (`AlgorithmAgents`, namespace `UKS.Agents`)
+- [x] **2. Vocabulary:** new `UKS/Agents/Agent.Algorithms.cs` (`AlgorithmAgents`, namespace `UKS.Agents`)
       with `EnsureAlgorithmStructure()`: `Task`, `variable`, link types `steps`, `response`, `retVal`,
       `REF` (exclusive), `@`/`followPath`, `same`/`isEqual`, `Comparison`, `EQ`, `GT`. Its class
       comment describes how an algorithm is built. `CreateInitialStructure` no longer makes the
@@ -73,7 +73,7 @@ during each wave, in `Tests/ModuleAlgorithm.Traces.txt` (13 runs, 615 lines; reg
       ModuleAlgorithm's `UKSInitializedNotification` calls it instead of its own copy. In
       Algorithm.xml `variable` is now under `Thought`, not `Task`, so the task lists (algorithm and
       sequence editor dialogs, iOS) no longer exclude it by label.
-- [x] **3. The agent:** `AlgorithmRunner` in `UKS/UKS.Agents.Algorithms.cs` (public API only):
+- [x] **3. The agent:** `AlgorithmRunner` in `UKS/Agents/Agent.Algorithms.cs` (public API only):
       `Start(task)` (listens to it, fires its first step), `RunOnce()` (one wave: gathers what fired,
       then executes it; an empty wave ends the run), `RunToEnd(max)`, `RunOnTimer(interval)`/`StopTimer()`
       (locks the store, skips while it suppresses firing), `Stop()`, `Listen(program)`/`StopListening()`,

@@ -14,5 +14,7 @@
     <ProjectReference Include="..\UKS\UKS.csproj" />
     <PackageReference Include="Pluralize.NET" Version="1.0.2" />
     <Content Include="..\BrainSimulator\UKSContent\*.xml" Link="Demos\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- What the language agent loads (UKS/Agents/Agent.Language.cs). -->
+    <Content Include="..\BrainSimulator\UKSContent\BasicWords*.txt;..\BrainSimulator\UKSContent\Inflections*.txt;..\BrainSimulator\UKSContent\Templates*.txt;..\BrainSimulator\UKSContent\Replies*.txt" Link="UKSContent\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -1,12 +1,12 @@
 using System.Linq;
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 using Xunit.Abstractions;
 
 namespace UKS.Tests;
 
 /// <summary>
-/// ModuleInflect: regular forms come from spelling rules (UKSContent/Inflections.txt), only exceptions
+/// InflectionAgent: regular forms come from spelling rules (UKSContent/Inflections.txt), only exceptions
 /// are stored, and each rule also runs backward to recognize a form.
 /// </summary>
 public class ModuleInflectTests
@@ -14,16 +14,16 @@ public class ModuleInflectTests
     private readonly ITestOutputHelper output;
     public ModuleInflectTests(ITestOutputHelper output) => this.output = output;
 
-    private static (UKS store, ModuleInflect module) FreshInflector()
+    private static (UKS store, InflectionAgent module) FreshInflector()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInflect { theUKS = store, KnowledgeFiles = ModuleInflect.CoreFiles };
+        var module = new InflectionAgent(store) { KnowledgeFiles = InflectionAgent.CoreFiles };
         module.Initialize();
         return (store, module);
     }
 
-    private static string Form(UKS store, ModuleInflect module, string word, string inflection) =>
+    private static string Form(UKS store, InflectionAgent module, string word, string inflection) =>
         module.Forms(store.Labeled(word), store.Labeled(inflection)).Select(form => form.form).FirstOrDefault();
 
     [Theory]
@@ -302,5 +302,29 @@ public class ModuleInflectTests
         var (store, module) = FreshInflector();
         Assert.DoesNotContain(store.Labeled("plural"), module.InflectionsOf(store.Labeled("w:fur")));
         Assert.Contains(store.Labeled("plural"), module.InflectionsOf(store.Labeled("w:dog")));
+    }
+
+    // A stored form is an exception: an imported derived form the rules spell the same way is removed
+    // (WordNetWords writes every adverb WordNet derives from an adjective as a stored form), so
+    // "quickly" is read by rule; one the rules spell otherwise ("publicly", not "publically") stays.
+    [Fact]
+    public void AnImportedDerivedFormTheRulesSpellIsNotKept()
+    {
+        string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "InflectAdverbsTest.txt");
+        System.IO.File.WriteAllLines(file, [
+            "[w:quick->is-a->adjective]", "[w:quick->spelled->^q u i c k]",
+            "[w:quickly->is-a->wordForm]", "[w:quickly->spelled->^q u i c k l y]", "[w:quick->hasAdverbial->w:quickly]",
+            "[w:public->is-a->adjective]", "[w:public->spelled->^p u b l i c]",
+            "[w:publicly->is-a->wordForm]", "[w:publicly->spelled->^p u b l i c l y]", "[w:public->hasAdverbial->w:publicly]"]);
+        var store = new UKS();
+        store.CreateInitialStructure();
+        var module = new InflectionAgent(store) { KnowledgeFiles = [.. InflectionAgent.CoreFiles, file] };
+        module.Initialize();
+        System.IO.File.Delete(file);
+
+        Assert.Null(store.Labeled("w:quickly"));
+        Assert.Equal(("quickly", "lyDefault"), module.Forms(store.Labeled("w:quick"), store.Labeled("adverbial")).Single());
+        Assert.Equal(("publicly", "stored"), module.Forms(store.Labeled("w:public"), store.Labeled("adverbial")).Single());
+        Assert.Contains(module.Analyze("quickly"), analysis => analysis.Base == store.Labeled("w:quick") && analysis.Source == "lyDefault");
     }
 }

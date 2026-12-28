@@ -301,9 +301,41 @@ Background refresh pauses while a select/input is focused or any dialog is open;
 The query demo opens with no selected Thought or results. The exception step uses the same selector as attribute lookup and shows only the selected Thought's effective attributes. Its suggested add/remove relationships are filtered to that Thought: Tripper's leg count/barking exceptions and robot-dog's food/fur exceptions. `robot-dog is-a dog` is a baseline fact; explicit negative properties are optional. Adding an exception removes the inherited default from effective results; removing it restores the default. Existing sandboxes missing robot-dog receive only its baseline membership via the configurable `seedGroups` bootstrap, without resetting prior edits. The Thought Manager places Add and Delete to the right of their dropdown rows.
 
 
-## Algorithms lab (Lab 5)
+## Language lab (Lab 5)
 
-Open `/lab5.html` or `/demo-frame.html?lab=5`. Five experiments: asking and telling (`.?` asks, `??` matches anything, `.!` writes), a pointer moved by hand with `@` paths, a context block choosing between cases, a program (FollowWord) run step by step or in slow motion, and Alphabetize (which of two words comes first). The programs and their data are the UKS text file `wwwroot/lab5-algorithms.txt` (excerpted from the desktop's Algorithm.xml), imported into a new sandbox through the page's `seedText` option; `UKS.Tests/Lab5AlgorithmsTests.cs` runs them headless. The components are in `uks-algorithms.js`.
+Open `/lab5.html` or `/demo-frame.html?lab=5`. Experiment 1, Learning What Words Mean: three animals have been seen and no word heard; hearing phrases while looking at one of them gives each word weighted `means` links to it and to its class. It uses no part of the interpreter.
+
+- The lab starts from `BrainSimulator/UKSContent/DemoWords.xml`, an ordinary XML demo; a page names its demo with `<body data-demo="words">` (`?demo=` in the address wins). The XML is made from `DemoWords.txt` by `UPDATE_LAB5=1 dotnet test UKS.Tests/UKS.Tests.csproj --filter Lab5WordsTests`; the same tests run the lessons (`wwwroot/lab5-lessons.json`) headless.
+- `POST /api/hear` with `{"phrase":"Good dog.","attending":"O1","language":"English"}` associates each word with the Thought attended and its classes (`PlasticityAgents.Associate`). Only words of that language lose weight by not being said.
+- `GET /api/meanings` lists every word and what it may mean, the strongest first.
+- `POST /api/agents/create-classes` and `/api/agents/bubble-attributes` run `ClassAgents.CreateClasses` and `BubbleAttributes`.
+- `GET /api/tree?depth=3` also reads the levels below (in `levels`, by ID); rows say whether they are still being learned (`isPlastic`) and name their picture (`image`, from `hasImage`).
+- `uks-tree.js` options `weightBars`, `images` (a picture's label to its URL) and `expand` (levels open at first). The components are in `uks-words.js`; pictures are `wwwroot/images/<label>.jpg`.
+
+Experiment 2, Language Is Not Meaning: a sentence with blanks to choose, in English, Spanish or French, goes around the book's Fig 9.4 (input language, templates and classes, meanings, output language), and is answered in the same language. Each blank is a combo box: pick a word or type one. It starts from the standard UKS.
+
+- `POST /api/language` with `{"text":"What are dogs?","answerIn":"ES"}` (`answerIn` EN, ES or FR; omit it for the language of the input) reads what was said with the sandbox's `LanguageAgent` (`UKS/Agents/Agent.Language.cs`) and returns JSON: `answer`, `outcome`, `waitsFor`, and for each of `sentences` its `words`, `reading` (the winning templates as a tree), `matches` (every template that matched), `meanings` and `results` (relationships, whole and as `from`/`type`/`to`), `said` (sentences generated, with their templates) and `attempts` (for a sentence nothing read, how far each template got). `"add": true` adds to the last input: an explanation, a correction, yes or no.
+- The first call loads the three languages' text files (`UKSContent`, copied beside the program), about half a second. The newest 20 sentence records are kept; neither they nor the languages count toward the Thought limit.
+- The sentences are data (`wwwroot/lab5-sentences.json`); `UKS.Tests/Lab5LanguageTests.cs` checks that each means the same in every language and can be answered in each. The components are in `uks-language.js`.
+Experiment 3, One Word, Many Forms: a word is stored in the present singular, and modifiers change it, by rule or by exception (`uks-inflection.js`).
+
+- `GET /api/language/forms?text=dogs chased feet` (1 to 8 English words) returns for each word its base word, modifier and what made it: `how` is `rule`, `exception` or `base`; `rules` is the rule after the general ones it is an exception to, each a `baseEnding` and a `formEnding`, sequences of letters and wildcards; `rejected` holds what an exception blocks (goed), `guesses` what an unknown word could be a form of (wugs), `forms` the word's other forms. It uses the sandbox's `InflectionAgent`, not the language agent.
+
+Experiment 4, How Templates Build a Meaning: the winning reading of any sentence, drawn as boxes over the words, each box showing its template as a sequence whose elements sit over what fills them (`uks-reading.js`). New words are allowed (`isNew`), as are "Did you mean" questions; a sentence nothing read shows the templates that came nearest.
+
+- `GET /api/language/words?language=EN` lists the base words known in a language with their classes (the page asks for it when a step opens, which loads the languages).
+
+Experiment 5, Type Anything, Teach Anything: a conversation, examples that play themselves (`lab5-examples.json`, checked by `UKS.Tests/Lab5LanguageTests.cs`), the templates and rules learned, and the UKS tree (`uks-talk.js`). `POST /api/language` returns `templates` (every learned template: its `sequence`, what it `means`, its weight) and `learned` (rules this input taught, such as `[more→hasProperty→isTransitive]`).
+
+Under the graph's panel a strip counts the whole UKS (`showSize` in `startExperiment`, `uks-size.js`): `GET /api/size` returns `nodes`, `relationships` and about how many `megabytes`. A step's `prepare` names a request that loads what it needs, so the counts are right from the start.
+
+What these pages share (slots for wildcards, how meanings are written, the panel over the graph) is in `uks-language-parts.js`.
+
+- A step's `freshUKS` can name its `demo` (`''` is the standard UKS); every experiment starts fresh, so going back to Experiment 1 starts it over.
+
+## Algorithms lab (Lab 6)
+
+Open `/lab6.html` or `/demo-frame.html?lab=6`. Five experiments: asking and telling (`.?` asks, `??` matches anything, `.!` writes), a pointer moved by hand with `@` paths, a context block choosing between cases, a program (FollowWord) run step by step or in slow motion, and Alphabetize (which of two words comes first). The programs and their data are the UKS text file `wwwroot/lab6-algorithms.txt` (excerpted from the desktop's Algorithm.xml), imported into a new sandbox through the page's `seedText` option; `UKS.Tests/Lab6AlgorithmsTests.cs` runs them headless. The components are in `uks-algorithms.js`.
 
 - `POST /api/actions` with `{"action":"[Fido->is-a.?->??]"}` carries out an action without storing it (`ApplyTestOrSetAction`): a `.?` type returns the matching links, a `.!` type writes. An `@` path is not followed here; only the runner follows it.
 - `POST /api/runner/execute?instruction=movePointer` executes one stored instruction (`AlgorithmRunner.ExecuteInstruction`).

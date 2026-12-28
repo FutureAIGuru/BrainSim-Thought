@@ -11,6 +11,12 @@ namespace UKSWeb;
 /// <param name="HasChanges">Whether anything has been added or deleted.</param>
 public record SandboxInfo(string Id, string? Demo, int ThoughtLimit, double IdleTimeoutMinutes, bool HasChanges);
 
+/// <summary>How big a sandbox's whole UKS is.</summary>
+/// <param name="Nodes">Its Thoughts, those in sequences included.</param>
+/// <param name="Relationships">Its links, those within sequences included.</param>
+/// <param name="Megabytes">About how much memory it takes.</param>
+public record SizeInfo(int Nodes, int Relationships, double Megabytes);
+
 public static class SandboxEndpoints
 {
     /// <summary>The XML demos a sandbox can start from.</summary>
@@ -57,5 +63,13 @@ public static class SandboxEndpoints
     internal static IResult GetSandbox(Sandbox sandbox, SandboxSettings settings)
     {
         return Results.Ok(new SandboxInfo(sandbox.Id, sandbox.Demo, settings.ThoughtLimit, settings.IdleMinutes, sandbox.HasChanges));
+    }
+
+    /// <summary>How many Thoughts and links the sandbox's UKS holds, everything it started with included.</summary>
+    [ProducesResponseType<SizeInfo>(StatusCodes.Status200OK)]
+    internal static IResult GetSize(Sandbox sandbox)
+    {
+        UKS.UKS store = sandbox.Store;
+        return Results.Ok(new SizeInfo(store.ThoughtCount() + store.SequenceElementCount(), store.LinkCount(), Quota.Megabytes(store)));
     }
 }

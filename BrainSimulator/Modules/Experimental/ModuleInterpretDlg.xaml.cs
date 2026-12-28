@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace BrainSimulator.Modules;
 
@@ -10,33 +11,68 @@ public partial class ModuleInterpretDlg : ModuleBaseDlg
 {
     public ModuleInterpretDlg() => InitializeComponent();
 
-    // Enter interprets the sentence (relationships, [a->b->c], explain one that was not understood);
-    // the reply goes to Answer and each stage's results to Details.
+    // Enter in the English input reads a new sentence, never an explanation of an earlier one; Enter in the
+    // Added box adds to the last input (an explanation, relationships, a correction, yes/no). The reply goes to
+    // Answer and each stage's results to Details.
     private void EnglishInputKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter) return;
         e.Handled = true;
         Remember(EnglishInput.Text);
-        Interpret(EnglishInput.Text);
+        AddedInput.Text = "";
+        var agent = ((ModuleInterpret)ParentModule).Agent;
+        Show(agent.NewInput(EnglishInput.Text, rememberUnknownWords: true));
     }
 
-    private void Interpret(string input)
+    private void AddedInputKeyDown(object sender, KeyEventArgs e)
     {
-        var module = (ModuleInterpret)ParentModule;
-        Output.Text = module.Input(input, rememberUnknownWords: true);
-        Answer.Text = module.Answer;
-        ShowYesNo(module.AsksYesOrNo);
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        Add(AddedInput.Text);
     }
 
-    // A yes/no question is answered with one click (typing yes or no still works). The input box
-    // keeps the sentence the question is about.
-    private void YesClick(object sender, RoutedEventArgs e) => Interpret("yes");
-    private void NoClick(object sender, RoutedEventArgs e) => Interpret("no");
+    // The Added box is tinted while it expects input: an explanation, an answer to a question I couldn't
+    // answer, or yes/no.
+    private static readonly Brush expectingInput = new SolidColorBrush(Color.FromRgb(0xFF, 0xF3, 0xB0));
+
+    private void ShowExpecting()
+    {
+        var agent = ((ModuleInterpret)ParentModule).Agent;
+        bool expecting = agent.WaitsForAddedInput || agent.TakesAnAnswer;
+        AddedInput.Background = expecting ? expectingInput : SystemColors.WindowBrush;
+        AddedInput.ToolTip = expecting
+            ? "Waiting for what you add: an explanation, the answer to the question (\"Fido is brown\", \"yes, because ...\"), or yes/no. Enter: add it. Empty: never mind."
+            : "Enter: an explanation (sentences or [a->b->c] relationships) of the sentence waiting, a correction, or yes/no. Empty: never mind.";
+    }
+
+    private void Add(string input)
+    {
+        var agent = ((ModuleInterpret)ParentModule).Agent;
+        Show(agent.Add(input, rememberUnknownWords: true));
+        if (!agent.WaitsForAddedInput) AddedInput.Text = "";
+    }
+
+    private void Show(string report)
+    {
+        var agent = ((ModuleInterpret)ParentModule).Agent;
+        Output.Text = report;
+        Answer.Text = agent.Answer;
+        ShowYesNo(agent.AsksYesOrNo);
+        ShowExpecting();
+    }
+
+    // A yes/no question ("Did you mean ...?") is answered with one click, or by typing yes or no in the
+    // Added box. The input box keeps the sentence the question is about.
+    private void YesClick(object sender, RoutedEventArgs e) => Add("yes");
+    private void NoClick(object sender, RoutedEventArgs e) => Add("no");
 
     private void ShowYesNo(bool show)
     {
         YesNoButtons.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        if (!show) EnglishInput.Focus(); // back to typing, not left on a button that has gone
+        if (show) return;
+        // Back to typing, not left on a button that has gone: in the Added box while a sentence waits to be explained.
+        if (((ModuleInterpret)ParentModule).Agent.WaitsForAddedInput) AddedInput.Focus();
+        else EnglishInput.Focus();
     }
 
     // Inputs entered this session, newest first; historyIndex is the one shown (-1: none, the text being typed).
@@ -90,16 +126,17 @@ public partial class ModuleInterpretDlg : ModuleBaseDlg
 
     private void SetTextSize(double size)
     {
-        foreach (TextBox box in new[] { EnglishInput, Answer, Output }) box.FontSize = size;
+        foreach (TextBox box in new[] { EnglishInput, Answer, AddedInput, Output }) box.FontSize = size;
         foreach (Button button in new[] { YesButton, NoButton }) button.FontSize = size;
     }
 
     // Undoes the most recent statement that changed the UKS.
     private void UndoClick(object sender, System.Windows.RoutedEventArgs e)
     {
-        var module = (ModuleInterpret)ParentModule;
-        Answer.Text = module.UndoLastInput();
+        var agent = ((ModuleInterpret)ParentModule).Agent;
+        Answer.Text = agent.UndoLastInput();
         Output.Text = "";
-        ShowYesNo(module.AsksYesOrNo);
+        ShowYesNo(agent.AsksYesOrNo);
+        ShowExpecting();
     }
 }

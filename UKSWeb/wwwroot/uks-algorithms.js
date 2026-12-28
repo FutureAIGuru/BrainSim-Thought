@@ -1,5 +1,5 @@
 import { createWindow } from './lab-window.js?v=20261212-windows';
-// Lab 5 components: actions (TYPE.? asks, TYPE.! writes), single instructions, a context block's
+// Lab 6 components: actions (TYPE.? asks, TYPE.! writes), single instructions, a context block's
 // cases, a program run step by step or in slow motion, the alphabetizer, and a program's source.
 // demo-components.js routes these names here; a page lists them in steps[].choices.
 //
@@ -10,7 +10,7 @@ import { createWindow } from './lab-window.js?v=20261212-windows';
 //     and context blocks, read from the UKS, highlighted as a run goes
 //   { component: 'runner-controls', task: 'FollowWord', intervalMs: 600 }
 //   { component: 'word-order', task: 'Alphabetize', words: ['cat', 'car', ...] }
-//   { component: 'program-source', file: 'lab5-algorithms.txt', from: '# Alphabetize', to: '', title }  (a window)
+//   { component: 'program-source', file: 'lab6-algorithms.txt', from: '# Alphabetize', to: '', title }  (a window)
 // Any of them may carry the step's graph:
 //   graph: { show: ['[Fido->is-a->dog]', '[a1->REF->??]', 'cat'] }  exactly these relationships
 //     and Thoughts (uks-graph.js showOnly; ?? matches anything); clicks expand as elsewhere

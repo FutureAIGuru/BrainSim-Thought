@@ -1,13 +1,13 @@
 using System;
 using System.Linq;
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 using Xunit.Abstractions;
 
 namespace UKS.Tests;
 
 /// <summary>
-/// Derivation by rule (ModuleInflect): -ly makes a manner adverb of an adjective. A derivation is an
+/// Derivation by rule (InflectionAgent): -ly makes a manner adverb of an adjective. A derivation is an
 /// inflection that derives a word of another class; it is spelled, inherited, preferred and checked
 /// like any inflection (UKSContent/Inflections.txt).
 /// </summary>
@@ -16,11 +16,11 @@ public class ModuleInflectDerivationTests
     private readonly ITestOutputHelper output;
     public ModuleInflectDerivationTests(ITestOutputHelper output) => this.output = output;
 
-    private static (UKS store, ModuleInflect module) FreshInflector()
+    private static (UKS store, InflectionAgent module) FreshInflector()
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInflect { theUKS = store, KnowledgeFiles = ModuleInflect.CoreFiles };
+        var module = new InflectionAgent(store) { KnowledgeFiles = InflectionAgent.CoreFiles };
         module.Initialize();
         return (store, module);
     }

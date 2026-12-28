@@ -1,4 +1,4 @@
-using BrainSimulator.Modules;
+using UKS.Agents;
 using Xunit;
 using UKS.Helpers;
 
@@ -11,24 +11,21 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought sentence = module.GetSequenceFromText("the black dog is brown");
         SeqElement first = (SeqElement)sentence.GetTargetOfFirstLinkOfType("hasWords");
         Thought patterns = store.Labeled("languagePattern");
         Thought nounPhrase = store.Labeled("nounPhrase1");
         SeqElement dog = first.NXT.NXT;
+        // A phrase facet on each word it covers (a VLU of the pattern class), for the activation search's alternatives.
         for (SeqElement element = first; element != dog.NXT; element = element.NXT)
-        {
-            element.AddLink("matchesTemplate", nounPhrase);
             element.AddLink("VLU", nounPhrase);
-        }
-        // The match itself, as GetTemplates records it: from its first word, of its template, to its last word.
-        Thought match = store.GetOrAddThought("templateMatch*", "templateMatches");
-        match.AddLink("matchOf", nounPhrase);
-        match.AddLink("endsAt", dog);
-        first.AddLink("startsMatch", match);
         Thought options = store.Labeled("InterpretTemplateSearch");
+        // A flat sentence template of the shape the nested ones replaced (step e deleted copulaAttributeTemplate), for the search.
+        store.ProcessSingleLine("[copulaAttributeTemplate->is-a->template]");
+        store.ProcessSingleLine("[copulaAttributeTemplate->hasWords->^??.nounPhrase ??.copula ??.adjective]");
+        store.ProcessSingleLine("[copulaAttributeTemplate->means->[??.nounPhrase->??.copula->??.adjective]]");
         SeqElement attributePattern = (SeqElement)store.Labeled("copulaAttributeTemplate").GetTargetOfFirstLinkOfType("hasWords");
 
         var wordsOnly = store.FindSequencesByActivation(first, options, valueClass: store.Labeled("word"), matchClass: patterns);
@@ -41,8 +38,7 @@ public class ModuleInterpretTests
 
         module.GetTemplates(sentence);
         Assert.Same(store.Labeled("w:the"), store.GetElementValue(first, store.Labeled("word")));
-        // The phrase facet is the phrase, never the sentence template around it (teaching names phrases).
-        Assert.Same(nounPhrase, store.GetElementValue(first, patterns));
+        Assert.Contains(nounPhrase, module.TemplatesCovering(first));
         // "the black dog" means the dog it describes, not dogs: its meaning is a descriptor.
         Assert.Contains(module.GetMeanings(sentence), meaning => meaning is Link link &&
             Describes(store, link.From, "dog", "black") && link.LinkType == store.Labeled("is.!") && link.To == store.Labeled("brown"));
@@ -63,7 +59,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         string output = module.Input(input, rememberUnknownWords: true);
@@ -71,7 +67,6 @@ public class ModuleInterpretTests
         Assert.Same(store.Labeled("adjective"), Assert.Single(store.Labeled("w:hungry").Parents));
         Assert.Contains($"[{subject}→is→hungry]", output);
         Assert.NotNull(store.GetLink(store.Labeled(subject), store.Labeled("is"), store.Labeled("hungry")));
-        Assert.DoesNotContain("verbPhrase1", output);
     }
 
     [Theory]
@@ -88,11 +83,11 @@ public class ModuleInterpretTests
             wildcard.RemoveParent("Property");
             wildcard.AddParent(store.Labeled("Unknown"));
         }
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         if (setup == "genericWordType")
         {
-            Thought word = ModuleWord.RememberSpelling(store, "rover", out _);
+            Thought word = WordSpelling.RememberSpelling(store, "rover", out _);
             word.AddParent(store.Labeled("wordType"));
             word.RemoveParent("word");
         }
@@ -111,7 +106,7 @@ public class ModuleInterpretTests
         store.CreateInitialStructure();
         // Older saved networks contain the existing search definitions, but not this new option.
         store.Labeled("allowTrailingInput").Delete();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
 
         module.Initialize();
         string output = module.Input("Fido is brown.");
@@ -126,7 +121,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         store.ProcessSingleLine("[alternativeNounPhrase->is-a->nounPhrase]");
         store.ProcessSingleLine("[alternativeNounPhrase->hasWords->^??.article ??.noun ??.noun]");
@@ -150,7 +145,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought sentence = module.GetSequenceFromText(input, rememberUnknownWords: true);
         SeqElement first = (SeqElement)sentence.GetTargetOfFirstLinkOfType("hasWords");
@@ -158,8 +153,7 @@ public class ModuleInterpretTests
         module.GetTemplates(sentence);
 
         Assert.Same(store.Labeled(expectedClass), Assert.Single(store.Labeled("w:hungry").Parents));
-        Assert.Contains(first.LinksTo, link => link.LinkType == store.Labeled("matchesTemplate") &&
-            link.To == store.Labeled(winner));
+        Assert.Contains(store.Labeled(winner), module.TemplatesCovering(first));
         // Other readings are kept too ("the hungry" in the first sentence), but only the winning one
         // classifies hungry (the single parent above).
     }
@@ -169,7 +163,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought sentence = module.GetSequenceFromText("the hungry dog", rememberUnknownWords: true);
         Thought word = store.Labeled("w:hungry");
@@ -188,9 +182,9 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
-        Thought word = ModuleWord.RememberSpelling(store, "pig", out _);
+        Thought word = WordSpelling.RememberSpelling(store, "pig", out _);
         word.AddParent(store.Labeled("noun"));
         Assert.Contains(store.Labeled("word"), word.Parents);
 
@@ -208,7 +202,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought oldFido = store.Labeled("fido");
         Thought word = store.Labeled("w:fido");
@@ -239,8 +233,8 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
-        if (useUksCallback) module.UKSInitializedNotification();
+        var module = new LanguageAgent(store);
+        if (useUksCallback) module.Initialize();
         else module.Initialize();
 
         Assert.Null(store.Labeled("interpret:classify"));
@@ -252,17 +246,19 @@ public class ModuleInterpretTests
         Assert.True(store.Labeled("template").HasAncestor("LanguageElement"));
         Assert.True(store.Labeled("is.!").HasProperty("setRelationship"));
         Assert.Null(store.GetLink(store.Labeled("??.noun"), store.Labeled("is"), store.Labeled("??.adjective")));
-        // w:chasing is a form of w:chases; the present participle adds "ongoing" to its meaning.
-        Assert.Null(store.Labeled("w:chasing").GetTargetOfFirstLinkOfType("means"));
-        Assert.Same(store.Labeled("w:chasing"), store.Labeled("w:chases").GetTargetOfFirstLinkOfType("hasPresentParticiple"));
+        // w:ate is a stored (irregular) form of w:eats, with no meaning of its own; a regular form (chasing) is not
+        // stored: the rules spell it from the stem. The present participle adds "ongoing" to the meaning.
+        Assert.Null(store.Labeled("w:ate").GetTargetOfFirstLinkOfType("means"));
+        Assert.Same(store.Labeled("w:ate"), store.Labeled("w:eats").GetTargetOfFirstLinkOfType("hasPastTense"));
+        Assert.Null(store.Labeled("w:chasing"));
         Assert.Same(store.Labeled("ongoing"), store.Labeled("presentParticiple").GetTargetOfFirstLinkOfType("addsMeaning"));
         // nounPhrase1-3, nounPhrase4 with a prepositional phrase, nounPhrase5 (adjective and noun),
-        // conjoinedNounPhrase, noNounPhrase and possessivePhrase (English's: French has its own).
-        Assert.Equal(8,store.Labeled("nounPhrase").Children.Count(child => !child.HasProperty("isWildcard") &&
+        // conjoinedNounPhrase, noNounPhrase, possessivePhrase and namedNounPhrase (English's: French has its own), and the
+        // relative clauses (constructions batch: subjectRelativePhrase, participlePhrase, objectRelativePhrase, bareObjectRelativePhrase).
+        Assert.Equal(13,store.Labeled("nounPhrase").Children.Count(child => !child.HasProperty("isWildcard") &&
             ReferenceEquals(child.GetTargetOfFirstLinkOfType("inLanguage"), store.Labeled("languageEN"))));
-        Assert.Single(store.Labeled("verbPhrase").Children.Where(child => !child.HasProperty("isWildcard")));
-        foreach (string name in new[] { "nounPhrase1", "nounPhrase2", "nounPhrase3", "verbPhrase1",
-            "sentenceTemplate", "classificationTemplate", "copulaClassificationTemplate", "copulaAttributeTemplate" })
+        foreach (string name in new[] { "nounPhrase1", "nounPhrase2", "nounPhrase3",
+            "clauseTemplate", "classificationTemplate", "copulaPredicate", "actionPredicate" })
         {
             Thought template = store.Labeled(name);
             Assert.NotEmpty(template.LinksTo.Where(link => link.LinkType == store.Labeled("means")));
@@ -279,21 +275,26 @@ public class ModuleInterpretTests
     [Theory]
     // Every reading is kept, so the shorter phrases inside the longer ones are listed too, except
     // the bare "dog" and "black dog": a singular count noun needs its article (lacksDeterminer).
-    // "is chasing" is also an auxiliaryVerb standing for the verb, so actionTemplate reads it too.
-    [InlineData("the black dog is chasing the cat", "nounPhrase2", 6)]
-    [InlineData("the black dog is chasing the brown cat", "nounPhrase1", 5)]
+    // "is chasing" is also a progressiveVerb standing for the verb, so actionPredicate reads it (and gappedPredicate1 the
+    // verb alone, as does intransitivePredicate). The sentence is read by clauseTemplate (nested templates; step e deleted actionTemplate and verbPhrase1).
+    // The copula complements (NESTED_TEMPLATES.md) read "black"/"brown" (attributeComplement) and the
+    // object noun phrase (classComplement) on their own as well.
+    // A participle relative reads the whole sentence as a noun phrase too ("the black dog [that] is chasing the cat"), which
+    // loses to the clause.
+    [InlineData("the black dog is chasing the cat", "nounPhrase2", 10)]
+    [InlineData("the black dog is chasing the brown cat", "nounPhrase1", 9)]
     public void GetTemplatesCombinesThePhraseMatchesIntoASentence(string input, string objectPhrase, int templateCount)
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought sentence = module.GetSequenceFromText(input);
         SeqElement first = Assert.IsType<SeqElement>(sentence.GetTargetOfFirstLinkOfType("hasWords"));
 
         var templates = module.GetTemplates(sentence);
         Assert.Equal(templateCount, templates.Count);
-        Thought sentenceTemplate = store.Labeled("sentenceTemplate");
+        Thought sentenceTemplate = store.Labeled("clauseTemplate");
         Assert.Contains(sentenceTemplate, templates);
         var meanings = module.GetMeanings(sentence);
         // A described noun phrase means its referent, as a descriptor; a plain one means its class.
@@ -313,38 +314,38 @@ public class ModuleInterpretTests
         foreach (string name in new[]
         {
             "nounPhrase1", "nounPhrase1", "nounPhrase1",
-            "verbPhrase1", "verbPhrase1"
+            "progressiveVerb", "progressiveVerb"
         })
         {
-            var attachments = element.LinksTo.Where(link => link.LinkType == store.Labeled("matchesTemplate")).ToList();
-            Assert.Contains(attachments, link => link.To == store.Labeled(name));
-            Assert.Contains(attachments, link => link.To == sentenceTemplate);
+            var attachments = module.TemplatesCovering(element);
+            Assert.Contains(store.Labeled(name), attachments);
+            Assert.Contains(sentenceTemplate, attachments);
             element = element.NXT;
         }
         for (; element is not null; element = element.NXT)
         {
-            var attachments = element.LinksTo.Where(link => link.LinkType == store.Labeled("matchesTemplate")).ToList();
-            Assert.Contains(attachments, link => link.To == store.Labeled(objectPhrase));
-            Assert.Contains(attachments, link => link.To == sentenceTemplate);
+            var attachments = module.TemplatesCovering(element);
+            Assert.Contains(store.Labeled(objectPhrase), attachments);
+            Assert.Contains(sentenceTemplate, attachments);
         }
 
         // A second call preserves the same attachments.
         var before = store.EnumerateSequenceElements(first)
-            .Select(position => position.LinksTo.Count(link => link.LinkType == store.Labeled("matchesTemplate"))).ToList();
+            .Select(position => module.TemplatesCovering(position).Count).ToList();
         module.GetTemplates(sentence);
         Assert.Equal(before, store.EnumerateSequenceElements(first)
-            .Select(position => position.LinksTo.Count(link => link.LinkType == store.Labeled("matchesTemplate"))).ToList());
+            .Select(position => module.TemplatesCovering(position).Count).ToList());
 
         string output = module.Input(input);
-        Assert.Contains("Word attachments\nw:the (article, isDefinite)    nounPhrase1, sentenceTemplate", output);
-        // "chasing" is also read inside auxiliaryVerb (and so actionTemplate).
-        string verbLine = output.Split('\n').Single(line => line.StartsWith("w:chases (actionVerb, presentParticiple)    "));
-        Assert.Contains("verbPhrase1", verbLine);
-        Assert.Contains("sentenceTemplate", verbLine);
+        Assert.Contains("Word attachments\nw:the (article, isDefinite)    nounPhrase1, classComplement, participlePhrase, clauseTemplate", output);
+        // "chasing" (read by rule) is also read inside progressiveVerb (and so actionPredicate).
+        string verbLine = output.Split('\n').Single(line => line.StartsWith("w:chases (actionVerb, presentParticiple by ingAfterVowelConsonantE)    "));
+        Assert.Contains("progressiveVerb", verbLine);
+        Assert.Contains("clauseTemplate", verbLine);
         // Every reading is kept, so the line also lists the shorter phrases inside the object phrase.
         string catLine = output.Split('\n').Single(line => line.StartsWith("w:cat (countNoun)    "));
         Assert.Contains(objectPhrase, catLine);
-        Assert.Contains("sentenceTemplate", catLine);
+        Assert.Contains("clauseTemplate", catLine);
         // The black dog is a dog that is black (dog0, introduced here); it is the one chasing.
         Assert.Contains("[[dog→oneDescribedAs→[dog→is.!→black]]→chases.ongoing.!→", output);
         Assert.Contains("[dog0→chases.ongoing→", output);
@@ -355,7 +356,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         Assert.Null(module.GetSequenceFromText(" ... "));
@@ -382,7 +383,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought existingConcept = conceptExists ? store.GetOrAddThought("pig") : null;
         Thought sentence = module.GetSequenceFromText(input, rememberUnknownWords: true);
@@ -397,7 +398,7 @@ public class ModuleInterpretTests
         Assert.True(pig.HasAncestor("noun"));
         Assert.DoesNotContain(store.Labeled("word"), pig.Parents);
         Assert.DoesNotContain(store.Labeled("unknownWordType"), pig.Parents);
-        Assert.Contains(store.Labeled("sentenceTemplate"), module.GetTemplates(sentence));
+        Assert.Contains(store.Labeled("clauseTemplate"), module.GetTemplates(sentence));
         Assert.Contains(module.GetMeanings(sentence), meaning => meaning is Link relationship &&
             Describes(store, relationship.From, "dog", "black") && relationship.LinkType == store.Labeled("chases.ongoing.!") &&
             (relationship.To == concept || Describes(store, relationship.To, "pig", "black")));
@@ -412,7 +413,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought sentence = module.GetSequenceFromText("the globular cluster", rememberUnknownWords: true);
 
@@ -427,7 +428,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought sentence = module.GetSequenceFromText("Fido is a dog.");
         SeqElement first = (SeqElement)sentence.GetTargetOfFirstLinkOfType("hasWords");
@@ -435,10 +436,8 @@ public class ModuleInterpretTests
         var matches = module.GetTemplates(sentence);
         Assert.Contains(store.Labeled("p:is_a"), matches);
         Assert.Contains(store.Labeled("classificationTemplate"), matches);
-        Assert.Contains(first.NXT.LinksTo, link => link.LinkType == store.Labeled("matchesTemplate") &&
-            link.To == store.Labeled("p:is_a"));
-        Assert.Contains(first.NXT.NXT.LinksTo, link => link.LinkType == store.Labeled("matchesTemplate") &&
-            link.To == store.Labeled("p:is_a"));
+        Assert.Contains(store.Labeled("p:is_a"), module.TemplatesCovering(first.NXT));
+        Assert.Contains(store.Labeled("p:is_a"), module.TemplatesCovering(first.NXT.NXT));
 
         var meanings = module.GetMeanings(sentence);
         Assert.Contains(meanings, meaning => meaning is Link action &&
@@ -448,20 +447,21 @@ public class ModuleInterpretTests
     }
 
     [Theory]
-    [InlineData("pigs are animals", "copulaClassificationTemplate", "is-a.!", "animal")]
-    [InlineData("pigs are brown", "copulaAttributeTemplate", "is.!", "brown")]
+    // The copula's complement chooses the meaning (NESTED_TEMPLATES.md: classComplement, attributeComplement).
+    [InlineData("pigs are animals", "classComplement", "is-a.!", "animal")]
+    [InlineData("pigs are brown", "attributeComplement", "is.!", "brown")]
     // pig was read after "the", so it is a common noun: a singular one needs a determiner.
-    [InlineData("the pig is brown", "copulaAttributeTemplate", "is.!", "brown")]
+    [InlineData("the pig is brown", "attributeComplement", "is.!", "brown")]
     public void CopulaTemplateUsesTheTargetClassToChooseItsMeaning(
         string input, string expectedTemplate, string relationshipType, string target)
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         module.Input("the dog is chasing the pig", rememberUnknownWords: true);
         // No rule derives a plural; the form is stored, as BasicWords stores w:dogs.
-        Thought pigs = ModuleWord.RememberSpelling(store, "pigs", out _);
+        Thought pigs = WordSpelling.RememberSpelling(store, "pigs", out _);
         pigs.AddParent(store.Labeled("wordForm"));
         pigs.RemoveParent(store.Labeled("word"));
         store.Labeled("w:pig").AddLink(store.Labeled("hasPlural"), pigs);
@@ -469,8 +469,7 @@ public class ModuleInterpretTests
         Thought sentence = module.GetSequenceFromText(input);
         var templates = module.GetTemplates(sentence);
         Assert.Contains(store.Labeled(expectedTemplate), templates);
-        Assert.DoesNotContain(store.Labeled(expectedTemplate == "copulaClassificationTemplate"
-            ? "copulaAttributeTemplate" : "copulaClassificationTemplate"), templates);
+        Assert.Contains(store.Labeled("clauseTemplate"), templates);
         Assert.Contains(module.GetMeanings(sentence), meaning => meaning is Link action &&
             action.From == store.Labeled("pig") && action.LinkType == store.Labeled(relationshipType) &&
             action.To == store.Labeled(target) && action.LinkType.HasProperty("setRelationship"));
@@ -485,7 +484,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         // Neither pig nor pigs is known: the plural rules give pig back, and the reading takes it as a noun.
@@ -512,9 +511,9 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
-        ModuleWord.RememberSpelling(store, "pigs", out _);
+        WordSpelling.RememberSpelling(store, "pigs", out _);
 
         string output = module.Input("pigs are animals", rememberUnknownWords: true);
         Assert.Contains("\nSentence input: ^w:pigs w:is", output);
@@ -541,7 +540,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         string output = module.Input(sentence, rememberUnknownWords: true);
@@ -554,7 +553,7 @@ public class ModuleInterpretTests
     [InlineData("Fido has fur.", "fido", "has", "fur")]
     [InlineData("Fido chases cats.", "fido", "chases", "cat")]
     [InlineData("Dogs chase animals.", "dog", "chases", "animal")]
-    [InlineData("The dog is chasing the cat.", "dog", "chases.ongoing", "cat")]
+    [InlineData("The dog is chasing the cat.", "dog0", "chases.ongoing", "cat0")]  // one dog, one cat (repairs batch: Instances)
     [InlineData("Fido is not black.", "fido", "is.not", "black")]
     [InlineData("Cats are not large.", "cat", "is.not", "large")]
     [InlineData("Dogs are not cats.", "dog", "is-a.not", "cat")]
@@ -567,7 +566,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         string output = module.Input(sentence);
@@ -585,7 +584,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
         Thought input = module.GetSequenceFromText(sentence);
         module.GetTemplates(input);
@@ -603,7 +602,7 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         string output = module.Input("Is Fido black?");
@@ -616,11 +615,11 @@ public class ModuleInterpretTests
     {
         var store = new UKS();
         store.CreateInitialStructure();
-        var module = new ModuleInterpret { theUKS = store };
+        var module = new LanguageAgent(store);
         module.Initialize();
 
         Assert.True(store.Labeled("w:green").HasAncestor("adjective"));
-        Assert.Single(ModuleWord.FindWordsBySpelling(store, "green"));
+        Assert.Single(WordSpelling.FindWordsBySpelling(store, "green"));
         Assert.Contains("No matching relationships.", module.Input("Is Fido green?"));
 
         string output = module.Input("Fido is green.", rememberUnknownWords: true);

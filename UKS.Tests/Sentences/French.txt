@@ -1,0 +1,57 @@
+# A statement is stored and a question answered in french.
+Fido est noir.  =>  D'accord.
+Est-ce que Fido est noir ?  =>  Fido est noir.
+Est-ce que Fido est vert ?  =>  Je ne sais pas.
+
+# Where is answered with the article of the nouns gender.
+Fido est dans le jardin.  =>  D'accord.
+Où est Fido ?  =>  Fido est dans un jardin.
+Rover est dans la cuisine.  =>  D'accord.
+Où est Rover ?  =>  Rover est dans une cuisine.
+
+# Regular plurals are read by the french rules.
+Les chiens sont des animaux.  =>  [dog->is-a->animal] not [dog0->is-a->animal]
+Est-ce que les chiens sont des animaux ?  =>  Les chiens sont des animaux.
+Les oiseaux sont des animaux.  =>  [bird->is-a->animal] not [bird0->is-a->animal]
+
+# An adjective after its noun describes a thing.
+Fido est un chien.  =>  D'accord.
+Fido est noir.  =>  D'accord.
+Le chien noir est dans la maison.  =>  D'accord.
+Où est Fido ?  =>  Fido est dans une maison.
+
+# A rule is kept and used.
+Fido est mouillé si Fido est dehors.  =>  D'accord.
+Est-ce que Fido est mouillé ?  =>  Je ne sais pas. Fido est mouillé si Fido est dehors, mais je ne sais pas si Fido est dehors.
+Fido est dehors.  =>  D'accord.
+Est-ce que Fido est mouillé ?  =>  Fido est mouillé, parce que Fido est dehors.
+
+# A sentence it cannot read is said so.
+Fido est noir.  =>  D'accord.
+Fido glorp zorp.  =>  Je ne comprends pas. Pouvez-vous le dire autrement ?
+
+# Each sentence is answered in its own language and the knowledge is shared.
+Fido est dans le jardin.  =>  D'accord.
+Where is Fido?  =>  Fido is in a yard.
+Rover is black.  =>  [rover->is->black]
+Est-ce que Rover est noir ?  =>  Rover est noir.
+Fido a une queue.  =>  D'accord.
+Fido is a dog.
+Le chien glorp le.  =>  Je ne comprends pas. Pouvez-vous le dire autrement ?
+The dog glorps the.  =>  I don't understand. Can you put it another way?
+
+# A store loaded again knows each words language.
+The cat is outside.  =>  [cat0->located->outside]
+Où est le chat ?  =>  Le chat est dehors.
+Where is the cat?  =>  The cat is outside.
+
+# What a kind is, asked as in the books figure: the article of les chiens does not pick out particular dogs.
+C'est quoi, les chiens ?  =>  Les chiens sont des animaux.
+Que sont les chiens ?  =>  Les chiens sont des animaux.
+Est-ce que les chiens sont des animaux ?  =>  Les chiens sont des animaux.
+C'est quoi, Fido ?  =>  Fido est un chien.
+
+# The color asked by name.
+Le chat est noir.  =>  D'accord.
+De quelle couleur est le chat ?  =>  Le chat est noir.
+What color is the cat?  =>  The cat is black.

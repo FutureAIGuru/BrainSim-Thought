@@ -147,8 +147,9 @@ public partial class UKS
         //underlying properties
         AddStatement("is-a", "hasProperty", "isTransitive");
         AddStatement("is-a", "hasProperty", "inheritable");
+        // has is transitive, not inheritable: Mary has a hand and a hand has fingers, so Mary has fingers,
+        // but the hand's color is not Mary's (GetAttributes).
         AddStatement("has", "hasProperty", "isTransitive");
-        AddStatement("has", "hasProperty", "inheritable");
         AddStatement("located-in", "is-a", "LinkType");
         AddStatement("located-in", "hasProperty", "isEphemeral");
         AddStatement("attention-focus", "is-a", "LinkType");
@@ -197,6 +198,7 @@ public partial class UKS
             GetOrAddThought(i.ToString(), "digit");
         for (int i = 9; i > 0; i--)
             AddStatement(i.ToString(), "greaterThan", (i - 1).ToString());
+        AddEntailmentKnowledge();
         {
             List<Thought> digits = new();
             for (int i = 0; i < 10; i++)
