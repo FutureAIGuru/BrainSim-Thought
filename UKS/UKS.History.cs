@@ -1,16 +1,15 @@
 /*
- * Brain Simulator Thought
+- Brain Simulator Thought
  *
- * Copyright (c) 2026 Charles Simon
+- Copyright (c) 2026 Charles Simon
  *
- * This file is part of Brain Simulator Thought and is licensed under
- * the MIT License. You may use, copy, modify, merge, publish, distribute,
- * sublicense, and/or sell copies of this software under the terms of
- * the MIT License.
+- This file is part of Brain Simulator Thought and is licensed under
+- the MIT License. You may use, copy, modify, merge, publish, distribute,
+- sublicense, and/or sell copies of this software under the terms of
+- the MIT License.
  *
- * See the LICENSE file in the project root for full license information.
+- See the LICENSE file in the project root for full license information.
  */
-using System.Globalization;
 
 namespace UKS;
 
@@ -22,8 +21,8 @@ public partial class UKS
     /// Adds the statement [from → type → to] like <see cref="AddStatement"/>, first keeping the history of
     /// the values it displaces. When the type or the target has the recordsHistory property, each statement
     /// of the source that is exclusive with the new one (<see cref="LinksAreExclusive"/>) is archived as a
-    /// was.TYPE link at the head of the source's events sequence (newest first, with a validUntil time)
-    /// and then removed, so only the new value remains in effect.
+    /// was.TYPE link at the head of the source's events sequence (newest first) and then removed, so only
+    /// the new value remains in effect.
     /// </summary>
     /// <returns>The added (or reinforced) statement, or null if the source or type is empty.</returns>
     public Link? AddStatementRecordingHistory(ThoughtRef from, ThoughtRef type, ThoughtRef to)
@@ -57,8 +56,6 @@ public partial class UKS
                 if (displaced.Length > 0)
                 {
                     var events = GetOrAddThought("events", "LinkType")!;
-                    var validUntil = GetOrAddThought("validUntil", "LinkType")!;
-                    var timestamp = GetOrAddThought(DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture), "EventTime")!;
                     var head = source.HasLink(events)?.To as SeqElement;
                     var pastValues = new Dictionary<(Thought Type, Thought Target), Link>();
                     var visited = new HashSet<SeqElement>(ReferenceEqualityComparer.Instance);
@@ -90,17 +87,8 @@ public partial class UKS
                         }
                         else
                         {
-                            // Inserting at the beginning keeps the head identity and moves its old VLU to NXT.
-                            // Move the occurrence's timestamp with that value.
-                            var previousEnd = head.HasLink(validUntil)?.To;
                             InsertAfter(head, archived, atBeginning: true);
-                            if (previousEnd is not null)
-                            {
-                                head.RemoveLink(validUntil, previousEnd);
-                                head.NXT!.AddLink(validUntil, previousEnd);
-                            }
                         }
-                        head.AddLink(validUntil, timestamp);
                     }
                     // Suppressed alternatives were already out of effect.
                     foreach (var conflict in conflicts) source.RemoveLink(conflict);
